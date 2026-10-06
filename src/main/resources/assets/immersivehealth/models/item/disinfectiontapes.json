@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/bengdai.item",
+  "textures": {
+    "layer0": "immersivehealth:item/bengdai"
+  }
+}

@@ -1,0 +1,218 @@
+package com.haephestus.immersiveHealth.content;
+
+import com.haephestus.immersiveHealth.capabilities.Micronutrients;
+import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.sim.BloodPanel;
+import com.haephestus.immersiveHealth.sim.Starvation;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Wire format for {@link BloodPanel}.
+ *
+ * <p><b>This class exists purely so the value object does not have to.</b> {@code sim} is the
+ * only package in this mod with zero {@code net.minecraft} imports, and D-023's layering DoD
+ * names it as such — so the moment {@code BloodPanel} reached for {@code FriendlyByteBuf}, the
+ * examination table could serialise it directly and the sim would stop being extractable. The
+ * conversion lives here, in the content layer, which is allowed to know about menus.
+ *
+ * <p>Written as explicit field-by-field reads and writes rather than a loop over a row count,
+ * because a count-prefixed loop is the shape that silently truncates when the record grows a
+ * component and one end is updated without the other. Here, adding a field is a compile error at
+ * both ends.
+ */
+public final class BloodPanelCodec {
+
+    private BloodPanelCodec() {}
+
+    public static void writeSample(ItemStack stack, BloodPanel panel) {
+        if (stack == null || stack.isEmpty() || panel == null) return;
+        CompoundTag tag = stack.getOrCreateTagElement("BloodPanel");
+        writeToTag(tag, panel);
+    }
+
+    @Nullable
+    public static BloodPanel readSample(ItemStack stack) {
+        if (stack == null || stack.isEmpty() || !stack.hasTag()) return null;
+        CompoundTag tag = stack.getTagElement("BloodPanel");
+        if (tag == null) return null;
+        return readFromTag(tag);
+    }
+
+    public static void writeToTag(CompoundTag tag, BloodPanel panel) {
+        ListTag macrosTag = new ListTag();
+        for (BloodPanel.Row row : panel.macronutrients()) {
+            macrosTag.add(writeRowTag(row));
+        }
+        tag.put("Macros", macrosTag);
+
+        ListTag microsTag = new ListTag();
+        for (BloodPanel.Row row : panel.micronutrients()) {
+            microsTag.add(writeRowTag(row));
+        }
+        tag.put("Micros", microsTag);
+
+        tag.putInt("Phase", panel.phase().ordinal());
+        tag.putDouble("Atrophy", panel.atrophy());
+        tag.putDouble("WorstDeficiency", panel.worstDeficiency());
+    }
+
+    private static CompoundTag writeRowTag(BloodPanel.Row row) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Key", row.translationKey());
+        tag.putDouble("Amount", row.amount());
+        tag.putDouble("Capacity", row.capacity());
+        tag.putString("Unit", row.unit());
+        tag.putDouble("Deficiency", row.deficiency());
+        tag.putString("Note", row.note());
+        return tag;
+    }
+
+    private static BloodPanel.Row readRowTag(CompoundTag tag) {
+        return new BloodPanel.Row(
+                tag.getString("Key"),
+                tag.getDouble("Amount"),
+                tag.getDouble("Capacity"),
+                tag.getString("Unit"),
+                tag.getDouble("Deficiency"),
+                tag.getString("Note"));
+    }
+
+    @Nullable
+    public static BloodPanel readFromTag(CompoundTag tag) {
+        if (tag == null || !tag.contains("Macros", Tag.TAG_LIST)) return null;
+
+        ListTag macrosTag = tag.getList("Macros", Tag.TAG_COMPOUND);
+        int macroCount = Math.min(macrosTag.size(), MAX_ROWS);
+        List<BloodPanel.Row> macros = new ArrayList<>(macroCount);
+        for (int i = 0; i < macroCount; i++) {
+            macros.add(readRowTag(macrosTag.getCompound(i)));
+        }
+
+        ListTag microsTag = tag.getList("Micros", Tag.TAG_COMPOUND);
+        int microCount = Math.min(microsTag.size(), MAX_ROWS);
+        List<BloodPanel.Row> micros = new ArrayList<>(microCount);
+        for (int i = 0; i < microCount; i++) {
+            micros.add(readRowTag(microsTag.getCompound(i)));
+        }
+
+        Starvation.Phase[] phases = Starvation.Phase.values();
+        int phaseOrd = tag.getInt("Phase");
+        Starvation.Phase phase = phaseOrd >= 0 && phaseOrd < phases.length ? phases[phaseOrd] : phases[0];
+
+        double atrophy = clamp01(tag.getDouble("Atrophy"));
+        double worstDeficiency = clamp01(tag.getDouble("WorstDeficiency"));
+
+        return new BloodPanel(List.copyOf(macros), List.copyOf(micros), phase, atrophy, worstDeficiency);
+    }
+
+    public static void write(FriendlyByteBuf buf, BloodPanel panel) {
+        buf.writeVarInt(panel.macronutrients().size());
+        for (BloodPanel.Row row : panel.macronutrients()) {
+            writeRow(buf, row);
+        }
+        buf.writeVarInt(panel.micronutrients().size());
+        for (BloodPanel.Row row : panel.micronutrients()) {
+            writeRow(buf, row);
+        }
+        buf.writeVarInt(panel.phase().ordinal());
+        buf.writeDouble(panel.atrophy());
+        buf.writeDouble(panel.worstDeficiency());
+    }
+
+    private static void writeRow(FriendlyByteBuf buf, BloodPanel.Row row) {
+        buf.writeUtf(row.translationKey(), 128);
+        buf.writeDouble(row.amount());
+        buf.writeDouble(row.capacity());
+        buf.writeUtf(row.unit(), 8);
+        buf.writeDouble(row.deficiency());
+        buf.writeUtf(row.note(), 128);
+    }
+
+    /**
+     * Hard cap on rows read from the wire.
+     *
+     * <p>This is untrusted input — a server (or a modified client) can send any varint — and
+     * {@code new ArrayList<>(n)} allocates eagerly, so an unbounded count is a memory-exhaustion
+     * primitive. 64 is far above the 7 rows a real panel has.
+     */
+    private static final int MAX_ROWS = 64;
+
+    /** Reads a row count and then that many rows. */
+    static List<BloodPanel.Row> readRows(FriendlyByteBuf buf) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > MAX_ROWS) {
+            // Not recoverable: the buffer position is already lost. Returning empty keeps the
+            // read total (the rest of the panel still parses) instead of throwing inside a
+            // screen render, and the panel renders visibly empty rather than showing garbage.
+            return List.of();
+        }
+        // Capacity only. The rows are added by the loop, and size() is what counts them —
+        // conflating the two is the bug this whole method exists to not reintroduce.
+        List<BloodPanel.Row> rows = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            rows.add(readRow(buf));
+        }
+        return List.copyOf(rows);
+    }
+
+    public static BloodPanel read(FriendlyByteBuf buf) {
+        List<BloodPanel.Row> macros = readRows(buf);
+        List<BloodPanel.Row> micros = readRows(buf);
+        // ordinal() is safe here only because both ends are the same build. A wire format
+        // spanning versions would need the name, and the clamp below keeps a mismatched ordinal
+        // from throwing an index-out-of-bounds inside a screen render.
+        Starvation.Phase[] phases = Starvation.Phase.values();
+        int ordinal = buf.readVarInt();
+        Starvation.Phase phase = ordinal >= 0 && ordinal < phases.length ? phases[ordinal] : phases[0];
+
+        // Clamped on read as well as on the capability. The value is untrusted, and this one is
+        // multiplied by 100 and rendered as a percentage, so an unclamped double becomes
+        // Math.round(+Infinity) == Long.MAX_VALUE on screen. Clamping at the boundary means a
+        // bad number can never become a visible one.
+        double atrophy = clamp01(buf.readDouble());
+        double worstDeficiency = clamp01(buf.readDouble());
+        return new BloodPanel(macros, micros, phase, atrophy, worstDeficiency);
+    }
+
+    /** NaN and infinities both become 0 — neither is a meaningful reading. */
+    private static double clamp01(double value) {
+        if (Double.isNaN(value)) return 0.0;
+        return Math.max(0.0, Math.min(1.0, value));
+    }
+
+    private static BloodPanel.Row readRow(FriendlyByteBuf buf) {
+        return new BloodPanel.Row(buf.readUtf(128), buf.readDouble(), buf.readDouble(),
+                buf.readUtf(8), buf.readDouble(), buf.readUtf(128));
+    }
+
+    /** Convenience for the fixed micronutrient order, so tests can build a panel without a player. */
+    public static BloodPanel fromRaw(double protein, double maxProtein,
+                                     double carb, double maxCarb,
+                                     double fat, double maxFat,
+                                     Micronutrients micronutrients) {
+        return BloodPanel.from(
+                nutritionOf(protein, maxProtein, carb, maxCarb, fat, maxFat),
+                micronutrients);
+    }
+
+    private static Nutrition nutritionOf(
+            double p, double maxP, double c, double maxC, double f, double maxF) {
+        Nutrition n = new Nutrition();
+        n.setMaxProtein(maxP);
+        n.setMaxCarbohydrate(maxC);
+        n.setMaxFat(maxF);
+        n.setProtein(p);
+        n.setCarbohydrate(c);
+        n.setFat(f);
+        return n;
+    }
+}

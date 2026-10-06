@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersivehealth:custom/purifybox_particle"
+    },
+    "facing=east": {
+      "model": "immersivehealth:custom/purifybox_particle",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersivehealth:custom/purifybox_particle",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersivehealth:custom/purifybox_particle",
+      "y": 270
+    }
+  }
+}

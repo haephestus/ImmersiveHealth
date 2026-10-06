@@ -4,6 +4,16 @@ plugins {
     id 'maven-publish'
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
     id 'org.parchmentmc.librarian.forgegradle' version '1.+'
+    // GeckoLib ships a client mixin (geckolib.mixins.json:client.TextureManagerMixin)
+    // whose refmap targets SRG names -- in this case TextureManager.m_118506_.
+    // This project compiles against Parchment, which does not emit SRG names, so the
+    // injection cannot resolve and the client dies during class loading with
+    // "Critical injection failure: @Inject annotation on wrapAnimatableTexture".
+    // This plugin remaps the dependency's refmap into this project's mappings at build
+    // time. It is required, not an optimisation; see GeckoLib issue #440 and the
+    // Installation (GeckoLib4) wiki page. Resolved via pluginManagement in
+    // settings.gradle.
+    id 'org.spongepowered.mixin' version '0.7.+'
 }
 
 version = mod_version
@@ -149,6 +159,17 @@ repositories {
     maven {
         url "https://cursemaven.com"
     }
+    // GeckoLib publishes to Cloudsmith, not Maven Central or CurseMaven. This is a HARD
+    // dependency (see the GeckoLib note in dependencies), so a failure here is a build
+    // failure, not a degraded-optional-integration situation.
+    maven {
+        name = 'GeckoLib'
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content {
+            includeGroupByRegex("software\\.bernie.*")
+            includeGroup("com.eliotlash.mclib")
+        }
+    }
     // Modrinth maven. Lets us reference optional mods by readable version STRINGS
     // (e.g. "maven.modrinth:parcool:1.20.1-3.4.3.3") instead of opaque CurseForge
     // file ids — much easier to bump when you update. See UPGRADING notes in README.
@@ -167,6 +188,18 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // ================= REQUIRED DEPENDENCY =================
+    // GeckoLib is MANDATORY, not an optional integration. Every Health & Disease block
+    // we ported resolves its model through GeckoLib's entity-renderer path, not vanilla
+    // JSON: e.g. blockstates/grinder.json -> models/custom/grinder_particle.json ->
+    // models/displaysettings/healthbox.item.json, which is "parent: builtin/entity"
+    // with a "display" block, backed by 18 .geo.json files. Without GeckoLib those
+    // 36 blocks render as nothing at all rather than as a broken cube.
+    //
+    // See D-020 in the Steward vault: the decision record said "GeckoLib approved"
+    // and implied it was optional. It is load-bearing.
+    implementation fg.deobf("software.bernie.geckolib:geckolib-forge-${minecraft_version}:${geckolib_version}")
 
     // ================= OPTIONAL (SOFT) MOD INTEGRATIONS =================
     // Both mods are OPTIONAL. Immersive Health builds and runs with or without them.
@@ -221,9 +254,25 @@ dependencies {
     // The group id is ignored when searching -- in this case, it is "blank"
     // implementation fg.deobf("blank:coolmod-${mc_version}:${coolmod_version}")
 
+    // ================= TESTS =================
+    // The sim layer (sim/**, and the pure parts of capabilities/**) deliberately
+    // contains no Minecraft runtime state, so it is testable without launching the
+    // game. That is the point of the seam described in decisions.md D-011: the body
+    // model can be reasoned about, and regression-tested, on a build server.
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
     // For more info:
     // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
+    // You can also use fg.deobf() in the dependencies block to reference obfuscated
+    // Minecraft.
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

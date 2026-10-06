@@ -3,66 +3,58 @@ package com.haephestus.immersiveHealth.capabilities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.util.INBTSerializable;
 
-import com.haephestus.immersiveHealth.physiology.kinesis.stamina.StaminaHandler;
-
 /**
- * ============================ ANNOTATION (read me) ============================
- * This IS the per-player stamina data that now actually lives on the player and
- * saves to disk. The working slice reads/writes it via getStamina()/setStamina().
+ * Per-player stamina: the short-term energy pool for movement, combat and parkour.
  *
- * It stores the value inside a StaminaHandler purely as a container (getStamina /
- * setStamina / clamp). The DRAIN/REGEN methods on StaminaHandler (SprintState,
- * JumpingState, etc.) are NOT used by the slice — that logic currently lives in
- * events/KinesisEvents.onPlayerTick instead. Keep that in mind so you don't edit
- * StaminaHandler expecting it to change in-game behaviour yet.
+ * This is the single source of truth for stamina. It is a plain value holder —
+ * the per-tick drain/regen RULES live in the event class that owns the tick
+ * (KinesisEvents for movement, CombatEvents for combat), not here, so that the
+ * rates can all be scaled by KinesisModifiers in one place.
  *
- * saveNBTData/loadNBTData are what make stamina survive quitting and reloading the
- * world — Forge calls them through KinesisCapabilityProvider's NBT methods.
- * ============================================================================
+ * This class previously delegated to a `StaminaHandler` in
+ * physiology/kinesis/stamina/ that was simultaneously a value container and a
+ * dead gameplay class (it carried SprintState/JumpingState/CrouchingState that
+ * nothing called, and a CrouchingState() that *added* stamina). That duplicate
+ * was deleted — see the foundation phase in the Steward vault.
  */
 public class Stamina implements INBTSerializable<CompoundTag> {
 
-    private StaminaHandler handler;
+    public static final double DEFAULT_MAX = 100.0;
 
-    public Stamina() {
-        // Initialize with default max and current stamina values
-        this.handler = new StaminaHandler(100.0);
-    }
+    private double stamina = DEFAULT_MAX;
+    private double maxStamina = DEFAULT_MAX;
 
     public double getStamina() {
-        return handler.getStamina();
+        return stamina;
     }
 
+    /** Clamped to [0, maxStamina]. */
     public void setStamina(double stamina) {
-        handler.setStamina(stamina);
+        this.stamina = Math.max(0, Math.min(maxStamina, stamina));
     }
 
     public double getMaxStamina() {
-        return handler.getMaxStamina();
+        return maxStamina;
     }
 
     public void setMaxStamina(double maxStamina) {
-        handler.setMaxStamina(maxStamina);
+        this.maxStamina = maxStamina;
+        // Raising the ceiling should not retroactively inflate the current value.
+        this.stamina = Math.min(this.stamina, maxStamina);
     }
 
-    /**
-     * Load data from NBT compound tag.
-     * If values are missing, fallback to defaults.
-     */
+    public double getStaminaFraction() {
+        return maxStamina <= 0 ? 0 : stamina / maxStamina;
+    }
+
     public void loadNBTData(CompoundTag tag) {
-        double savedStamina = tag.contains("stamina") ? tag.getDouble("stamina") : 100.0;
-        double savedMaxStamina = tag.contains("maxStamina") ? tag.getDouble("maxStamina") : 100.0;
-
-        handler.setStamina(savedStamina);
-        handler.setMaxStamina(savedMaxStamina);
+        setMaxStamina(tag.contains("maxStamina") ? tag.getDouble("maxStamina") : DEFAULT_MAX);
+        setStamina(tag.contains("stamina") ? tag.getDouble("stamina") : maxStamina);
     }
 
-    /**
-     * Save current state to NBT compound tag.
-     */
     public void saveNBTData(CompoundTag tag) {
-        tag.putDouble("stamina", handler.getStamina());
-        tag.putDouble("maxStamina", handler.getMaxStamina());
+        tag.putDouble("stamina", stamina);
+        tag.putDouble("maxStamina", maxStamina);
     }
 
     @Override
@@ -77,4 +69,3 @@ public class Stamina implements INBTSerializable<CompoundTag> {
         loadNBTData(nbt);
     }
 }
-

@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/oral2.item",
+  "textures": {
+    "layer0": "immersivehealth:item/eoral"
+  }
+}

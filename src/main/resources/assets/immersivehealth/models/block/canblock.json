@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/can",
+  "textures": {
+    "all": "immersivehealth:block/can",
+    "particle": "immersivehealth:block/break",
+    "0": "immersivehealth:block/can"
+  },
+  "render_type": "solid"
+}

@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/inject3.item",
+  "textures": {
+    "layer0": "immersivehealth:item/inject2"
+  }
+}

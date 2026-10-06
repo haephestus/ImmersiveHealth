@@ -4,12 +4,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -19,6 +16,7 @@ import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.Endurance;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
 import com.haephestus.immersiveHealth.capabilities.Stamina;
+import com.haephestus.immersiveHealth.capabilities.Thirst;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
@@ -51,15 +49,6 @@ public class KinesisEvents {
      * The ResourceLocation is just a unique name/id for this attached data:
      * "immersivehealth:kinesis".
      */
-    @SubscribeEvent
-    public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
-        if (event.getObject() instanceof Player) {
-            event.addCapability(
-                    new ResourceLocation(ImmersiveHealth.MOD_ID, "kinesis"),
-                    new KinesisCapabilityProvider());
-        }
-    }
-
     /**
      * STEP 2b: KEEP the data across death/respawn.
      *
@@ -72,21 +61,6 @@ public class KinesisEvents {
      * reviveCaps()/invalidateCaps() temporarily unlock the dead player's caps so
      * we can read them, then re-lock them. This is standard Forge boilerplate.
      */
-    @SubscribeEvent
-    public static void onPlayerClone(PlayerEvent.Clone event) {
-        if (!event.isWasDeath()) return; // also fires when changing dimensions; only copy on death
-        event.getOriginal().reviveCaps();
-        // Copy stamina from the dead player to the new one...
-        event.getOriginal().getCapability(KinesisCapabilityProvider.STAMINA).ifPresent(oldStamina ->
-                event.getEntity().getCapability(KinesisCapabilityProvider.STAMINA).ifPresent(newStamina ->
-                        newStamina.setStamina(oldStamina.getStamina())));
-        // ...and the same for endurance.
-        event.getOriginal().getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(oldEndurance ->
-                event.getEntity().getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(newEndurance ->
-                        newEndurance.setEndurance(oldEndurance.getEndurance())));
-        event.getOriginal().invalidateCaps();
-    }
-
     /** Horizontal move (blocks/tick, squared) above which we count you as "walking". */
     private static final double WALK_THRESHOLD_SQ = 0.0004; // ~0.02 blocks/tick
 
@@ -217,8 +191,12 @@ public class KinesisEvents {
     private static double sleepQuality(Player player) {
         double q = 1.0;
         q *= clamp(player.getFoodData().getFoodLevel() / 20.0, 0.3, 1.0);
+        // Sleep is gated on the reservoir, not the drive. Lying down to recover is only
+        // disturbed by a body that is actually short of water; being thirsty is not by
+        // itself a reason to sleep badly, and gating on it would punish a player for
+        // drinking a bottle just before bed.
         double hydration = player.getCapability(ThirstProvider.THIRST).resolve()
-                .map(t -> t.getHydration() / t.getMaxHydration()).orElse(1.0);
+                .map(Thirst::getHydrationFraction).orElse(1.0);
         q *= clamp(hydration, 0.3, 1.0);
         double bodyTemp = TemperatureEvents.getEffectiveBodyTemperature(player).orElse(0.0);
         if (Math.abs(bodyTemp) > 40) q *= 0.5; // too hot/cold to sleep well

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "bonus_rolls": 0,
+      "entries": [
+        {
+          "type": "item",
+          "name": "immersivehealth:implantchair",
+          "conditions": [
+            {
+              "condition": "survives_explosion"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

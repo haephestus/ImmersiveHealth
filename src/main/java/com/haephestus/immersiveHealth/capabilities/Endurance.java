@@ -3,51 +3,51 @@ package com.haephestus.immersiveHealth.capabilities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.util.INBTSerializable;
 
-import com.haephestus.immersiveHealth.physiology.kinesis.endurance.EnduranceHandler;
-
+/**
+ * Per-player endurance: the deep reserve that stamina falls back on once the
+ * short-term pool is empty, and that refills only through rest, sleep and
+ * nutrition rather than by simply standing still.
+ *
+ * Like Stamina, this is the single source of truth and a plain value holder.
+ * The recovery RULES live in KinesisEvents, gated on ExertionTracker.
+ */
 public class Endurance implements INBTSerializable<CompoundTag> {
 
-    private EnduranceHandler handler;
+    public static final double DEFAULT_MAX = 100.0;
 
-    public Endurance() {
-        // Initialize with default max and current endurance values
-        this.handler = new EnduranceHandler(100.0);
-    }
+    private double endurance = DEFAULT_MAX;
+    private double maxEndurance = DEFAULT_MAX;
 
     public double getEndurance() {
-        return handler.getEndurance();
+        return endurance;
     }
 
+    /** Clamped to [0, maxEndurance]. */
     public void setEndurance(double endurance) {
-        handler.setEndurance(endurance);
+        this.endurance = Math.max(0, Math.min(maxEndurance, endurance));
     }
 
     public double getMaxEndurance() {
-        return handler.getMaxEndurance();
+        return maxEndurance;
     }
 
     public void setMaxEndurance(double maxEndurance) {
-        handler.setMaxEndurance(maxEndurance);
+        this.maxEndurance = maxEndurance;
+        this.endurance = Math.min(this.endurance, maxEndurance);
     }
 
-    /**
-     * Load data from NBT compound tag.
-     * If values are missing, fallback to defaults.
-     */
+    public double getEnduranceFraction() {
+        return maxEndurance <= 0 ? 0 : endurance / maxEndurance;
+    }
+
     public void loadNBTData(CompoundTag tag) {
-        double savedEndurance = tag.contains("endurance") ? tag.getDouble("endurance") : 100.0;
-        double savedMaxEndurance = tag.contains("maxEndurance") ? tag.getDouble("maxEndurance") : 100.0;
-
-        handler.setEndurance(savedEndurance);
-        handler.setMaxEndurance(savedMaxEndurance);
+        setMaxEndurance(tag.contains("maxEndurance") ? tag.getDouble("maxEndurance") : DEFAULT_MAX);
+        setEndurance(tag.contains("endurance") ? tag.getDouble("endurance") : maxEndurance);
     }
 
-    /**
-     * Save current state to NBT compound tag.
-     */
     public void saveNBTData(CompoundTag tag) {
-        tag.putDouble("endurance", handler.getEndurance());
-        tag.putDouble("maxEndurance", handler.getMaxEndurance());
+        tag.putDouble("endurance", endurance);
+        tag.putDouble("maxEndurance", maxEndurance);
     }
 
     @Override

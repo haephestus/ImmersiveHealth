@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/statedetector.item",
+  "textures": {
+    "layer0": "immersivehealth:item/statedetector0"
+  }
+}

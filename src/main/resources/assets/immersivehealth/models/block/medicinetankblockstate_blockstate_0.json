@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/tank",
+  "textures": {
+    "all": "immersivehealth:block/tank2",
+    "particle": "immersivehealth:block/tank",
+    "2": "immersivehealth:block/tank2"
+  },
+  "render_type": "translucent"
+}

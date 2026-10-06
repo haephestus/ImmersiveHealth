@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/inject6.item",
+  "textures": {
+    "layer0": "immersivehealth:item/broad-spectrum_antibiotics_2"
+  }
+}

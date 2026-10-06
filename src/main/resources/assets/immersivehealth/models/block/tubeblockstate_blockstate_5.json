@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/tube6",
+  "textures": {
+    "all": "immersivehealth:block/tube",
+    "particle": "immersivehealth:block/tube",
+    "0": "immersivehealth:block/tube"
+  },
+  "render_type": "translucent"
+}

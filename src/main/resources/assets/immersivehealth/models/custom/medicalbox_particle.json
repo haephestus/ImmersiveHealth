@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/store.item",
+  "textures": {
+    "particle": "immersivehealth:block/break"
+  }
+}

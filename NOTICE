@@ -1,0 +1,33 @@
+ImmersiveHealth
+Copyright (c) 2026 haephestus
+
+This product includes assets derived from:
+
+  Health & Disease
+  https://www.curseforge.com/minecraft/mc-mods/health-and-disease
+  Copyright (c) 2019-2024 JEDIGD
+  Licensed under the MIT License.
+
+  Specifically, the following are derived from Health & Disease 1.20.1-1.2.6:
+    - src/main/resources/assets/immersivehealth/blockstates/**
+    - src/main/resources/assets/immersivehealth/geo/**
+    - src/main/resources/assets/immersivehealth/models/**
+    - src/main/resources/assets/immersivehealth/textures/**
+
+  The only change made to those files was a mechanical namespace rewrite
+  ("health_and_disease" -> "immersivehealth") so that the assets load under this
+  mod's registry. See content/ModBlocks for the block-to-geo mapping, which was
+  extracted from the upstream jar rather than guessed.
+
+  The upstream Java code is NOT included. Health & Disease's block logic is
+  MCreator-generated (756 *Procedure classes) and keeps block state in raw NBT
+  with no capability layer; reusing it would have introduced a second state model
+  competing with this mod's capabilities/Injury for the same facts. The block,
+  item, block-entity and renderer classes here are original.
+
+  MCreator (https://www.mcreator.net/) is copyright © MCreator authors and
+  contributors, licensed under the GPL v3. The MCreator-generated portions of the
+  upstream work that are reused here are covered by Health & Disease's MIT grant.
+
+Ported block/item display names in the lang files are also from Health & Disease
+and are used under the same MIT license.

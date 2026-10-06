@@ -2,12 +2,9 @@ package com.haephestus.immersiveHealth.events;
 
 import java.util.OptionalDouble;
 
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -40,25 +37,6 @@ public class TemperatureEvents {
     private static final double FEVER_MILD = 40.0;
     private static final double FEVER_SEVERE = 60.0;
     private static final double COLD_SEVERE = -50.0;
-
-    @SubscribeEvent
-    public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
-        if (event.getObject() instanceof Player) {
-            event.addCapability(
-                    new ResourceLocation(ImmersiveHealth.MOD_ID, "body_temperature"),
-                    new BodyTemperatureProvider());
-        }
-    }
-
-    @SubscribeEvent
-    public static void onPlayerClone(PlayerEvent.Clone event) {
-        if (!event.isWasDeath()) return;
-        event.getOriginal().reviveCaps();
-        event.getOriginal().getCapability(BodyTemperatureProvider.BODY_TEMPERATURE).ifPresent(oldTemp ->
-                event.getEntity().getCapability(BodyTemperatureProvider.BODY_TEMPERATURE).ifPresent(newTemp ->
-                        newTemp.setTemperature(oldTemp.getTemperature())));
-        event.getOriginal().invalidateCaps();
-    }
 
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {

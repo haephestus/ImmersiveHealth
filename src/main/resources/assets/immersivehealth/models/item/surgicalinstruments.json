@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/surg.item",
+  "textures": {
+    "layer0": "immersivehealth:item/surg"
+  }
+}

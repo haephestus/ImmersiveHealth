@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersivehealth:block/implantchair"
+    },
+    "facing=east": {
+      "model": "immersivehealth:block/implantchair",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersivehealth:block/implantchair",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersivehealth:block/implantchair",
+      "y": 270
+    }
+  }
+}

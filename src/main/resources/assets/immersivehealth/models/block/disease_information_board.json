@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/info",
+  "textures": {
+    "all": "immersivehealth:block/info",
+    "particle": "immersivehealth:block/info",
+    "0": "immersivehealth:block/info"
+  },
+  "render_type": "solid"
+}

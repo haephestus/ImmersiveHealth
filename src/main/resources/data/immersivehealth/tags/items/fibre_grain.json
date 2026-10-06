@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:bread",
+    "minecraft:cake",
+    "minecraft:cookie",
+    "minecraft:hay_block",
+    "minecraft:pumpkin_pie",
+    "minecraft:sugar",
+    "minecraft:wheat"
+  ]
+}

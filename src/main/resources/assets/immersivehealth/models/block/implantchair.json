@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/chair",
+  "textures": {
+    "all": "immersivehealth:block/implantchair",
+    "particle": "immersivehealth:block/break",
+    "0": "immersivehealth:block/implantchair"
+  },
+  "render_type": "solid"
+}

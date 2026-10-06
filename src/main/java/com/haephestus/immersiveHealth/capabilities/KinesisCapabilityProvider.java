@@ -11,10 +11,7 @@ import net.minecraftforge.common.util.LazyOptional;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import com.haephestus.immersiveHealth.physiology.kinesis.stamina.StaminaHandler;
-import com.haephestus.immersiveHealth.physiology.kinesis.endurance.EnduranceHandler;
-
-
+/** Bundles the two kinesis values onto one player under a single capability id. */
 public class KinesisCapabilityProvider implements ICapabilityProvider, INBTSerializable<CompoundTag> {
     public static Capability<Endurance> ENDURANCE = CapabilityManager.get(new CapabilityToken<Endurance>() {});
     public static Capability<Stamina> STAMINA = CapabilityManager.get(new CapabilityToken<Stamina>() {});

@@ -1,0 +1,548 @@
+package com.haephestus.immersiveHealth.capabilities;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraftforge.common.util.INBTSerializable;
+
+/**
+ * Per-player MICRONUTRIENT state — the vitamins and minerals that
+ * {@link Nutrition} does not cover.
+ *
+ * <p>Why this is a separate capability rather than four more fields on
+ * {@code Nutrition}: the macronutrients are <em>fuel</em>, tracked in grams,
+ * depleted in a strict order, and the whole starvation model is about which one
+ * is currently being burned. The micronutrients are not fuel at all — they are
+ * cofactors, there is no "next one to burn", they are required in trace
+ * amounts, and deficiency is a <em>specific syndrome per nutrient</em>, not a
+ * shared "you are hungry" flag. Iron and folate both cause anaemia but by
+ * different mechanisms and with different panels; B12 causes anaemia
+<em>and</em> neuropathy; thiamin causes neither and instead causes
+ * encephalopathy. Folding them into one pool would throw away the only
+ * interesting part.
+ *
+ * <p>Tracked in <strong>milligrams</strong> for the six stores that are genuinely trace
+ * quantities, with two documented exceptions carried by {@link Micronutrient#unit()} rather
+ * than by a second class: B12 is in micrograms (its real daily requirement is ~2.4 ug, so a
+ * milligram label would format a <em>full</em> store as {@code 0.0} and read as empty) and
+ * sodium is in grams (its store is tens of grams, so milligrams would read {@code 60000} next
+ * to iron's {@code 18.0}). The mixed-unit alternative — one unit for all seven — was rejected:
+ * two units across seven fields is a per-field conversion bug waiting to happen, and
+ * {@code unit()} is already per-field, so the alternative is a label nobody can forget to update.
+ * Vitamin C joined the milligram stores with nothing to declare: a 90 mg store reads next to
+ * iron's 18.0 without needing its own unit. Vitamin A is stored in mg of RAE (900 ug RAE is
+ * the adult RDA); the ug figures in the food table convert to mg at the boundary, and the
+ * panel and tooltip keep the mg formatting every other vitamin already uses.
+ *
+ * <p><b>These stores are read but not yet acted on.</b> They are drained every tick and credited
+ * from food by {@code NutritionEvents}, they persist, and the examination table and nutrition
+ * panel display them — but <b>nothing in the sim changes behaviour because of them yet.</b> No
+ * deficiency has a consequence: anaemia does not cap endurance, B1 does not sap strength. That
+ * is deliberate and unfinished, not an oversight; it is the "read-only numbers on a screen"
+ * state, and the consumers are the next slices.
+ *
+ * <p>Saved to disk via {@link #saveNBTData} / {@link #loadNBTData}, exactly as
+ * {@link Nutrition} is.
+ */
+public class Micronutrients implements INBTSerializable<CompoundTag> {
+
+    // --- baseline maxima (milligrams) ---
+    //
+    // Compile-time defaults, same reasoning as Nutrition.DEFAULT_MAX_*: this class is a
+    // pure value object that must construct in a JUnit test with no Forge config context
+    // loaded, so the live config is applied once at attach time by MicronutrientProvider.
+    //
+    // Iron, thiamin and vitamin A are the adult RDAs (8 mg iron for men is commonly rounded to
+    // 18 mg from the premenopausal-women's figure; 1.2 mg thiamin; 900 ug RAE vitamin A).
+    // Folate is 400mcg DFE and B12 is 2.4mcg, expressed in mg.
+    public static final double DEFAULT_MAX_IRON = 18.0;
+    public static final double DEFAULT_MAX_FOLATE = 0.4;
+    public static final double DEFAULT_MAX_B12 = 0.0024;
+    public static final double DEFAULT_MAX_THIAMIN = 1.2;
+
+    /**
+     * Vitamin C store capacity, in milligrams.
+     *
+     * <p>90 mg is the adult RDA (75 mg is the female figure). One number, same as iron and
+     * thiamin take one number: a per-sex pool would be a second config knob for a store whose
+     * only observable behaviour is "empty or not".
+     *
+     * <p>The depth is a <b>game timescale</b> choice, not a physiological one, and it is more
+     * openly so than the others. A real body's vitamin C reserve runs dry in about a month of
+     * zero intake and scurvy follows weeks later; at {@link #BASE_VITAMIN_C_DRAIN} this pool is
+     * empty in three Minecraft days, so the deficiency is reachable inside one play session of
+     * neglect. That is the whole reason {@link #DEFICIENCY_ONSET} exists.
+     */
+    public static final double DEFAULT_MAX_VITAMIN_C = 90.0;
+
+    /**
+     * Vitamin A store capacity, in milligrams of RAE (retinol activity equivalents).
+     *
+     * <p>0.9 mg is the adult RDA expressed in mg of RAE (900 ug RAE). The food table stores
+     * ug RAE and converts to mg at the boundary, so the store reads next to the other vitamins
+     * without a second unit.
+     *
+     * <p>Two things a real nutritionist would object to, decided here because the game is the
+     * point: (1) real vitamin A is fat-soluble and the liver holds weeks of reserve, while this
+     * store runs dry in three days like every other pool — the drain is a game-timescale balance
+     * number, the same openly-compressed choice vitamin C and thiamin already make; (2) real
+     * preformed retinol accumulates to toxicity (polar-bear liver is the classic), but every
+     * food column this store reads is provitamin-A carotene — carrots, pumpkin, melon — which
+     * the body converts on demand and which is benign in excess, so a toxicity ceiling would be
+     * modelling a poisoning vanilla cannot deliver. Deficiency-only store, like the rest.
+     */
+    public static final double DEFAULT_MAX_VITAMIN_A = 0.9;
+
+    /**
+     * Sodium store capacity, in GRAMS — the one micronutrient not tracked in milligrams.
+     *
+     * <p>Grams because the number is large: total-body sodium in an adult is roughly 60-100 g, so
+     * a milligram store would read {@code 60000} and be unreadable next to iron's {@code 18.0}.
+     * The {@link Micronutrient#unit()} accessor already exists precisely so this can differ per
+     * nutrient, and B12 was already the odd one out in micrograms.
+     *
+     * <p><b>This is the exchangeable pool, not total-body sodium</b>, which is a real
+     * distinction rather than a fudge: a large share of body sodium sits in bone and skin and is
+     * not readily mobilised. It is also game-tunable by design — like every other pool here it is
+     * sized so that running out is observable inside one play session rather than on a
+     * real-world timescale.
+     */
+    public static final double DEFAULT_MAX_SODIUM = 60.0;
+
+    // --- per-tick drain (milligrams/tick at rest) ---
+    //
+    // Each default is exactly (its pool / 72000 ticks). 72000 ticks is three Minecraft
+    // days at 24000 ticks/day, so a full store runs dry in three days of total absence of
+    // the nutrient, and — see DEFICIENCY_ONSET — deficiency begins at 0.8 of that, about
+    // 2.4 days in.
+    //
+    // These are deliberately much faster than the macronutrient drains relative to their
+    // own pools. That is not a balance choice so much as a consequence of doing the
+    // arithmetic honestly: real body stores for these nutrients last weeks to years, which
+    // in game would mean a deficiency that a player could never realistically observe. The
+    // macronutrient pools are sized so a full body is 7.5 full repairs; these pools are
+    // sized so a deficiency is reachable inside one play session of neglect.
+    public static final double BASE_IRON_DRAIN = 0.00025;      // 18.0 / 72000
+    public static final double BASE_FOLATE_DRAIN = 0.000005555555; // 0.4 / 72000
+    public static final double BASE_B12_DRAIN = 0.000000033333333; // 0.0024 / 72000
+    public static final double BASE_THIAMIN_DRAIN = 0.000016666666; // 1.2 / 72000
+
+    /**
+     * Vitamin C lost per tick, milligrams. Same pool/72000 convention as every other store here,
+     * so a
+     * body with no dietary vitamin C at all reaches the deficiency threshold in about two and a
+     * half days.
+     *
+     * <p>Worth stating why this is not modelled as a build-up-then-plateau: vitamin C is
+     * water-soluble and the body does <em>not</em> stockpile it, so intake has to keep pace with
+     * loss continuously. A store that only fell when you stopped eating fruit entirely would make
+     * scurvy a state you have to work at; this way, a diet with no fruit in it gets there.
+     */
+    public static final double BASE_VITAMIN_C_DRAIN = 0.00125;     // 90.0 / 72000
+
+    /**
+     * Vitamin A lost per tick, milligrams of RAE. Same pool/72000 convention as every other
+     * store here, so a diet with no produce or offal in it reaches the deficiency threshold
+     * in about two and a half days. The real body stores weeks of fat-soluble A; this is the
+     * game-timescale choice DEFAULT_MAX_VITAMIN_A records.
+     */
+    public static final double BASE_VITAMIN_A_DRAIN = 0.0000125;   // 0.9 / 72000
+
+    /**
+     * Sodium lost per tick, grams. Same pool/72000 convention as every other store here, so a body with
+     * no dietary sodium at all reaches the deficiency threshold in about two and a half days.
+     *
+     * <p>Sodium is unusual in that <b>excretion continues regardless of intake</b> — the body
+     * does not stop losing sodium because it has stopped eating it, which is exactly why a
+     * salt-free diet produces hyponatraemia over days rather than never. Modelling it as a
+     * draining store rather than a build-only accumulation is what makes that true here.
+     */
+    public static final double BASE_SODIUM_DRAIN = 0.000833333333; // 60.0 / 72000
+
+    /**
+     * Fraction of a pool still present at which deficiency begins.
+     *
+     * <p>Below this, {@link #deficiencySeverity} ramps linearly from 0 to 1 as the store
+     * empties. A boolean would have been simpler and worse: anaemia and cold intolerance
+     * are the kind of effect that should worsen as the store empties, not switch on, and
+     * the blood panel has to show "how bad", not just "yes".
+     */
+    public static final double DEFICIENCY_ONSET = 0.2;
+
+    private final Map<Micronutrient, Double> amounts = new EnumMap<>(Micronutrient.class);
+    private final Map<Micronutrient, Double> maxima = new EnumMap<>(Micronutrient.class);
+
+    /**
+     * Per-instance toxicity ceilings, as fractions of capacity.
+     *
+     * <p>An instance field rather than read straight off {@link Micronutrient#toxicityCeiling()}
+     * for the same reason {@code maxima} is a field: config has to be able to move it, the value
+     * object has to construct in a unit test with no Forge context, and a live config edit should
+     * take effect without a recompile. The enum constant is only the default.
+     */
+    private final Map<Micronutrient, Double> ceilings = new EnumMap<>(Micronutrient.class);
+
+    public Micronutrients() {
+        for (Micronutrient n : Micronutrient.values()) {
+            this.amounts.put(n, n.defaultMax());
+            this.maxima.put(n, n.defaultMax());
+            this.ceilings.put(n, n.toxicityCeiling());
+        }
+    }
+
+    // --- getters ---
+
+    public double get(Micronutrient n) { return this.amounts.get(n); }
+
+    public double getMax(Micronutrient n) { return this.maxima.get(n); }
+
+    /** Fraction of capacity above which this nutrient is harmful. See D-031. */
+    public double getToxicityCeiling(Micronutrient n) { return this.ceilings.get(n); }
+
+    /** Store as a fraction of capacity, 0..1. */
+    public double fraction(Micronutrient n) {
+        double max = this.maxima.get(n);
+        return max <= 0 ? 0 : this.amounts.get(n) / max;
+    }
+
+    // --- setters (clamped) ---
+
+    public void set(Micronutrient n, double amount) {
+        this.amounts.put(n, Math.max(0, Math.min(this.maxima.get(n), amount)));
+    }
+
+    public void setMax(Micronutrient n, double max) {
+        double clamped = Math.max(0, max);
+        this.maxima.put(n, clamped);
+        // Clamp the value down rather than leaving it floating above a shrunken pool —
+        // same reason Nutrition's setMaxProtein does this.
+        this.amounts.put(n, Math.min(this.amounts.get(n), clamped));
+    }
+
+    /**
+     * Moves a nutrient's safe ceiling, as a fraction of capacity, clamped to 0..1.
+     *
+     * <p>Does <b>not</b> clamp the current amount. A ceiling is where harm begins, not a limit
+     * on what the body can hold — lowering it turns a healthy store into a dangerous one on the
+     * next read, which is the correct outcome: the config said this amount is now too much, and
+     * the body did not shrink to comply.
+     */
+    public void setToxicityCeiling(Micronutrient n, double ceiling) {
+        this.ceilings.put(n, Math.max(0, Math.min(1.0, ceiling)));
+    }
+
+    // --- drains ---
+
+    /**
+     * Drains one nutrient by its supplied per-tick rate.
+     *
+     * <p><b>Per nutrient, not one positional call.</b> This was {@code drainBase}, taking iron,
+     * folate, B12, thiamin and sodium as five doubles in that order — the shape
+     * {@link Nutrition#drainBase} still has for its three pools. Vitamins cannot be done that
+     * way: five doubles in three different store units (mg, mg, mg, mg, g), where the next
+     * nutrient added would make it six, is a swap the compiler will not catch. Naming the
+     * nutrient at the call site means a new nutrient costs one line instead of a signature, and
+     * there is no argument order left to get wrong.
+     *
+     * <p>Rates are arguments rather than the {@code BASE_*} fields for the same reason
+     * {@link Nutrition#drainBase} takes them: this class must never read
+     * {@link com.haephestus.immersiveHealth.config.IHConfig}, because it has to construct
+     * in a plain unit test and because a config edit should take effect on the next tick
+     * rather than at the next player join.
+     *
+     * <p>Called once per player tick by {@code NutritionEvents}, alongside the macro
+     * drain. The original {@code drainBase} was written before that call existed, with a
+     * comment recording that nobody invoked it — kept in this project's history because a
+     * drain that is never invoked looks identical to a drain that does not work, and that
+     * distinction is invisible from the call site.
+     *
+     * @param n    which store to drain
+     * @param rate change per tick, in {@code n}'s own store unit (mg for iron, folate, B12,
+     *             vitamin C and vitamin A; g for sodium). A negative rate is treated as zero rather
+     *             than as a fill, so a mis-signed config value cannot quietly refill a store
+     *             on every tick.
+     */
+    public void drain(Micronutrient n, double rate) {
+        this.amounts.put(n, Math.max(0, this.amounts.get(n) - Math.max(0, rate)));
+    }
+
+    // --- intake ---
+
+    /**
+     * Adds a nutrient to its store, in that nutrient's own unit ({@code milligrams} for every
+     * nutrient today; sodium's callers pass grams because sodium is stored in grams).
+     *
+     * <p>Credited by {@code NutritionEvents.addMicronutrients} when a food is eaten and by
+     * {@code DrinkEffects} when a configured drink is drunk, both of which read the food
+     * composition table first and skip any column that is
+     * {@link com.haephestus.immersiveHealth.nutrition.NutritionValues.Values#NOT_MODELLED}.
+     * The skip is the load-bearing part: a food nobody has measured must credit nothing, not
+     * zero, so an incomplete table can never make a body look fed.
+     */
+    public void add(Micronutrient n, double milligrams) {
+        this.amounts.put(n, Math.min(this.maxima.get(n), this.amounts.get(n) + Math.max(0, milligrams)));
+    }
+
+    // --- deficiency scoring ---
+
+    /**
+     * How deficient this nutrient is, 0 (healthy) to 1 (completely depleted).
+     *
+     * <p>Flat zero at or above {@link #DEFICIENCY_ONSET} of the pool, then linear to 1 as
+     * the store empties. Returns a ramp rather than a boolean so that effects can scale
+     * with how bad it is — "tired" at 0.3 and "cannot stand" at 0.9 are the same system.
+     */
+    public double deficiencySeverity(Micronutrient n) {
+        double f = fraction(n);
+        if (f >= DEFICIENCY_ONSET) return 0.0;
+        return 1.0 - (f / DEFICIENCY_ONSET);
+    }
+
+    /**
+     * How far <em>above</em> its safe ceiling this nutrient is, 0 to 1.
+     *
+     * <p>The mirror of {@link #deficiencySeverity}, and 0 for every nutrient whose ceiling is
+     * {@code 1.0} — which is iron, folate, B12, thiamin, vitamin C and vitamin A. Those six are
+     * deficiency-only: the store clamps at its own capacity, the water-soluble vitamins are
+     * excreted rather than accumulated, and vitamin A's only vanilla sources are provitamin-A
+     * carotene, which is benign in excess — so there is no upper bound a player can reach by
+     * eating. Sodium is the exception, and it is the reason this method exists: hypernatraemia
+     * is as real as hyponatraemia and points the other way.
+     *
+     * <p>Additive rather than a replacement. {@link #deficiencySeverity} keeps its exact
+     * behaviour and its tests for all seven nutrients; a body can also be wrong at both ends at
+     * once, which is why {@link #worstDisturbance} takes the max of the two rather than choosing.
+     */
+    public double excessSeverity(Micronutrient n) {
+        double ceiling = this.ceilings.get(n);
+        if (ceiling >= 1.0) return 0.0;                       // non-toxic: never excess
+        double f = fraction(n);
+        if (f <= ceiling) return 0.0;
+        double span = 1.0 - ceiling;
+        return span <= 0 ? 1.0 : Math.min(1.0, (f - ceiling) / span);
+    }
+
+    /** True when this nutrient's store is above its safe ceiling. */
+    public boolean isExcessive(Micronutrient n) {
+        return excessSeverity(n) > 0.0;
+    }
+
+    public boolean isDeficient(Micronutrient n) {
+        return deficiencySeverity(n) > 0.0;
+    }
+
+    /** True when this nutrient is wrong at either end. */
+    public boolean isAbnormal(Micronutrient n) {
+        return isDeficient(n) || isExcessive(n);
+    }
+
+    /** Worst deficiency across all seven, 0..1. For a single headline readout. */
+    public double worstDeficiency() {
+        double worst = 0.0;
+        for (Micronutrient n : Micronutrient.values()) {
+            worst = Math.max(worst, deficiencySeverity(n));
+        }
+        return worst;
+    }
+
+    /** Worst excess across all seven, 0..1. */
+    public double worstExcess() {
+        double worst = 0.0;
+        for (Micronutrient n : Micronutrient.values()) {
+            worst = Math.max(worst, excessSeverity(n));
+        }
+        return worst;
+    }
+
+    /**
+     * The single worst thing wrong with this body's micronutrients, 0..1.
+     *
+     * <p>This — not {@link #worstDeficiency} — is what a headline readout should report. A body
+     * with dangerous sodium and healthy iron is not a healthy body, and a panel whose summary
+     * line only looked at deficiency would say it was fine.
+     */
+    public double worstDisturbance() {
+        return Math.max(worstDeficiency(), worstExcess());
+    }
+
+    // --- NBT ---
+
+    @Override
+    public CompoundTag serializeNBT() {
+        CompoundTag tag = new CompoundTag();
+        saveNBTData(tag);
+        return tag;
+    }
+
+    @Override
+    public void deserializeNBT(CompoundTag nbt) {
+        loadNBTData(nbt);
+    }
+
+    public void saveNBTData(CompoundTag tag) {
+        for (Micronutrient n : Micronutrient.values()) {
+            tag.putDouble(n.name(), this.amounts.get(n));
+            tag.putDouble("max_" + n.name(), this.maxima.get(n));
+            tag.putDouble("ceil_" + n.name(), this.ceilings.get(n));
+        }
+    }
+
+    public void loadNBTData(CompoundTag tag) {
+        // Maxima first so the value clamps are against the maxima this tag declares, and
+        // every line goes through the clamping setter. Assigning the map directly would let
+        // a tag written before a pool-depth rebalance load above its own new max forever.
+        //
+        // A tag missing a nutrient means "full", not "empty" — same reasoning as
+        // Nutrition.loadNBTData: a fresh world or an older version must not load as a
+        // body that is already anaemic.
+        //
+        // A missing ceiling falls back to the enum default for the same reason: a tag written
+        // before sodium existed must not load sodium as non-toxic just because the key is absent.
+        for (Micronutrient n : Micronutrient.values()) {
+            String maxKey = "max_" + n.name();
+            if (tag.contains(maxKey)) {
+                setMax(n, tag.getDouble(maxKey));
+            }
+            String ceilKey = "ceil_" + n.name();
+            setToxicityCeiling(n, tag.contains(ceilKey)
+                    ? tag.getDouble(ceilKey)
+                    : n.toxicityCeiling());
+            set(n, tag.contains(n.name()) ? tag.getDouble(n.name()) : getMax(n));
+        }
+    }
+
+    // ---- transfer ----
+
+    /**
+     * Deep copy of all values and maxima.
+     *
+     * <p>Used on death, for the same reason {@link Nutrition#copyFrom} is: micronutrient
+     * stores are metabolic state, not injuries, and respawning full would make death a free
+     * refill of every deficiency the starvation model is about to kill you for.
+     */
+    public void copyFrom(Micronutrients other) {
+        for (Micronutrient n : Micronutrient.values()) {
+            setMax(n, other.getMax(n));
+            setToxicityCeiling(n, other.getToxicityCeiling(n));
+            set(n, other.get(n));
+        }
+    }
+
+    /**
+     * The micronutrients this capability tracks, with their baselines and the
+     * deficiency each one causes.
+     *
+     * <p>The {@link #syndrome} text is what the pathological examination table renders, so
+     * it lives next to the number rather than in a lang file — a deficiency name is
+     * clinical vocabulary, not a translatable UI string, and translating it would let a
+     * translator render "iron deficiency" as something that no longer names a syndrome.
+     */
+    public enum Micronutrient {
+        IRON("Iron", DEFAULT_MAX_IRON, "mg", "Anaemia: tissue hypoxia, lethargy, pallor"),
+        FOLATE("Folate", DEFAULT_MAX_FOLATE, "mg", "Megaloblastic anaemia"),
+        // Micrograms, not milligrams. B12's requirement is ~2.4 ug, so its stored amount in mg is
+        // 0.0024 — which rounds to "0.0" under any sane milligram format and reads as an empty
+        // store rather than a full one. Folate stays in mg (0.4 mg is comfortably legible);
+        // converting it to ug would make the number smaller for no gain.
+        B12("Vitamin B12", DEFAULT_MAX_B12, "µg", "Megaloblastic anaemia and neuropathy"),
+        THIAMIN("Vitamin B1", DEFAULT_MAX_THIAMIN, "mg", "Peripheral neuropathy; encephalopathy"),
+
+        /**
+         * Vitamin C — the first nutrient to graduate out of the panel's placeholder rows,
+         * and the reason that pattern exists (D-038, D-039).
+         *
+         * <p>Declared exactly like the four above it: one milligram store, one drain, one
+         * syndrome string, no toxicity ceiling. That is the whole point of graduating it —
+         * the store and its food column landed in the same slice, so a body that eats fruit
+         * tops this up and a body that does not runs down, rather than a bar that drains with
+         * nothing in the game able to refill it.
+         *
+         * <p>The syndrome string is what scurvy <em>is</em>; making it an effect in the sim is
+         * the disease-model slice D-038 records as deliberately not built, and does not block
+         * this entry.
+         */
+        VITAMIN_C("Vitamin C", DEFAULT_MAX_VITAMIN_C, "mg",
+                "Scurvy: impaired collagen synthesis, bleeding gums, poor wound healing"),
+
+        /**
+         * Vitamin A — the second nutrient to graduate out of the placeholder rows, following
+         * the same rule D-039 set for C: store and food column landed in the same slice.
+         *
+         * <p>Stored in milligrams of RAE, deficiency-only. Real hypervitaminosis A comes from
+         * preformed retinol in liver and fortified food; the vanilla food column is nearly all
+         * provitamin-A carotene, which is benign in excess — so there is no toxicity ceiling,
+         * and the game-timescale drain is the fat-soluble-storage compromise documented on
+         * {@link #DEFAULT_MAX_VITAMIN_A}.
+         */
+        VITAMIN_A("Vitamin A", DEFAULT_MAX_VITAMIN_A, "mg",
+                "Night blindness and xerophthalmia"),
+
+        /**
+         * Sodium — the one entry with a toxicity ceiling, and the reason {@link
+         * Micronutrients#excessSeverity} exists.
+         *
+         * <p>The ceiling of 0.6 is a <b>balance number, not a physiological one</b>. Real sodium
+         * balance is not a store at all: plasma sodium is held in a narrow band by aldosterone and
+         * ADH, and eating more sodium mostly means excreting more rather than accumulating it. What
+         * chronic high intake actually causes is raised blood pressure, which is a risk not a
+         * store level.
+         *
+         * <p>So this is a deliberate simplification chosen because it is the one a player can act
+         * on — a readable bar that goes red in both directions, which is clinically true of
+         * sodium and false of every other nutrient here. It is placed on the bulk page rather than
+         * this page's micronutrient display order (D-033) because it is bulk-quantity, but it lives
+         * here because it is a mineral and this is where mineral stores live.
+         */
+        SODIUM("Sodium", DEFAULT_MAX_SODIUM, "g", "Hyponatraemia; hypernatraemia", 0.6);
+
+        private final String display;
+        private final double defaultMax;
+        private final String unit;
+        private final String syndrome;
+
+        /** Fraction of capacity above which this nutrient is harmful rather than healthy. */
+        private final double toxicityCeiling;
+
+        Micronutrient(String display, double defaultMax, String unit, String syndrome) {
+            this(display, defaultMax, unit, syndrome, 1.0);
+        }
+
+        Micronutrient(String display, double defaultMax, String unit, String syndrome,
+                      double toxicityCeiling) {
+            this.display = display;
+            this.defaultMax = defaultMax;
+            this.unit = unit;
+            this.syndrome = syndrome;
+            this.toxicityCeiling = toxicityCeiling;
+        }
+
+        public String display() { return this.display; }
+
+        public double defaultMax() { return this.defaultMax; }
+
+        /**
+         * Unit this nutrient's stores are measured in.
+         *
+         * <p>Per-nutrient rather than one shared "mg": B12's default max is 0.0024, which is a
+         * microgram figure wearing a milligram label, and sodium is in grams.
+         */
+        public String unit() { return this.unit; }
+
+        /**
+         * Fraction of capacity that is the top of the healthy range.
+         *
+         * <p>{@code 1.0} — every value except sodium — means a full store is as good as it gets
+         * and the panel's bar must never turn red at the top. Sodium's {@code 0.6} is what makes
+         * its bar two-sided. See D-030 for how this drives the drawn value and D-031 for why the
+         * excess side exists at all.
+         */
+        public double toxicityCeiling() { return this.toxicityCeiling; }
+
+        /** True when this nutrient can be harmful in excess. */
+        public boolean toxicInExcess() { return this.toxicityCeiling < 1.0; }
+
+        /** Clinical name of what deficiency in this nutrient causes. */
+        public String syndrome() { return this.syndrome; }
+    }
+}

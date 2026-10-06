@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/healthbox.item",
+  "textures": {
+    "particle": "immersivehealth:block/healthbox"
+  }
+}

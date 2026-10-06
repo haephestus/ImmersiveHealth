@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/oneblock.item",
+  "textures": {
+    "particle": "immersivehealth:block/powder"
+  }
+}

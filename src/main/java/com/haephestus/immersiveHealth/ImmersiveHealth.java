@@ -4,109 +4,141 @@ import com.mojang.logging.LogUtils;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.event.AddReloadListenerEvent;
+import com.haephestus.immersiveHealth.nutrition.NutritionDataLoader;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.event.server.ServerStartingEvent;
 
 import org.slf4j.Logger;
 
-import com.haephestus.immersiveHealth.physiology.Physiology;
-import com.haephestus.immersiveHealth.events.PlayerActionRetriever;
-import com.haephestus.immersiveHealth.events.PlayerAttributeRetriever;
-import com.haephestus.immersiveHealth.events.PlayerEventUpdater;
 import com.haephestus.immersiveHealth.compat.ParCoolCompat;
 import com.haephestus.immersiveHealth.compat.parcool.ParCoolActionHandler;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.content.DrinkEffects;
+import com.haephestus.immersiveHealth.content.ModBlockEntities;
+import com.haephestus.immersiveHealth.content.ModFluids;
+import com.haephestus.immersiveHealth.content.ModBlocks;
+import com.haephestus.immersiveHealth.content.ModItems;
+import com.haephestus.immersiveHealth.content.MenuTypes;
+import com.haephestus.immersiveHealth.content.ModTabs;
 
 /**
- * ============================ ANNOTATION (read me) ============================
- * This is the mod's ENTRY POINT. Forge finds the @Mod annotation, sees the id
- * "immersivehealth", and calls the constructor below once at startup.
+ * Entry point. Forge finds the @Mod annotation, reads the id
+ * "immersivehealth", and calls the constructor once at startup.
  *
- * WHAT ACTUALLY WORKS RIGHT NOW (the "vertical slice"):
- *   - capabilities/ModCapabilities.java   -> registers Stamina & Endurance
- *   - events/KinesisEvents.java           -> attaches Stamina to players and
- *                                            drains/regens it every tick, showing
- *                                            the value in the action bar.
- *   Those two classes use @Mod.EventBusSubscriber, so Forge wires them up
- *   AUTOMATICALLY. You do not need to touch the constructor below to enable them.
+ * Almost nothing is wired here on purpose. Every gameplay system registers
+ * itself through @Mod.EventBusSubscriber (see the events/ package), so adding a
+ * system never means editing this file. The only things the constructor owns are
+ * the config registration and the optional-mod compat hooks.
  *
- * WHAT IS OLD SCAFFOLDING (present but NOT driving gameplay yet):
- *   - PlayerActionRetriever / PlayerAttributeRetriever / PlayerEventUpdater
- *   - physiology/** (KinesisHandler, StaminaHandler, EnduranceHandler, Exhaustion)
- *   These are registered/constructed below but nothing ticks the KinesisHandler,
- *   so its drain/regen math never runs (see the note inside KinesisHandler.java).
- *   The next step is to move that logic into the working tick loop in KinesisEvents.
- * ============================================================================
+ * WHAT IS OLD SCAFFOLDING, NOW DELETED:
+ *   physiology/kinesis/** (KinesisHandler, StaminaHandler, EnduranceHandler),
+ *   physiology/exhaustion/ExhaustionHandler, physiology/Physiology, and the
+ *   three Player*Retriever classes. None of them were ever reachable from a
+ *   tick; two of the retrievers additionally stored a single player's state in
+ *   a global singleton, which was wrong on a dedicated server. Stamina and
+ *   Endurance are now plain value holders, and their rules live in the event
+ *   class that owns the tick.
  */
 @Mod(ImmersiveHealth.MOD_ID)
 public class ImmersiveHealth {
   public static final String MOD_ID = "immersivehealth";
   public static final Logger LOGGER = LogUtils.getLogger();
-  private Physiology physiologySystem;
-  private PlayerActionRetriever playerActionRetriever;
-  private PlayerAttributeRetriever playerAttributeRetriever;
-  private PlayerEventUpdater playerEventUpdater;
 
   public ImmersiveHealth() {
     IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
     modEventBus.addListener(this::commonSetup);
 
-    // Register our config. Forge creates/loads config/immersivehealth-common.toml
-    // and keeps it in sync; read values via IHConfig.X.get(). See IHConfig.
+    // Content: the 19 Health & Disease blocks, their 5 protoplasm fluids, and the
+    // buckets (MIT, credited in NOTICE). See ModBlocks for why the split between
+    // vanilla-geometry blocks, GeckoLib blocks and LiquidBlocks is load-bearing
+    // rather than stylistic, and ModFluids for why the fluids are not plain blocks.
+    //
+    // Fluids register before blocks on purpose: Forge's registry order puts FLUID
+    // ahead of BLOCK, and a LiquidBlock's fluid supplier must resolve by then.
+    ModFluids.register(modEventBus);
+    ModBlocks.register(modEventBus);
+    ModItems.register(modEventBus);
+    ModBlockEntities.register(modEventBus);
+    MenuTypes.register(modEventBus);
+        com.haephestus.immersiveHealth.network.IHNetwork.register();
+    ModTabs.register(modEventBus);
+
+    // Forge creates/loads config/immersivehealth-common.toml and keeps it in
+    // sync; read values via IHConfig.X.get(). See IHConfig.
     ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, IHConfig.SPEC);
 
     MinecraftForge.EVENT_BUS.register(this);
 
-    // OPTIONAL ParCool integration: parkour actions drain this mod's Stamina/Endurance
-    // (and are blocked when exhausted). ParCoolActionEvent fires on the FORGE bus.
-    // Guarded by isLoaded() so ParCool classes are only touched when ParCool is
-    // actually installed — keeps ParCool a soft dependency.
+    // OPTIONAL ParCool integration: parkour actions drain this mod's
+    // Stamina/Endurance (and are blocked when exhausted). ParCoolActionEvent
+    // fires on the FORGE bus. Guarded by isLoaded() so ParCool classes are only
+    // touched when ParCool is installed — keeps ParCool a soft dependency.
     if (ParCoolCompat.isLoaded()) {
       MinecraftForge.EVENT_BUS.register(new ParCoolActionHandler());
     }
-
-    // Initialize and register event handlers FIRST (so they can be used by physiology system)
-    playerActionRetriever = new PlayerActionRetriever();
-    playerAttributeRetriever = new PlayerAttributeRetriever();
-    playerEventUpdater = new PlayerEventUpdater();
-    
-    // Register event handlers with Forge event bus
-    MinecraftForge.EVENT_BUS.register(playerActionRetriever);
-    MinecraftForge.EVENT_BUS.register(playerAttributeRetriever);
-    MinecraftForge.EVENT_BUS.register(playerEventUpdater);
-    
-    // Initialize physiology system with the event handlers
-    physiologySystem = new Physiology();
-
-    // retrieve player events from server
-
-    // pass the player events to their respective systems
-    // kinesis systems
-    // metabolism
-    // muscular systems
-  
-    // pass the results off to the capability systems
-    // 
-
   }
 
   private void commonSetup(final FMLCommonSetupEvent event) {
-    // Initialize physiology system
-    physiologySystem.initialize();
     LOGGER.info("ImmersiveHealth common setup complete.");
   }
+
 
   @SubscribeEvent
   public void onServerStarting(ServerStartingEvent event) {
     LOGGER.info("ImmersiveHealth server starting.");
+  }
+
+  /**
+   * Forge-bus listeners.
+   *
+   * <p>Named for the bus rather than the side: {@code AddReloadListenerEvent} is not
+   * client-only — it fires whenever server resources reload, including in singleplayer, which is
+   * where tooltips actually get read. "ServerModEvents" was the wrong name for it.
+   */
+  @Mod.EventBusSubscriber(modid = MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+  public static class ForgeBusEvents {
+    /**
+     * Registers the nutrition datapack loader.
+     *
+     * <p><b>On the Forge (game) bus, not the mod bus.</b> In Forge 1.20.1
+     * {@code AddReloadListenerEvent} extends {@code Event} directly and does NOT implement
+     * {@code IModBusEvent}, so FML rejects a mod-bus subscription outright:
+     * {@code "has @SubscribeEvent annotation, but takes an argument that is not a subtype of
+     * the base type interface IModBusEvent"} — the mod then fails to load. It was on the mod bus
+     * here on the strength of a recollection that holds for NeoForge, where the same event name
+     * IS a mod-bus event. Different bus, same name.
+     */
+    @SubscribeEvent
+    public static void onAddReloadListener(AddReloadListenerEvent event) {
+      event.addListener(new NutritionDataLoader());
+    }
+
+    /**
+     * Drops the parsed drink cache when the config is (re)loaded.
+     *
+     * <p>{@code DrinkEffects} parses {@code IHConfig.drinkItems} once and holds the result, because
+     * re-parsing the whole list on every gulp would be wasteful. The cost of that cache is that an
+     * edited config would otherwise not take effect until restart, which is exactly the kind of
+     * thing that gets reported as "my config changes do nothing". This listener is the other half
+     * of the cache.
+     *
+     * <p>{@code ConfigEvent} covers load, reload and the client-server handshake case, so the
+     * cache is dropped whenever the config could plausibly have changed.
+     */
+    @SubscribeEvent
+    public static void onConfig(ModConfigEvent event) {
+      DrinkEffects.invalidate();
+    }
   }
 
   @Mod.EventBusSubscriber(modid = MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -115,22 +147,5 @@ public class ImmersiveHealth {
     public static void onClientSetup(FMLClientSetupEvent event) {
       LOGGER.info("ImmersiveHealth client setup complete.");
     }
-  }
-  
-  // Getters for other systems to access centralized event handlers
-  public PlayerActionRetriever getPlayerActionRetriever() {
-    return playerActionRetriever;
-  }
-  
-  public PlayerAttributeRetriever getPlayerAttributeRetriever() {
-    return playerAttributeRetriever;
-  }
-  
-  public PlayerEventUpdater getPlayerEventUpdater() {
-    return playerEventUpdater;
-  }
-  
-  public Physiology getPhysiologySystem() {
-    return physiologySystem;
   }
 }

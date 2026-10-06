@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersivehealth:block/disease_information_board"
+    },
+    "facing=east": {
+      "model": "immersivehealth:block/disease_information_board",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersivehealth:block/disease_information_board",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersivehealth:block/disease_information_board",
+      "y": 270
+    }
+  }
+}

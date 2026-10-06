@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersivehealth:block/atomizing"
+    },
+    "facing=east": {
+      "model": "immersivehealth:block/atomizing",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersivehealth:block/atomizing",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersivehealth:block/atomizing",
+      "y": 270
+    }
+  }
+}

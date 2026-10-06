@@ -1,0 +1,88 @@
+package com.haephestus.immersiveHealth.client;
+
+import com.haephestus.immersiveHealth.capabilities.Micronutrients;
+
+import java.util.Locale;
+
+/**
+ * The one colour vocabulary for nutrients, shared by the item tooltip and the blood panel.
+ *
+ * <p>Per D-028: macronutrients run warm, micronutrients cool, so the two families are
+ * distinguishable without reading the label. Labels are always drawn as well — colour is
+ * reinforcement, never the only signal. Keeping one table means the player learns the mapping
+ * once and can read a food's tooltip using what the panel already told them.
+ *
+ * <p>Not a screen, not a renderer: constants and two lookups, so both surfaces can depend on it
+ * without depending on each other.
+ */
+public final class NutrientPalette {
+
+    private NutrientPalette() {}
+
+    // ---- macronutrients: warm ------------------------------------------------------------
+
+    public static final int PROTEIN = 0xFFD2691E;
+    public static final int CARBOHYDRATE = 0xFFE0A030;
+    public static final int FAT = 0xFFB8860B;
+
+    // ---- micronutrients: cool ------------------------------------------------------------
+
+    public static final int IRON = 0xFF7B4EA3;
+    public static final int FOLATE = 0xFF3FA34D;
+    public static final int B12 = 0xFF29B6F6;
+    public static final int THIAMIN = 0xFF00838F;
+    public static final int VITAMIN_C = 0xFFE8A040;
+    public static final int VITAMIN_A = 0xFFE0703A;
+
+    // ---- states ---------------------------------------------------------------------------
+
+    /**
+     * An unmodelled nutrient. Grey, and deliberately not zero-coloured: per D-026 an unmodelled
+     * nutrient is unknown, so it must not borrow the vocabulary of a measured absence.
+     */
+    public static final int NOT_MODELLED = 0xFF9E9E9E;
+
+    /** Ionising radiation reads as an alarm, not as a nutrient, so it leaves the ramp. */
+    public static final int RADIATION = 0xFFB00020;
+
+    // ---- lookups --------------------------------------------------------------------------
+
+    /** The colour for a modelled micronutrient. */
+    public static int forMicronutrient(Micronutrients.Micronutrient m) {
+        switch (m) {
+            case IRON:      return IRON;
+            case FOLATE:    return FOLATE;
+            case B12:       return B12;
+            case THIAMIN:   return THIAMIN;
+            case VITAMIN_C: return VITAMIN_C;
+            case VITAMIN_A: return VITAMIN_A;
+            // Sodium has no micronutrient-page colour: it renders on the macro page with the
+            // other bulk quantities, so asking the palette for it is a caller bug.
+            default:        throw new IllegalArgumentException("no palette colour for " + m);
+        }
+    }
+
+    /**
+     * The colour for a translation key such as {@code nutrient.protein}.
+     *
+     * <p>Matches on the last dot-segment so callers can pass either the bare name or the full
+     * key. An unrecognised key is a modelling gap rather than a crash, so it falls back to
+     * {@link #NOT_MODELLED} — the same "we don't know" the value itself would carry.
+     */
+    public static int forTranslationKey(String key) {
+        int dot = key.lastIndexOf('.');
+        String name = (dot < 0 ? key : key.substring(dot + 1)).toLowerCase(Locale.ROOT);
+        switch (name) {
+            case "protein":      return PROTEIN;
+            case "carbohydrate": return CARBOHYDRATE;
+            case "fat":          return FAT;
+            case "iron":         return IRON;
+            case "folate":       return FOLATE;
+            case "b12":          return B12;
+            case "thiamin":      return THIAMIN;
+            case "vitamin_c":    return VITAMIN_C;
+            case "vitamin_a":    return VITAMIN_A;
+            default:             return NOT_MODELLED;
+        }
+    }
+}

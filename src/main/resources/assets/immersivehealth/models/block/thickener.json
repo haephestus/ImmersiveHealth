@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/pump",
+  "textures": {
+    "all": "immersivehealth:block/pump",
+    "particle": "immersivehealth:block/break",
+    "0": "immersivehealth:block/pump"
+  },
+  "render_type": "solid"
+}

@@ -1,0 +1,9 @@
+{
+  "parent": "immersivehealth:custom/atomizing",
+  "textures": {
+    "all": "immersivehealth:block/atomizing",
+    "particle": "immersivehealth:block/break",
+    "0": "immersivehealth:block/atomizing"
+  },
+  "render_type": "solid"
+}

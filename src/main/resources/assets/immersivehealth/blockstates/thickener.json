@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersivehealth:block/thickener"
+    },
+    "facing=east": {
+      "model": "immersivehealth:block/thickener",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersivehealth:block/thickener",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersivehealth:block/thickener",
+      "y": 270
+    }
+  }
+}

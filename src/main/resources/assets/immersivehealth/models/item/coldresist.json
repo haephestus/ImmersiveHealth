@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/bottle7.item",
+  "textures": {
+    "layer0": "immersivehealth:item/bottle7"
+  }
+}
