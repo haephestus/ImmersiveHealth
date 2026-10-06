@@ -22,20 +22,22 @@ import net.minecraftforge.common.util.INBTSerializable;
  * encephalopathy. Folding them into one pool would throw away the only
  * interesting part.
  *
- * <p>Tracked in <strong>milligrams</strong> for the eight stores that are genuinely trace
+ * <p>Tracked in <strong>milligrams</strong> for the fourteen stores that are genuinely trace
  * quantities, with two documented exceptions carried by {@link Micronutrient#unit()} rather
  * than by a second class: B12 is in micrograms (its real daily requirement is ~2.4 ug, so a
  * milligram label would format a <em>full</em> store as {@code 0.0} and read as empty) and
  * sodium is in grams (its store is tens of grams, so milligrams would read {@code 60000} next
- * to iron's {@code 18.0}). The mixed-unit alternative — one unit for all nine — was rejected:
- * two units across nine fields is a per-field conversion bug waiting to happen, and
- * {@code unit()} is already per-field, so the alternative is a label nobody can forget to update.
- * Vitamin C joined the milligram stores with nothing to declare: a 90 mg store reads next to
- * iron's 18.0 without needing its own unit. Vitamin A is stored in mg of RAE (900 ug RAE is
- * the adult RDA); the ug figures in the food table convert to mg at the boundary, and the
- * panel and tooltip keep the mg formatting every other vitamin already uses. Vitamins D and E
- * are milligram stores too (D is 15 ug = 0.015 mg of the day's requirement; E is 15 mg), so
- * the unit story does not change for them.
+ * to iron's {@code 18.0}). The mixed-unit alternative — one unit for all fifteen — was
+ * rejected: two units across fifteen fields is a per-field conversion bug waiting to happen,
+ * and {@code unit()} is already per-field, so the alternative is a label nobody can forget to
+ * update. Vitamin C joined the milligram stores with nothing to declare: a 90 mg store reads
+ * next to iron's 18.0 without needing its own unit. Vitamin A is stored in mg of RAE (900 ug
+ * RAE is the adult RDA); the ug figures in the food table convert to mg at the boundary, and
+ * the panel and tooltip keep the mg formatting every other vitamin already uses. Vitamins D
+ * and E are milligram stores too (D is 15 ug = 0.015 mg of the day's requirement; E is 15 mg).
+ * The six minerals that graduated in D-042 — magnesium, potassium, calcium, phosphorus, zinc
+ * and iodine — are all plain milligram stores; iodine's 0.15 mg RDA is small the way B12's is,
+ * but 0.15 still formats legibly under the mg label, so no second unit is needed for it.
  *
  * <p><b>These stores are read but not yet acted on.</b> They are drained every tick and credited
  * from food by {@code NutritionEvents}, they persist, and the examination table and nutrition
@@ -57,11 +59,62 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
     //
     // Iron, thiamin and vitamin A are the adult RDAs (8 mg iron for men is commonly rounded to
     // 18 mg from the premenopausal-women's figure; 1.2 mg thiamin; 900 ug RAE vitamin A).
-    // Folate is 400mcg DFE and B12 is 2.4mcg, expressed in mg.
+    // Folate is 400mcg DFE and B12 is 2.4mcg, expressed in mg. The minerals are adult RDAs too:
+    // magnesium 400 mg, potassium 3400 mg (the male figure; 2600 mg is the female one),
+    // calcium 1000 mg, phosphorus 700 mg, zinc 11 mg, iodine 150 ug = 0.15 mg.
     public static final double DEFAULT_MAX_IRON = 18.0;
     public static final double DEFAULT_MAX_FOLATE = 0.4;
     public static final double DEFAULT_MAX_B12 = 0.0024;
     public static final double DEFAULT_MAX_THIAMIN = 1.2;
+
+    /**
+     * Magnesium store capacity, in milligrams. 400 mg is the adult RDA. The mineral page's
+     * anchor is wheat (126 mg per serving), with meat, fish, beetroot and the berry pair all
+     * real sources — this is the least scarce of the six minerals (D-042).
+     */
+    public static final double DEFAULT_MAX_MAGNESIUM = 400.0;
+
+    /**
+     * Potassium store capacity, in milligrams. 3400 mg is the adult male RDA (2600 mg is the
+     * female figure; one number is taken, same as every other single-figure store here). The
+     * potato is the anchor of its food column (421 mg per serving). Deficiency-only even
+     * though real hyperkalaemia is dangerous: that is a clinical-state condition — kidney
+     * failure, supplements, crush injuries — not a store level vanilla food can reach.
+     */
+    public static final double DEFAULT_MAX_POTASSIUM = 3400.0;
+
+    /**
+     * Calcium store capacity, in milligrams. 1000 mg is the adult RDA. Egg (56 mg), cake
+     * (190 mg) and the dairy-less bread (84 mg) are the real sources in the vanilla set; the
+     * classic calcium story — milk and cheese — requires a modded dairy food, which is a
+     * datapack compat note recorded in D-042 rather than a hole here.
+     */
+    public static final double DEFAULT_MAX_CALCIUM = 1000.0;
+
+    /**
+     * Phosphorus store capacity, in milligrams. 700 mg is the adult RDA. Almost every
+     * protein row carries a real figure (beef 194, egg 198), because phosphorus is the one
+     * mineral whose food column is the meat itself — see D-042.
+     */
+    public static final double DEFAULT_MAX_PHOSPHORUS = 700.0;
+
+    /**
+     * Zinc store capacity, in milligrams. 11 mg is the adult RDA. Cooked beef (7 mg) and
+     * the grains (wheat 2.6, bread 0.7) are the sources; produce is small but real.
+     */
+    public static final double DEFAULT_MAX_ZINC = 11.0;
+
+    /**
+     * Iodine store capacity, in milligrams. 0.15 mg (150 ug) is the adult RDA.
+     *
+     * <p><b>Flagged, like vitamin E: vanilla food coverage is the sea-fish rows only.</b>
+     * Cod and cooked cod carry 0.1 mg, salmon and cooked salmon 0.03, egg 0.02 — and every
+     * other row is deliberately NOT_MODELLED, because terrestrial food iodine is a soil story
+     * this table will not guess at (D-026 would call a guessed zero a lie). A vanilla diet
+     * without fish reads deficient in iodine by design; datapack compat food (seaweed,
+     * iodized bread, dairy) is the expected fix, same mechanism as D-041's E.
+     */
+    public static final double DEFAULT_MAX_IODINE = 0.15;
 
     /**
      * Vitamin C store capacity, in milligrams.
@@ -162,6 +215,42 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
     public static final double BASE_FOLATE_DRAIN = 0.000005555555; // 0.4 / 72000
     public static final double BASE_B12_DRAIN = 0.000000033333333; // 0.0024 / 72000
     public static final double BASE_THIAMIN_DRAIN = 0.000016666666; // 1.2 / 72000
+
+    /**
+     * Magnesium lost per tick, milligrams. Same pool/72000 convention as every other store:
+     * three days without a magnesium source reaches the deficiency threshold. The real body
+     * holds far more — this is the game-timescale choice every pool here makes explicitly.
+     */
+    public static final double BASE_MAGNESIUM_DRAIN = 0.005555555556; // 400.0 / 72000
+
+    /**
+     * Potassium lost per tick, milligrams. Same pool/72000 convention. The largest drain in
+     * the milligram stores — 3400/72000 per tick — simply because the pool is the largest;
+     * the two-and-a-half-day deficiency story is identical to every other store.
+     */
+    public static final double BASE_POTASSIUM_DRAIN = 0.047222222222; // 3400.0 / 72000
+
+    /**
+     * Calcium lost per tick, milligrams. Same pool/72000 convention.
+     */
+    public static final double BASE_CALCIUM_DRAIN = 0.013888888889; // 1000.0 / 72000
+
+    /**
+     * Phosphorus lost per tick, milligrams. Same pool/72000 convention.
+     */
+    public static final double BASE_PHOSPHORUS_DRAIN = 0.009722222222; // 700.0 / 72000
+
+    /**
+     * Zinc lost per tick, milligrams. Same pool/72000 convention.
+     */
+    public static final double BASE_ZINC_DRAIN = 0.000152777778; // 11.0 / 72000
+
+    /**
+     * Iodine lost per tick, milligrams. Same pool/72000 convention, and the flagged
+     * consequence: a no-fish diet drains the 0.15 mg store to deficiency in three days,
+     * exactly as D-041's vitamin E did for a no-berry diet.
+     */
+    public static final double BASE_IODINE_DRAIN = 0.00000208333333; // 0.15 / 72000
 
     /**
      * Vitamin C lost per tick, milligrams. Same pool/72000 convention as every other store here,
@@ -323,7 +412,8 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      *
      * @param n    which store to drain
      * @param rate change per tick, in {@code n}'s own store unit (mg for iron, folate, B12,
-     *             vitamin C, vitamin A, vitamin D and vitamin E; g for sodium). A negative rate is treated as zero rather
+     *             vitamin C, vitamin A, vitamin D, vitamin E, magnesium, potassium, calcium,
+     *             phosphorus, zinc and iodine; g for sodium). A negative rate is treated as zero rather
      *             than as a fill, so a mis-signed config value cannot quietly refill a store
      *             on every tick.
      */
@@ -367,15 +457,18 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      * How far <em>above</em> its safe ceiling this nutrient is, 0 to 1.
      *
      * <p>The mirror of {@link #deficiencySeverity}, and 0 for every nutrient whose ceiling is
-     * {@code 1.0} — which is iron, folate, B12, thiamin, vitamin C, vitamin A, vitamin D and
-     * vitamin E. Those eight are deficiency-only: the store clamps at its own capacity, the
-     * water-soluble vitamins are excreted rather than accumulated, and vitamin A's only vanilla
-     * sources are provitamin-A carotene, which is benign in excess — so there is no upper bound
+     * {@code 1.0} — which is iron, folate, B12, thiamin, vitamin C, vitamin A, vitamin D,
+     * vitamin E, magnesium, potassium, calcium, phosphorus, zinc and iodine. Those fourteen
+     * are deficiency-only: the store clamps at its own capacity, the water-soluble vitamins
+     * are excreted rather than accumulated, vitamin A's only vanilla
+     * sources are provitamin-A carotene, which is benign in excess, and the minerals' real
+     * excesses (hyperkalaemia, calcification) are clinical-state conditions, not store levels
+     * vanilla food can reach — so there is no upper bound
      * a player can reach by eating. Sodium is the exception, and it is the reason this method
      * exists: hypernatraemia is as real as hyponatraemia and points the other way.
      *
      * <p>Additive rather than a replacement. {@link #deficiencySeverity} keeps its exact
-     * behaviour and its tests for all nine nutrients; a body can also be wrong at both ends at
+     * behaviour and its tests for all fifteen nutrients; a body can also be wrong at both ends at
      * once, which is why {@link #worstDisturbance} takes the max of the two rather than choosing.
      */
     public double excessSeverity(Micronutrient n) {
@@ -401,7 +494,7 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         return isDeficient(n) || isExcessive(n);
     }
 
-    /** Worst deficiency across all nine, 0..1. For a single headline readout. */
+    /** Worst deficiency across all fifteen, 0..1. For a single headline readout. */
     public double worstDeficiency() {
         double worst = 0.0;
         for (Micronutrient n : Micronutrient.values()) {
@@ -410,7 +503,7 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         return worst;
     }
 
-    /** Worst excess across all nine, 0..1. */
+    /** Worst excess across all fifteen, 0..1. */
     public double worstExcess() {
         double worst = 0.0;
         for (Micronutrient n : Micronutrient.values()) {
@@ -511,6 +604,71 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         // converting it to ug would make the number smaller for no gain.
         B12("Vitamin B12", DEFAULT_MAX_B12, "µg", "Megaloblastic anaemia and neuropathy"),
         THIAMIN("Vitamin B1", DEFAULT_MAX_THIAMIN, "mg", "Peripheral neuropathy; encephalopathy"),
+
+        /**
+         * Magnesium — the first mineral to graduate out of the page-2 placeholders (D-042).
+         *
+         * <p>400 mg milligram store, deficiency-only. Its food column is the broadest of the
+         * six minerals: wheat is the anchor (126 mg per serving), and meat, fish, beetroot,
+         * potato and the berry pair all carry real figures, so a player who eats anything
+         * green or grainy keeps this store up without thinking about it. That is the point of
+         * graduating it: magnesium scarcity is the mineral page's easy story, and giving it a
+         * store first means the page-2 bars stop being pure placeholder.
+         */
+        MAGNESIUM("Magnesium", DEFAULT_MAX_MAGNESIUM, "mg",
+                "Muscle cramps, fatigue and arrhythmia"),
+
+        /**
+         * Potassium — the second mineral to graduate (D-042), and the largest store in the
+         * set. 3400 mg at the male RDA; the potato is its anchor (421 mg per serving), with
+         * the produce rows and fish all carrying real figures.
+         *
+         * <p>Deficiency-only even though real hyperkalaemia is lethal: that excess is a
+         * clinical-state condition (kidney failure, supplements) that no food column in this
+         * table can reach, exactly the D-040 reasoning that kept retinol's ceiling off A.
+         */
+        POTASSIUM("Potassium", DEFAULT_MAX_POTASSIUM, "mg",
+                "Arrhythmia, weakness and paralysis"),
+
+        /**
+         * Calcium — the third mineral to graduate (D-042). 1000 mg store in a vanilla table
+         * with no dairy: egg (56 mg), cake (190 mg) and bread (84 mg) are the real sources a
+         * player can actually reach, which is honest — the classic calcium foods (milk,
+         * cheese) are modded-food datapack content, noted in D-042 the same way E's berries
+         * were flagged in D-041.
+         */
+        CALCIUM("Calcium", DEFAULT_MAX_CALCIUM, "mg",
+                "Osteoporosis and pathological fractures"),
+
+        /**
+         * Phosphorus — the fourth mineral to graduate (D-042). 700 mg store, and the one
+         * mineral whose food column is protein itself: beef 194, egg 198, fish 178-252,
+         * so a body that eats meat keeps this store up as a side effect of eating. That
+         * ripple — meat-eaters full, plant-only diets deficient — is why it earned a store.
+         */
+        PHOSPHORUS("Phosphorus", DEFAULT_MAX_PHOSPHORUS, "mg",
+                "Bone pain and weakness"),
+
+        /**
+         * Zinc — the fifth mineral to graduate (D-042). 11 mg store; cooked beef (7 mg) and
+         * the grains are the real sources, so it is the mineral that punishes a diet with
+         * neither meat nor bread. Deficiency-only: real zinc toxicity needs supplements.
+         */
+        ZINC("Zinc", DEFAULT_MAX_ZINC, "mg",
+                "Growth retardation, hair loss and poor healing"),
+
+        /**
+         * Iodine — the sixth mineral to graduate (D-042), and the flagged one, mirroring
+         * vitamin E's D-041 trade.
+         *
+         * <p>0.15 mg (150 ug) store whose vanilla food column is sea fish and egg only: cod
+         * 0.1 mg, salmon 0.03, egg 0.02, everything else deliberately NOT_MODELLED because
+         * terrestrial iodine is a soil story this table will not guess at (D-026). A diet
+         * without fish reads deficient in iodine by design; datapack compat food (seaweed,
+         * iodized bread, dairy) is the expected fix.
+         */
+        IODINE("Iodine", DEFAULT_MAX_IODINE, "mg",
+                "Goitre and hypothyroidism"),
 
         /**
          * Vitamin C — the first nutrient to graduate out of the panel's placeholder rows,

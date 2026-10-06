@@ -60,7 +60,7 @@ public record BloodPanel(List<Row> macronutrients,
         public boolean deficient() { return deficiency > 0; }
     }
 
-    /** Micronutrients in a fixed display order (vitamin C, A, D and E appended as they graduated; D-039, D-040, D-041). */
+    /** Micronutrients in a fixed display order (vitamin C, A, D, E then the six minerals appended as they graduated; D-039, D-040, D-041, D-042). */
     public static final List<Micronutrients.Micronutrient> MICRONUTRIENT_ORDER =
             List.of(Micronutrients.Micronutrient.IRON,
                     Micronutrients.Micronutrient.FOLATE,
@@ -69,7 +69,13 @@ public record BloodPanel(List<Row> macronutrients,
                     Micronutrients.Micronutrient.VITAMIN_C,
                     Micronutrients.Micronutrient.VITAMIN_A,
                     Micronutrients.Micronutrient.VITAMIN_D,
-                    Micronutrients.Micronutrient.VITAMIN_E);
+                    Micronutrients.Micronutrient.VITAMIN_E,
+                    Micronutrients.Micronutrient.MAGNESIUM,
+                    Micronutrients.Micronutrient.POTASSIUM,
+                    Micronutrients.Micronutrient.CALCIUM,
+                    Micronutrients.Micronutrient.PHOSPHORUS,
+                    Micronutrients.Micronutrient.ZINC,
+                    Micronutrients.Micronutrient.IODINE);
 
     /**
      * Builds a panel from live capability state.

@@ -35,6 +35,12 @@ public final class NutrientPalette {
     public static final int VITAMIN_A = 0xFFE0703A;
     public static final int VITAMIN_D = 0xFF5C6BC0;
     public static final int VITAMIN_E = 0xFF9CCC65;
+    public static final int MAGNESIUM = 0xFF8FBF7A;
+    public static final int POTASSIUM = 0xFFC9A24B;
+    public static final int CALCIUM = 0xFFCFCFCF;
+    public static final int PHOSPHORUS = 0xFFB99BD6;
+    public static final int ZINC = 0xFF7FA8C9;
+    public static final int IODINE = 0xFF9C6FB0;
 
     // ---- states ---------------------------------------------------------------------------
 
@@ -60,6 +66,12 @@ public final class NutrientPalette {
             case VITAMIN_A: return VITAMIN_A;
             case VITAMIN_D: return VITAMIN_D;
             case VITAMIN_E: return VITAMIN_E;
+            case MAGNESIUM:   return MAGNESIUM;
+            case POTASSIUM:   return POTASSIUM;
+            case CALCIUM:     return CALCIUM;
+            case PHOSPHORUS:  return PHOSPHORUS;
+            case ZINC:        return ZINC;
+            case IODINE:      return IODINE;
             // Sodium has no micronutrient-page colour: it renders on the macro page with the
             // other bulk quantities, so asking the palette for it is a caller bug.
             default:        throw new IllegalArgumentException("no palette colour for " + m);
@@ -88,6 +100,12 @@ public final class NutrientPalette {
             case "vitamin_a":    return VITAMIN_A;
             case "vitamin_d":    return VITAMIN_D;
             case "vitamin_e":    return VITAMIN_E;
+            case "magnesium":    return MAGNESIUM;
+            case "potassium":    return POTASSIUM;
+            case "calcium":      return CALCIUM;
+            case "phosphorus":   return PHOSPHORUS;
+            case "zinc":         return ZINC;
+            case "iodine":       return IODINE;
             default:             return NOT_MODELLED;
         }
     }

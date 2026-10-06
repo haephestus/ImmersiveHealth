@@ -275,6 +275,120 @@ class NutritionValuesMicroTest {
     }
 
     @Test
+    @DisplayName("the six graduated minerals carry published figures with iodine flagged")
+    void mineralSourcesCarryData() {
+        // D-042: magnesium, potassium, calcium, phosphorus and zinc are published figures on
+        // the graduated rows; iodine only on sea fish and egg. The D-026 trap applies to iodine
+        // hardest: asserting 0.0 for wheat would claim terrestrial iodine was measured.
+        NutritionValues.Values wheat = NutritionValues.byKey("minecraft:wheat");
+        assertTrue(wheat.modelsMagnesium());
+        assertEquals(126, wheat.magnesium(), EPS);
+        assertTrue(wheat.modelsPotassium());
+        assertEquals(405, wheat.potassium(), EPS);
+        assertTrue(wheat.modelsZinc());
+        assertEquals(2.6, wheat.zinc(), EPS);
+        assertFalse(wheat.modelsIodine(), "wheat's iodine is a soil story, not a measured zero");
+
+        NutritionValues.Values potato = NutritionValues.byKey("minecraft:potato");
+        assertEquals(421, potato.potassium(), EPS, "potato's 421 mg potassium is the set's high point");
+        assertFalse(potato.modelsIodine());
+
+        NutritionValues.Values egg = NutritionValues.byKey("minecraft:egg");
+        assertEquals(56, egg.calcium(), EPS);
+        assertEquals(1.3, egg.zinc(), EPS);
+        assertTrue(egg.modelsIodine(), "egg is a flagged iodine source");
+        assertEquals(0.02, egg.iodine(), EPS);
+
+        NutritionValues.Values beef = NutritionValues.byKey("minecraft:beef");
+        assertEquals(21, beef.magnesium(), EPS);
+        assertEquals(318, beef.potassium(), EPS);
+        assertEquals(194, beef.phosphorus(), EPS);
+        assertFalse(beef.modelsIodine(), "beef carries no iodine figure");
+
+        NutritionValues.Values cod = NutritionValues.byKey("minecraft:cod");
+        assertTrue(cod.modelsIodine());
+        assertEquals(0.1, cod.iodine(), EPS);
+        NutritionValues.Values salmon = NutritionValues.byKey("minecraft:salmon");
+        assertEquals(0.03, salmon.iodine(), EPS, "salmon is the smaller sea-fish iodine figure");
+
+        NutritionValues.Values cookedBeef = NutritionValues.byKey("minecraft:cooked_beef");
+        assertEquals(7.0, cookedBeef.zinc(), EPS, "cooked beef is the zinc source");
+    }
+
+    @Test
+    @DisplayName("mineral stores respond to food: zinc, magnesium and phosphorus clear; K/Ca flag, and so does a fish-free iodine")
+    void mineralsClearAndIodineFlags() {
+        // Same discipline as the D/E tests: empty the store, credit one serving of the
+        // strongest vanilla source, then read. Cooked beef clears zinc (7/11 mg), wheat clears
+        // magnesium (126/400), beef clears phosphorus (194/700). Potassium and calcium are the
+        // hard minerals — one potato is 12% of the 3400 mg RDA, one egg 6% of the 1000 mg RDA —
+        // so they stay at or below onset, which is the honest reading, not a bug.
+        Micronutrients micro = new Micronutrients();
+        micro.set(Micronutrient.ZINC, 0);
+        micro.set(Micronutrient.MAGNESIUM, 0);
+        micro.set(Micronutrient.POTASSIUM, 0);
+        micro.set(Micronutrient.CALCIUM, 0);
+        micro.set(Micronutrient.PHOSPHORUS, 0);
+        micro.set(Micronutrient.IODINE, 0);
+        micro.add(Micronutrient.ZINC, NutritionValues.byKey("minecraft:cooked_beef").zinc());
+        micro.add(Micronutrient.MAGNESIUM, NutritionValues.byKey("minecraft:wheat").magnesium());
+        micro.add(Micronutrient.POTASSIUM, NutritionValues.byKey("minecraft:potato").potassium());
+        micro.add(Micronutrient.CALCIUM, NutritionValues.byKey("minecraft:egg").calcium());
+        micro.add(Micronutrient.PHOSPHORUS, NutritionValues.byKey("minecraft:beef").phosphorus());
+        micro.add(Micronutrient.IODINE, NutritionValues.byKey("minecraft:cod").iodine());
+        assertFalse(micro.isDeficient(Micronutrient.ZINC), "cooked beef's 7 mg clears zinc");
+        assertFalse(micro.isDeficient(Micronutrient.MAGNESIUM), "wheat's 126 mg clears magnesium");
+        assertFalse(micro.isDeficient(Micronutrient.PHOSPHORUS), "beef's 194 mg clears phosphorus");
+        assertTrue(micro.deficiencySeverity(Micronutrient.POTASSIUM) > 0.0,
+                "one potato is 12% of the 3400 mg RDA — potassium sits below onset, not yet flagged");
+        assertTrue(micro.isDeficient(Micronutrient.CALCIUM),
+                "one egg is 6% of the 1000 mg RDA — calcium is the hard mineral, datapack dairy awaits");
+        assertFalse(micro.isDeficient(Micronutrient.IODINE), "cod's 0.1 mg clears iodine");
+
+        // Potassium flags below 10% of the store, and the ramp starts at 20%: one potato is
+        // 12.4% (below onset, not diseased), one apple is 3.1% (diseased).
+        Micronutrients potassiumPoor = new Micronutrients();
+        potassiumPoor.set(Micronutrient.POTASSIUM, 0);
+        potassiumPoor.add(Micronutrient.POTASSIUM, NutritionValues.byKey("minecraft:apple").potassium());
+        assertTrue(potassiumPoor.isDeficient(Micronutrient.POTASSIUM),
+                "one apple is 3% of the potassium RDA — potassium deficiency flags");
+
+        // Iodine is the flagged column: a fish-free vanilla diet credits nothing — every
+        // terrestrial row is iodine NM, so add() is never reached — and the store flags.
+        // Egg alone stays below onset without flagging, which is the honest in-between.
+        Micronutrients eggOnly = new Micronutrients();
+        eggOnly.set(Micronutrient.IODINE, 0);
+        eggOnly.add(Micronutrient.IODINE, NutritionValues.byKey("minecraft:egg").iodine());
+        assertTrue(eggOnly.deficiencySeverity(Micronutrient.IODINE) > 0.0,
+                "egg alone is 13% of the iodine RDA — below onset, not yet flagged");
+        Micronutrients fishless = new Micronutrients();
+        fishless.set(Micronutrient.IODINE, 0);
+        assertTrue(fishless.isDeficient(Micronutrient.IODINE),
+                "a fish-free, egg-free vanilla diet has no iodine source to credit, and must flag");
+    }
+
+    @Test
+    @DisplayName("iodine covers only the sea-fish and egg rows, never a fabricated zero")
+    void iodineCoverageIsFlagged() {
+        // The D-042 iodine flag mirrors D-041's E flag: the column asserts a figure only where
+        // one was measured. Cod and cooked cod 0.1, salmon and cooked salmon 0.03, egg 0.02 —
+        // and every other row stays structurally quiet.
+        for (String path : new String[] {
+                "minecraft:beef", "minecraft:porkchop", "minecraft:mutton",
+                "minecraft:bread", "minecraft:wheat", "minecraft:potato",
+                "minecraft:carrot", "minecraft:apple", "minecraft:cactus",
+                "minecraft:sweet_berries", "minecraft:spider_eye", "minecraft:cooked_chicken" }) {
+            NutritionValues.Values v = NutritionValues.byKey(path);
+            assertFalse(v.modelsIodine(), path + " should be iodine NM, not zero");
+        }
+        assertTrue(NutritionValues.byKey("minecraft:cod").modelsIodine());
+        assertTrue(NutritionValues.byKey("minecraft:cooked_cod").modelsIodine());
+        assertTrue(NutritionValues.byKey("minecraft:salmon").modelsIodine());
+        assertTrue(NutritionValues.byKey("minecraft:cooked_salmon").modelsIodine());
+        assertTrue(NutritionValues.byKey("minecraft:egg").modelsIodine());
+    }
+
+    @Test
     @DisplayName("NONE carries no micronutrient claim at all")
     void noneIsUnmodelled() {
         for (NutritionValues.Values v : new NutritionValues.Values[] { NutritionValues.Values.NONE }) {
@@ -286,6 +400,12 @@ class NutritionValuesMicroTest {
             assertFalse(v.modelsVitaminA());
             assertFalse(v.modelsVitaminD());
             assertFalse(v.modelsVitaminE());
+            assertFalse(v.modelsMagnesium(), "NONE carries no mineral claim");
+            assertFalse(v.modelsPotassium());
+            assertFalse(v.modelsCalcium());
+            assertFalse(v.modelsPhosphorus());
+            assertFalse(v.modelsZinc());
+            assertFalse(v.modelsIodine());
         }
     }
 
@@ -341,6 +461,12 @@ class NutritionValuesMicroTest {
         assertFalse(half.modelsVitaminA(), "nor a vitamin A one");
         assertFalse(half.modelsVitaminD(), "nor a vitamin D one");
         assertFalse(half.modelsVitaminE(), "nor a vitamin E one");
+        assertFalse(half.modelsMagnesium(), "nor a mineral one");
+        assertFalse(half.modelsPotassium());
+        assertFalse(half.modelsCalcium());
+        assertFalse(half.modelsPhosphorus());
+        assertFalse(half.modelsZinc(), "nor an iodine one — the 3-argument row claims macros only");
+        assertFalse(half.modelsIodine());
         assertEquals(NutritionValues.Values.NOT_MODELLED, half.iron());
     }
 }

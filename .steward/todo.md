@@ -132,10 +132,13 @@
   regions, so aggregate damage is ~`0.03` HP/tick and the comment claiming `0.005` across
   20 HP is wrong.
 - **Micronutrient figures cover the vanilla table** for the original trace nutrients plus
-  vitamin C (D-039), vitamin A (D-040), vitamin D and vitamin E (D-041). Vitamin D is mostly
-  an outdoor mechanic, not a food column — the table's only D is the salmon pair; vitamin E is
-  deliberately berries-only until Farmer's Delight / butchery datapack food lands. Everything
-  else is `NOT_MODLED` and credits nothing; diet currently cannot be varied much beyond that set.
+  vitamin C (D-039), vitamin A (D-040), vitamin D and vitamin E (D-041) and the six minerals
+  (D-042) — the placeholder era is over, every row on both nutrient pages resolves to a real
+  store. Vitamin D is mostly an outdoor mechanic, not a food column (salmon pair only); vitamin
+  E is berries-only; iodine is flagged like E — sea fish and egg only — so a fish-free diet
+  reads deficient in E and iodine by design until Farmer's Delight / butchery datapack food
+  lands. Calcium is the hard mineral: no vanilla serving clears a 20% onset, so its deficiency
+  lights early and the datapack channel (dairy, bones, greens) is the intended fix.
 - **Sunlight D is integration-only.** The day/open-sky/not-raining credit lives in
   `NutritionEvents` and needs a live Level, so it is documented rather than JUnit-tested.
 - **No GUI texture of our own.** The panel is drawn by hand pending art.

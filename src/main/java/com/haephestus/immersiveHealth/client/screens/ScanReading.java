@@ -26,7 +26,7 @@ public final class ScanReading {
 
     /**
      * The vitamin rows the HORM "Vitamin" LED aggregates. Named explicitly so a mineral row
-     * that graduates later (page 2) can never light a vitamin LED — see the note at the read.
+     * can never light a vitamin LED — see the note at the read.
      */
     private static final java.util.Set<String> VITAMIN_READ_KEYS = java.util.Set.of(
             "panel.immersivehealth.micro.folate",
@@ -36,6 +36,20 @@ public final class ScanReading {
             "panel.immersivehealth.micro.vitamin_a",
             "panel.immersivehealth.micro.vitamin_d",
             "panel.immersivehealth.micro.vitamin_e");
+
+    /**
+     * The mineral rows the "Inorganicsalt" LED aggregates — iron plus the six that graduated in
+     * D-042. Same keyed-read discipline as {@link #VITAMIN_READ_KEYS}, in the other direction:
+     * a future vitamin row can never light the mineral LED.
+     */
+    private static final java.util.Set<String> MINERAL_READ_KEYS = java.util.Set.of(
+            "panel.immersivehealth.micro.iron",
+            "panel.immersivehealth.micro.magnesium",
+            "panel.immersivehealth.micro.potassium",
+            "panel.immersivehealth.micro.calcium",
+            "panel.immersivehealth.micro.phosphorus",
+            "panel.immersivehealth.micro.zinc",
+            "panel.immersivehealth.micro.iodine");
 
     private final CompoundTag tag;
     /** Original {@code getAmount(slot 0) == 1}: gates every "normal" digit. */
@@ -73,15 +87,14 @@ public final class ScanReading {
             // nutrients graduate (D-039), and this read used to be positional: index 0 was iron
             // and indices 1-3 the three vitamins, so appending vitamin C would have moved the
             // "Vitamin" LED onto whatever unknown thing landed at index 4. Keyed reads are stable
-            // under growth, and naming the vitamin keys explicitly stops a future mineral row
-            // from feeding a vitamin LED.
-            panel.micronutrients().stream()
-                    .filter(r -> r.translationKey().equals("panel.immersivehealth.micro.iron"))
-                    .findFirst()
-                    .ifPresent(iron -> {
-                        if (iron.deficiency() > 0.5) tag.putDouble("Inorganicsalt", 10.0);
-                        else if (iron.deficiency() > 0.0) tag.putDouble("Inorganicsalt", 1.0);
-                    });
+            // under growth, and two explicit key sets split the LEDs: vitamin rows feed "Vitamin",
+            // mineral rows feed "Inorganicsalt" — a row can never light the wrong LED.
+            double maxMinDef = panel.micronutrients().stream()
+                    .filter(r -> MINERAL_READ_KEYS.contains(r.translationKey()))
+                    .mapToDouble(BloodPanel.Row::deficiency)
+                    .max().orElse(0.0);
+            if (maxMinDef > 0.5) tag.putDouble("Inorganicsalt", 10.0);
+            else if (maxMinDef > 0.0) tag.putDouble("Inorganicsalt", 1.0);
 
             double maxVitDef = panel.micronutrients().stream()
                     .filter(r -> VITAMIN_READ_KEYS.contains(r.translationKey()))

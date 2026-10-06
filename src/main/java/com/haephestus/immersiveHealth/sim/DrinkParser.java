@@ -50,7 +50,8 @@ public final class DrinkParser {
      */
     private static final Set<String> MICRONUTRIENT_KEYS =
             Set.of("iron", "folate", "b12", "thiamin", "vitamin_c", "vitamin_a",
-                    "vitamin_d", "vitamin_e", "sodium");
+                    "vitamin_d", "vitamin_e", "magnesium", "potassium", "calcium",
+                    "phosphorus", "zinc", "iodine", "sodium");
 
     private static final Set<String> SCALAR_KEYS = Set.of("hydration", "capacity", "thirst", "purity");
 
@@ -189,6 +190,12 @@ public final class DrinkParser {
             case "vitamin_a" -> "VITAMIN_A";
             case "vitamin_d" -> "VITAMIN_D";
             case "vitamin_e" -> "VITAMIN_E";
+            case "magnesium" -> "MAGNESIUM";
+            case "potassium" -> "POTASSIUM";
+            case "calcium" -> "CALCIUM";
+            case "phosphorus" -> "PHOSPHORUS";
+            case "zinc" -> "ZINC";
+            case "iodine" -> "IODINE";
             case "sodium"    -> "SODIUM";
             default -> throw new IllegalArgumentException("not a micronutrient: " + key);
         };

@@ -44,6 +44,12 @@ public class MicronutrientProvider implements ICapabilityProvider, INBTSerializa
             this.micronutrients.setMax(Micronutrients.Micronutrient.VITAMIN_A, IHConfig.MAX_VITAMIN_A.get());
             this.micronutrients.setMax(Micronutrients.Micronutrient.VITAMIN_D, IHConfig.MAX_VITAMIN_D.get());
             this.micronutrients.setMax(Micronutrients.Micronutrient.VITAMIN_E, IHConfig.MAX_VITAMIN_E.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.MAGNESIUM, IHConfig.MAX_MAGNESIUM.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.POTASSIUM, IHConfig.MAX_POTASSIUM.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.CALCIUM, IHConfig.MAX_CALCIUM.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.PHOSPHORUS, IHConfig.MAX_PHOSPHORUS.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.ZINC, IHConfig.MAX_ZINC.get());
+            this.micronutrients.setMax(Micronutrients.Micronutrient.IODINE, IHConfig.MAX_IODINE.get());
             this.micronutrients.setMax(Micronutrients.Micronutrient.SODIUM, IHConfig.MAX_SODIUM.get());
             // Sodium's ceiling is config-driven for the same reason its depth is: the 0.6 default
             // is a balance guess, and a pack that wants sodium to be deficiency-only (ceiling 1.0)

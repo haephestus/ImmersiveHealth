@@ -37,7 +37,8 @@ class DrinkParserTest {
         DrinkDefinition d = DrinkParser.parseOne(
                 "modid:brew;hydration=12;thirst=0.4;purity=1.0;"
                         + "protein=1.2;carbs=3.4;fat=0.5;fibre=0.9;"
-                        + "iron=2.0;folate=0.1;b12=0.002;thiamin=0.3;vitamin_c=5.0;vitamin_a=0.7;vitamin_d=0.015;vitamin_e=2.0;sodium=0.2");
+                        + "iron=2.0;folate=0.1;b12=0.002;thiamin=0.3;vitamin_c=5.0;vitamin_a=0.7;vitamin_d=0.015;vitamin_e=2.0"
+                        + ";magnesium=21.0;potassium=318.0;calcium=12.0;phosphorus=194.0;zinc=4.5;iodine=0.1;sodium=0.2");
         assertEquals(1.2, d.protein);
         assertEquals(3.4, d.carbohydrate);
         assertEquals(0.5, d.fat);
@@ -52,7 +53,14 @@ class DrinkParserTest {
         assertEquals(0.015, d.micronutrients.get("VITAMIN_D"),
                 "vitamin D rides the same milligram model as the other vitamins");
         assertEquals(2.0, d.micronutrients.get("VITAMIN_E"),
-                "and vitamin E, ready for a datapack juice that carries it");
+                "vitamin E graduated in D-041");
+        assertEquals(0.1, d.micronutrients.get("IODINE"),
+                "the six minerals graduated in D-042");
+        assertEquals(21.0, d.micronutrients.get("MAGNESIUM"));
+        assertEquals(318.0, d.micronutrients.get("POTASSIUM"));
+        assertEquals(12.0, d.micronutrients.get("CALCIUM"));
+        assertEquals(194.0, d.micronutrients.get("PHOSPHORUS"));
+        assertEquals(4.5, d.micronutrients.get("ZINC"));
         assertTrue(d.isClean());
     }
 
@@ -180,18 +188,30 @@ class DrinkParserTest {
     /** Micronutrient keys are normalised to the model's own enum names. */
     @Test
     void micronutrientKeysAreNormalised() {
-        DrinkDefinition d = DrinkParser.parseOne("a:b;thiamin=1.0;b12=2.0;vitamin_c=3.0;vitamin_a=4.0;vitamin_d=5.0;vitamin_e=6.0");
+        DrinkDefinition d = DrinkParser.parseOne("a:b;thiamin=1.0;b12=2.0;vitamin_c=3.0;vitamin_a=4.0;vitamin_d=5.0;vitamin_e=6.0;magnesium=7.0;potassium=8.0;calcium=9.0;phosphorus=10.0;zinc=11.0;iodine=12.0");
         assertNotNull(d.micronutrients.get("THIAMIN"));
         assertNotNull(d.micronutrients.get("B12"));
         assertNotNull(d.micronutrients.get("VITAMIN_C"));
         assertNotNull(d.micronutrients.get("VITAMIN_A"));
         assertNotNull(d.micronutrients.get("VITAMIN_D"));
         assertNotNull(d.micronutrients.get("VITAMIN_E"));
+        assertNotNull(d.micronutrients.get("MAGNESIUM"));
+        assertNotNull(d.micronutrients.get("POTASSIUM"));
+        assertNotNull(d.micronutrients.get("CALCIUM"));
+        assertNotNull(d.micronutrients.get("PHOSPHORUS"));
+        assertNotNull(d.micronutrients.get("ZINC"));
+        assertNotNull(d.micronutrients.get("IODINE"));
         assertFalse(d.micronutrients.containsKey("thiamin"));
         assertFalse(d.micronutrients.containsKey("vitamin_c"));
         assertFalse(d.micronutrients.containsKey("vitamin_a"));
         assertFalse(d.micronutrients.containsKey("vitamin_d"));
         assertFalse(d.micronutrients.containsKey("vitamin_e"));
+        assertFalse(d.micronutrients.containsKey("magnesium"));
+        assertFalse(d.micronutrients.containsKey("potassium"));
+        assertFalse(d.micronutrients.containsKey("calcium"));
+        assertFalse(d.micronutrients.containsKey("phosphorus"));
+        assertFalse(d.micronutrients.containsKey("zinc"));
+        assertFalse(d.micronutrients.containsKey("iodine"));
     }
 
     /**

@@ -36,12 +36,12 @@ import java.util.Map;
  * <p>A value of {@code NaN} means "not modelled": the row draws an empty track, no bar, a muted
  * label, and a "not modelled" tooltip. Zero is a real reading and draws the red low bar.
  *
- * <p><b>Page 2 and most of page 3 are deliberate placeholders.</b> Only iron, folate, B12,
- * thiamin, vitamin C and vitamin A exist in {@code Micronutrients} today, so every other
- * mineral and vitamin resolves to {@code NaN} and draws as "not modelled". That is the honest
- * state, not a bug: a bar asserts the body has a store, and these bodies do not. Each nutrient
- * graduates out of the placeholder state when its store and its food-source column land
- * together.
+ * <p><b>Page 2 and page 3 no longer have placeholders.</b> Iron, folate, B12, thiamin,
+ * vitamin C, vitamin A (D-039/D-040), vitamin D and vitamin E (D-041), and the six minerals
+ * magnesium, potassium, calcium, phosphorus, zinc and iodine (D-042) all have stores, so
+ * every row on both pages resolves to a real bar. The placeholder mechanism remains for a
+ * future nutrient whose store has not landed yet — a bar asserts the body has a store, and
+ * these bodies do.
  */
 public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
 
@@ -80,7 +80,7 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
                     // borrows the saccharides glyph because carbohydrate is this model's energy
                     // reserve (D-033). Placeholder, flagged in D-038.
                     RowDef.of("saccharides", "energy", 0xFF9BD17A) },
-            { // page 2: minerals and trace elements — all placeholders except iron
+            { // page 2: minerals and trace elements — every row now has a store; the six graduated in D-042
                     RowDef.of("inorganic_salt", "iron", 0xFFB07050),
                     RowDef.of("inorganic_salt", "magnesium", 0xFF8FBF7A),
                     RowDef.of("inorganic_salt", "potassium", 0xFFC9A24B),
@@ -151,8 +151,8 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
             case "sodium"           -> "panel.immersivehealth.sodium";
             case "dietary_fiber"    -> "panel.immersivehealth.fiber";
             case "energy"           -> "panel.immersivehealth.energy";
-            // page 2: minerals. Only IRON has a store today; the rest name a key no row carries,
-            // so they resolve to NaN and draw as a visible gap rather than a fabricated bar.
+            // page 2: minerals. Every row has a store — iron plus the six that graduated in D-042,
+            // so no row on this page resolves to a placeholder any more.
             case "iron"             -> "panel.immersivehealth.micro.iron";
             case "magnesium"        -> "panel.immersivehealth.micro.magnesium";
             case "potassium"        -> "panel.immersivehealth.micro.potassium";

@@ -58,21 +58,28 @@ class BloodPanelTest {
     }
 
     @Test
-    @DisplayName("six macronutrients and eight micronutrients, in fixed order")
+    @DisplayName("six macronutrients and fourteen micronutrients, in fixed order")
     void rowCounts() {
         // The vitamin rows grow as nutrients graduate: C (D-039), A (D-040), then D and E
-        // (D-041) appended the panel in that order so index 6 and 7 are the new rows.
+        // (D-041), then the six minerals appended as one slice (D-042) so index 8-13 are
+        // magnesium, potassium, calcium, phosphorus, zinc and iodine.
         BloodPanel panel = BloodPanel.from(nutrition(100, 200, 40, 200, 400, 80),
                 new Micronutrients());
 
         assertEquals(6, panel.macronutrients().size());
-        assertEquals(8, panel.micronutrients().size());
+        assertEquals(14, panel.micronutrients().size());
         assertEquals("panel.immersivehealth.micro.iron", panel.micronutrients().get(0).translationKey());
         assertEquals("panel.immersivehealth.micro.thiamin", panel.micronutrients().get(3).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_c", panel.micronutrients().get(4).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_a", panel.micronutrients().get(5).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_d", panel.micronutrients().get(6).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_e", panel.micronutrients().get(7).translationKey());
+        assertEquals("panel.immersivehealth.micro.magnesium", panel.micronutrients().get(8).translationKey());
+        assertEquals("panel.immersivehealth.micro.potassium", panel.micronutrients().get(9).translationKey());
+        assertEquals("panel.immersivehealth.micro.calcium", panel.micronutrients().get(10).translationKey());
+        assertEquals("panel.immersivehealth.micro.phosphorus", panel.micronutrients().get(11).translationKey());
+        assertEquals("panel.immersivehealth.micro.zinc", panel.micronutrients().get(12).translationKey());
+        assertEquals("panel.immersivehealth.micro.iodine", panel.micronutrients().get(13).translationKey());
         // Macro order: protein, carbohydrate, fat, fiber, sodium, energy
         assertEquals("panel.immersivehealth.protein", panel.macronutrients().get(0).translationKey());
         assertEquals("panel.immersivehealth.carbohydrate", panel.macronutrients().get(1).translationKey());

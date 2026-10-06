@@ -63,6 +63,12 @@ public final class NutritionTooltipHandler {
             addIf(tooltip, micro("vitamin_a", values.modelsVitaminA(), values.vitaminA(), NutrientPalette.VITAMIN_A, showUnanalysed));
             addIf(tooltip, micro("vitamin_d", values.modelsVitaminD(), values.vitaminD(), NutrientPalette.VITAMIN_D, showUnanalysed));
             addIf(tooltip, micro("vitamin_e", values.modelsVitaminE(), values.vitaminE(), NutrientPalette.VITAMIN_E, showUnanalysed));
+            addIf(tooltip, micro("magnesium", values.modelsMagnesium(), values.magnesium(), NutrientPalette.MAGNESIUM, showUnanalysed));
+            addIf(tooltip, micro("potassium", values.modelsPotassium(), values.potassium(), NutrientPalette.POTASSIUM, showUnanalysed));
+            addIf(tooltip, micro("calcium", values.modelsCalcium(), values.calcium(), NutrientPalette.CALCIUM, showUnanalysed));
+            addIf(tooltip, micro("phosphorus", values.modelsPhosphorus(), values.phosphorus(), NutrientPalette.PHOSPHORUS, showUnanalysed));
+            addIf(tooltip, micro("zinc", values.modelsZinc(), values.zinc(), NutrientPalette.ZINC, showUnanalysed));
+            addIf(tooltip, micro("iodine", values.modelsIodine(), values.iodine(), NutrientPalette.IODINE, showUnanalysed));
         }
     }
 

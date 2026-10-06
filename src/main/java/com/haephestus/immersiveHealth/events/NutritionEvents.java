@@ -107,6 +107,12 @@ public class NutritionEvents {
             micro.drain(Micronutrient.VITAMIN_A, IHConfig.VITAMIN_A_DRAIN.get());
             micro.drain(Micronutrient.VITAMIN_D, IHConfig.VITAMIN_D_DRAIN.get());
             micro.drain(Micronutrient.VITAMIN_E, IHConfig.VITAMIN_E_DRAIN.get());
+            micro.drain(Micronutrient.MAGNESIUM, IHConfig.MAGNESIUM_DRAIN.get());
+            micro.drain(Micronutrient.POTASSIUM, IHConfig.POTASSIUM_DRAIN.get());
+            micro.drain(Micronutrient.CALCIUM, IHConfig.CALCIUM_DRAIN.get());
+            micro.drain(Micronutrient.PHOSPHORUS, IHConfig.PHOSPHORUS_DRAIN.get());
+            micro.drain(Micronutrient.ZINC, IHConfig.ZINC_DRAIN.get());
+            micro.drain(Micronutrient.IODINE, IHConfig.IODINE_DRAIN.get());
             micro.drain(Micronutrient.SODIUM, IHConfig.SODIUM_DRAIN.get());
 
             // Vitamin D is the one store whose source is not the food table: real UV, or
@@ -188,7 +194,9 @@ public class NutritionEvents {
     private static void addMicronutrients(Player player, NutritionValues.Values v) {
         if (!v.modelsIron() && !v.modelsFolate() && !v.modelsB12() && !v.modelsThiamin()
                 && !v.modelsVitaminC() && !v.modelsVitaminA()
-                && !v.modelsVitaminD() && !v.modelsVitaminE()) return;
+                && !v.modelsVitaminD() && !v.modelsVitaminE()
+                && !v.modelsMagnesium() && !v.modelsPotassium() && !v.modelsCalcium()
+                && !v.modelsPhosphorus() && !v.modelsZinc() && !v.modelsIodine()) return;
 
         player.getCapability(MicronutrientProvider.MICRONUTRIENTS).ifPresent(micro -> {
             if (v.modelsIron()) micro.add(Micronutrient.IRON, v.iron());
@@ -199,6 +207,12 @@ public class NutritionEvents {
             if (v.modelsVitaminA()) micro.add(Micronutrient.VITAMIN_A, v.vitaminA());
             if (v.modelsVitaminD()) micro.add(Micronutrient.VITAMIN_D, v.vitaminD());
             if (v.modelsVitaminE()) micro.add(Micronutrient.VITAMIN_E, v.vitaminE());
+            if (v.modelsMagnesium()) micro.add(Micronutrient.MAGNESIUM, v.magnesium());
+            if (v.modelsPotassium()) micro.add(Micronutrient.POTASSIUM, v.potassium());
+            if (v.modelsCalcium()) micro.add(Micronutrient.CALCIUM, v.calcium());
+            if (v.modelsPhosphorus()) micro.add(Micronutrient.PHOSPHORUS, v.phosphorus());
+            if (v.modelsZinc()) micro.add(Micronutrient.ZINC, v.zinc());
+            if (v.modelsIodine()) micro.add(Micronutrient.IODINE, v.iodine());
         });
     }
 

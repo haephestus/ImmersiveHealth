@@ -1039,3 +1039,55 @@ store. Food data: D = salmon/cooked salmon `0.01` mg only; E = sweet/glow berrie
 deficiency strings remain data. The deliberate E deficiency needs gameplay encouragement (berry
 farming) that is content, not model. A retinol-style excess ceiling for E remains out of scope
 for the same reason as D-040: not reachable by eating vanilla food.
+
+## D-042 — The six minerals graduate in one slice; iodine is flagged like E, calcium is the hard mineral
+
+**What was asked.** After D-039 (C), D-040 (A) and D-041 (D+E), the user ordered the remaining
+six placeholder mineral stores to graduate together: "add the minerals" — magnesium, potassium,
+calcium, phosphorus, zinc and iodine, the last page-2 rows.
+
+**Why one slice for six.** The minerals are the same shape as C and A — plain food-column stores
+with no mechanic (the D exception) and no flag (the E exception) — so there is nothing to
+sequence; they graduate as a set and close the placeholder era entirely, which both the screen
+javadoc and the two scan LED key sets (vitamin vs mineral) had been anticipating since the
+keyed-read fix in D-039.
+
+**Iodine is flagged like E, not guessed.** Terrestrial iodine is a soil story — a table figure
+would be asserting a regional soil chemistry that vanilla has no place to express. So the iodine
+column carries only sea fish (cod/cooked cod `0.1` mg, salmon/cooked salmon `0.03` mg) and egg
+(`0.02` mg); every other row stays `NOT_MODELLED`, the D-026 discipline applied structurally
+exactly as E in D-041 — including spider_eye, whose all-zero row keeps real zeros for the legacy
+measured columns (C, A, Mg, K, Ca, P, Zn) and goes NM for the flagged column (D, E, I). A
+fish-free, egg-free vanilla diet credits no iodine and reads deficient by design. The
+FD/butchery compatibility note from D-041 extends here: iodized foods, seaweed and dairy are
+expected to carry iodine through datapack files.
+
+**Potassium is deficiency-only, not excess-only.** The fourteen milligram stores get no excess
+ceiling (see `excessSeverity`): their real-world excesses — hyperkalaemia, hypercalcaemia,
+nephrocalcinosis — are clinical-state conditions that vanilla food cannot reach, whereas the
+body's own capacity clamps the store. Potassium's RDA is the largest default (`3400` mg), which
+is why its config cap is `10000.0` rather than the `1000.0` used by zinc and iodine and the
+pre-D-042 caps. Deficiency still matters and still flags: the ramp begins at 20% of the pool, so
+one potato (12.4% of the K RDA) sits below onset without being diseased, one apple (3.1%) is
+diseased.
+
+**Calcium is the hard mineral.** One egg is 6% of the 1000 mg RDA; no vanilla single serving
+comes close to crossing the 20% onset, so calcium deficiency lights early and thrives on a
+no-dairy, no-fish vanilla diet. That is the honest reading of the table, not a balance bug — and
+it is the strongest compatibility argument yet for the datapack channel: dairy, bones and
+leafy-greens compat foods are expected to be the calcium fix.
+
+**What landed.** Stores ten through fifteen (fourteen milligram stores plus sodium), the last six
+constant/javadoc/enum triplets (all deficiency-only syndromes, alphabetical order Mg/I/K/P/Zn
+between thiamin and vitamin C), six config pairs with the caps above — which closes the
+placeholder era: every row on both nutrient-screen pages and both scan LED key sets now resolves
+to a real store, the `Inorganicsalt` LED aggregates the seven mineral rows and the `Vitamin` LED
+the seven vitamin rows, and `None`/3-arg rows still carry no claim. Food data: published
+magnesium/potassium/calcium/phosphorus/zinc figures on all 31 rows (wheat 126 mg Mg, potato 421
+mg K, egg 56 mg Ca, beef 194 mg P, cooked beef 7 mg Zn as the coordinated highs), iodine only on
+the five flagged rows.
+
+**What this does not decide.** The syndrome-entity disease model (D-038) remains unbuilt;
+deficiency strings stay data. The clinically-named excesses are documented as future clinical-state
+work, not store ceilings. Dairy in vanilla remains undecided — the datapack channel is the
+intended route, as with D-041.

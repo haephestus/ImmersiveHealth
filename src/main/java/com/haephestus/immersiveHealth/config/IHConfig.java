@@ -97,6 +97,12 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_A;
     public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_D;
     public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_E;
+    public static final ForgeConfigSpec.DoubleValue MAX_MAGNESIUM;
+    public static final ForgeConfigSpec.DoubleValue MAX_POTASSIUM;
+    public static final ForgeConfigSpec.DoubleValue MAX_CALCIUM;
+    public static final ForgeConfigSpec.DoubleValue MAX_PHOSPHORUS;
+    public static final ForgeConfigSpec.DoubleValue MAX_ZINC;
+    public static final ForgeConfigSpec.DoubleValue MAX_IODINE;
     public static final ForgeConfigSpec.DoubleValue MAX_SODIUM;
     public static final ForgeConfigSpec.DoubleValue FIBRE_TARGET_GRAMS;
     public static final ForgeConfigSpec.DoubleValue IRON_DRAIN;
@@ -108,6 +114,12 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue VITAMIN_D_DRAIN;
     public static final ForgeConfigSpec.DoubleValue VITAMIN_D_SUNLIGHT;
     public static final ForgeConfigSpec.DoubleValue VITAMIN_E_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue MAGNESIUM_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue POTASSIUM_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue CALCIUM_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue PHOSPHORUS_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue ZINC_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue IODINE_DRAIN;
     public static final ForgeConfigSpec.DoubleValue SODIUM_DRAIN;
     /** Fraction of the sodium store above which intake is harmful rather than healthy (D-031). */
     public static final ForgeConfigSpec.DoubleValue SODIUM_TOXICITY_CEILING;
@@ -372,6 +384,28 @@ b.comment("Thirst / hydration").push("thirst");
                         "is unmodelled. A diet without berries reads deficient in E by design,",
                         "pending Farmer's Delight / butchery datapack food (D-041).")
                 .defineInRange("maxVitaminE", Micronutrients.DEFAULT_MAX_VITAMIN_E, 0.0, 1000.0);
+        MAX_MAGNESIUM = b.comment("Magnesium store capacity, in milligrams (adult RDA is 400 mg).",
+                        "Wheat anchors its food column; meat, fish, beetroot and berries all",
+                        "carry real figures (D-042).")
+                .defineInRange("maxMagnesium", Micronutrients.DEFAULT_MAX_MAGNESIUM, 0.0, 10000.0);
+        MAX_POTASSIUM = b.comment("Potassium store capacity, in milligrams (adult male RDA is",
+                        "3400 mg; 2600 is the female figure). Biggest store in the set; potato",
+                        "anchors its food column (D-042).")
+                .defineInRange("maxPotassium", Micronutrients.DEFAULT_MAX_POTASSIUM, 0.0, 10000.0);
+        MAX_CALCIUM = b.comment("Calcium store capacity, in milligrams (adult RDA is 1000 mg).",
+                        "No dairy in vanilla: egg, cake and bread are the real sources; the full",
+                        "calcium story is modded dairy food via datapack (D-042).")
+                .defineInRange("maxCalcium", Micronutrients.DEFAULT_MAX_CALCIUM, 0.0, 10000.0);
+        MAX_PHOSPHORUS = b.comment("Phosphorus store capacity, in milligrams (adult RDA is 700 mg).",
+                        "Food column is protein itself: meat, egg and fish carry real figures.")
+                .defineInRange("maxPhosphorus", Micronutrients.DEFAULT_MAX_PHOSPHORUS, 0.0, 10000.0);
+        MAX_ZINC = b.comment("Zinc store capacity, in milligrams (adult RDA is 11 mg).")
+                .defineInRange("maxZinc", Micronutrients.DEFAULT_MAX_ZINC, 0.0, 1000.0);
+        MAX_IODINE = b.comment("Iodine store capacity, in milligrams (adult RDA is 0.15 mg).",
+                        "FLAG: vanilla food carries iodine on sea fish and egg only; everything",
+                        "else is unmodelled. A no-fish diet reads deficient by design (D-042),",
+                        "same trade E made in D-041.")
+                .defineInRange("maxIodine", Micronutrients.DEFAULT_MAX_IODINE, 0.0, 1000.0);
         MAX_SODIUM = b.comment("Sodium store capacity, in GRAMS. The exchangeable pool, not total-body",
                         "sodium — see Micronutrients.DEFAULT_MAX_SODIUM. Bad at both ends: too little is",
                         "hyponatraemia, too much drives blood pressure up, so this is the one store whose",
@@ -403,6 +437,18 @@ b.comment("Thirst / hydration").push("thirst");
                 .defineInRange("vitaminDSunlightPerTick", Micronutrients.BASE_VITAMIN_D_SUNLIGHT, 0.0, 1000.0);
         VITAMIN_E_DRAIN = b.comment("Vitamin E lost per tick (mg). No sunlight component: E is dietary.")
                 .defineInRange("vitaminEDrainPerTick", Micronutrients.BASE_VITAMIN_E_DRAIN, 0.0, 1000.0);
+        MAGNESIUM_DRAIN = b.comment("Magnesium lost per tick (mg)")
+                .defineInRange("magnesiumDrainPerTick", Micronutrients.BASE_MAGNESIUM_DRAIN, 0.0, 1000.0);
+        POTASSIUM_DRAIN = b.comment("Potassium lost per tick (mg)")
+                .defineInRange("potassiumDrainPerTick", Micronutrients.BASE_POTASSIUM_DRAIN, 0.0, 1000.0);
+        CALCIUM_DRAIN = b.comment("Calcium lost per tick (mg)")
+                .defineInRange("calciumDrainPerTick", Micronutrients.BASE_CALCIUM_DRAIN, 0.0, 1000.0);
+        PHOSPHORUS_DRAIN = b.comment("Phosphorus lost per tick (mg)")
+                .defineInRange("phosphorusDrainPerTick", Micronutrients.BASE_PHOSPHORUS_DRAIN, 0.0, 1000.0);
+        ZINC_DRAIN = b.comment("Zinc lost per tick (mg)")
+                .defineInRange("zincDrainPerTick", Micronutrients.BASE_ZINC_DRAIN, 0.0, 1000.0);
+        IODINE_DRAIN = b.comment("Iodine lost per tick (mg)")
+                .defineInRange("iodineDrainPerTick", Micronutrients.BASE_IODINE_DRAIN, 0.0, 1000.0);
         SODIUM_DRAIN = b.comment("Sodium lost per tick, in grams. Excretion continues regardless of",
                         "intake, which is why a salt-free diet produces hyponatraemia over days.")
                 .defineInRange("sodiumDrainPerTick", Micronutrients.BASE_SODIUM_DRAIN, 0.0, 1000.0);
