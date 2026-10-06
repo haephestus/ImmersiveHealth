@@ -207,6 +207,74 @@ class NutritionValuesMicroTest {
     }
 
     @Test
+    @DisplayName("vitamin D sources are fatty fish and crediting it raises the store")
+    void vitaminDSourcesCarryData() {
+        NutritionValues.Values salmon = NutritionValues.byKey("minecraft:salmon");
+        NutritionValues.Values cooked = NutritionValues.byKey("minecraft:cooked_salmon");
+        NutritionValues.Values beef = NutritionValues.byKey("minecraft:beef");
+
+        // Salmon is the one real food D in the vanilla set — 0.01 mg at this serving, the only
+        // figure that survives the table's rounding. Everything else stays NM: a real-world
+        // food-D dose is a rounding-theory footnote next to daylight (D-041).
+        assertTrue(salmon.modelsVitaminD());
+        assertEquals(0.01, salmon.vitaminD(), EPS);
+        assertEquals(0.01, cooked.vitaminD(), EPS, "cooking does not destroy D");
+        assertFalse(beef.modelsVitaminD(), "beef's D is unmodelled, not asserted zero");
+
+        Micronutrients micro = new Micronutrients();
+        micro.set(Micronutrient.VITAMIN_D, 0);
+        micro.add(Micronutrient.VITAMIN_D, salmon.vitaminD());
+        assertEquals(0.01, micro.get(Micronutrient.VITAMIN_D), EPS,
+                "one salmon credits its vitamin D to the store — a fraction of the 0.015 mg body");
+        assertFalse(micro.isDeficient(Micronutrient.VITAMIN_D));
+    }
+
+    @Test
+    @DisplayName("vitamin E sources are the flagged berries, and crediting it raises the store")
+    void vitaminESourcesCarryData() {
+        NutritionValues.Values sweet = NutritionValues.byKey("minecraft:sweet_berries");
+        NutritionValues.Values glow = NutritionValues.byKey("minecraft:glow_berries");
+        NutritionValues.Values wheat = NutritionValues.byKey("minecraft:wheat");
+
+        // The D-041 flag: sweet berries carry E (0.6 mg — a blueberry-class serving), glow
+        // berries inherit them exactly as they inherit C, sodium and fibre, and that is the
+        // whole of E in the vanilla table. Wheat and everything else is deliberately NM, so a
+        // diet without berries reads deficient in E by design.
+        assertTrue(sweet.modelsVitaminE());
+        assertEquals(0.6, sweet.vitaminE(), EPS);
+        assertEquals(0.6, glow.vitaminE(), EPS, "glow berries are the berry stand-in");
+        assertFalse(wheat.modelsVitaminE(), "wheat's E is unmodelled, not asserted zero");
+
+        Micronutrients micro = new Micronutrients();
+        micro.set(Micronutrient.VITAMIN_E, 0);
+        micro.add(Micronutrient.VITAMIN_E, sweet.vitaminE());
+        assertEquals(0.6, micro.get(Micronutrient.VITAMIN_E), EPS,
+                "one berry serving credits its vitamin E to the store — fraction of the 15 mg body");
+        assertTrue(micro.isDeficient(Micronutrient.VITAMIN_E),
+                "0.6 of 15 mg is 4% of the body: one serving cannot fix E, which is the flagged berries-only reality (D-041)");
+    }
+
+    @Test
+    @DisplayName("D and E cover only the flagged rows, never a fabricated zero")
+    void vitaminDAndECoverageIsFlagged() {
+        // D lives on the two fatty-fish rows and E on the two berry rows. Every other row must
+        // be structurally quiet about both: the D-026 trap would be a table that asserts 0.0
+        // vitamin D for wheat or 0.0 vitamin E for apple when nobody measured them.
+        for (String path : new String[] {
+                "minecraft:beef", "minecraft:egg", "minecraft:bread", "minecraft:wheat",
+                "minecraft:potato", "minecraft:carrot", "minecraft:apple", "minecraft:melon_slice",
+                "minecraft:cactus", "minecraft:spider_eye", "minecraft:cooked_chicken" }) {
+            NutritionValues.Values v = NutritionValues.byKey(path);
+            assertFalse(v.modelsVitaminD(), path + " should be vitamin D NM, not zero");
+            assertFalse(v.modelsVitaminE(), path + " should be vitamin E NM, not zero");
+        }
+        NutritionValues.Values salmon = NutritionValues.byKey("minecraft:salmon");
+        assertFalse(salmon.modelsVitaminE(), "even the D source is E NM");
+        NutritionValues.Values berries = NutritionValues.byKey("minecraft:sweet_berries");
+        assertFalse(berries.modelsVitaminD(), "and even the E source is D NM");
+    }
+
+    @Test
     @DisplayName("NONE carries no micronutrient claim at all")
     void noneIsUnmodelled() {
         for (NutritionValues.Values v : new NutritionValues.Values[] { NutritionValues.Values.NONE }) {
@@ -216,6 +284,8 @@ class NutritionValuesMicroTest {
             assertFalse(v.modelsThiamin());
             assertFalse(v.modelsVitaminC());
             assertFalse(v.modelsVitaminA());
+            assertFalse(v.modelsVitaminD());
+            assertFalse(v.modelsVitaminE());
         }
     }
 
@@ -269,6 +339,8 @@ class NutritionValuesMicroTest {
         assertTrue(half.modelsIron() == false);
         assertFalse(half.modelsVitaminC(), "a 3-argument row has no vitamin C claim either");
         assertFalse(half.modelsVitaminA(), "nor a vitamin A one");
+        assertFalse(half.modelsVitaminD(), "nor a vitamin D one");
+        assertFalse(half.modelsVitaminE(), "nor a vitamin E one");
         assertEquals(NutritionValues.Values.NOT_MODELLED, half.iron());
     }
 }

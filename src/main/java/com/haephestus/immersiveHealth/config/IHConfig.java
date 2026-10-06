@@ -95,6 +95,8 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue MAX_THIAMIN;
     public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_C;
     public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_A;
+    public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_D;
+    public static final ForgeConfigSpec.DoubleValue MAX_VITAMIN_E;
     public static final ForgeConfigSpec.DoubleValue MAX_SODIUM;
     public static final ForgeConfigSpec.DoubleValue FIBRE_TARGET_GRAMS;
     public static final ForgeConfigSpec.DoubleValue IRON_DRAIN;
@@ -103,6 +105,9 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue THIAMIN_DRAIN;
     public static final ForgeConfigSpec.DoubleValue VITAMIN_C_DRAIN;
     public static final ForgeConfigSpec.DoubleValue VITAMIN_A_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue VITAMIN_D_DRAIN;
+    public static final ForgeConfigSpec.DoubleValue VITAMIN_D_SUNLIGHT;
+    public static final ForgeConfigSpec.DoubleValue VITAMIN_E_DRAIN;
     public static final ForgeConfigSpec.DoubleValue SODIUM_DRAIN;
     /** Fraction of the sodium store above which intake is harmful rather than healthy (D-031). */
     public static final ForgeConfigSpec.DoubleValue SODIUM_TOXICITY_CEILING;
@@ -356,6 +361,17 @@ b.comment("Thirst / hydration").push("thirst");
                         "Fat-soluble storage and the lack of a toxicity ceiling are documented on",
                         "Micronutrients.DEFAULT_MAX_VITAMIN_A.")
                 .defineInRange("maxVitaminA", Micronutrients.DEFAULT_MAX_VITAMIN_A, 0.0, 1000.0);
+        MAX_VITAMIN_D = b.comment("Vitamin D store capacity, in milligrams (adult RDA is 0.015 mg).",
+                        "Source is daylight, not food — see vitaminDSunlightPerTick. Sized by the",
+                        "same three-day drain convention as every other pool, although real D is",
+                        "fat-soluble and stored for weeks; documented on",
+                        "Micronutrients.DEFAULT_MAX_VITAMIN_D.")
+                .defineInRange("maxVitaminD", Micronutrients.DEFAULT_MAX_VITAMIN_D, 0.0, 1000.0);
+        MAX_VITAMIN_E = b.comment("Vitamin E store capacity, in milligrams (adult RDA is 15 mg).",
+                        "FLAG: vanilla food carries E on sweet/glow berries only; every other row",
+                        "is unmodelled. A diet without berries reads deficient in E by design,",
+                        "pending Farmer's Delight / butchery datapack food (D-041).")
+                .defineInRange("maxVitaminE", Micronutrients.DEFAULT_MAX_VITAMIN_E, 0.0, 1000.0);
         MAX_SODIUM = b.comment("Sodium store capacity, in GRAMS. The exchangeable pool, not total-body",
                         "sodium — see Micronutrients.DEFAULT_MAX_SODIUM. Bad at both ends: too little is",
                         "hyponatraemia, too much drives blood pressure up, so this is the one store whose",
@@ -378,6 +394,15 @@ b.comment("Thirst / hydration").push("thirst");
                 .defineInRange("vitaminCDrainPerTick", Micronutrients.BASE_VITAMIN_C_DRAIN, 0.0, 1000.0);
         VITAMIN_A_DRAIN = b.comment("Vitamin A lost per tick (mg RAE)")
                 .defineInRange("vitaminADrainPerTick", Micronutrients.BASE_VITAMIN_A_DRAIN, 0.0, 1000.0);
+        VITAMIN_D_DRAIN = b.comment("Vitamin D lost per tick (mg)")
+                .defineInRange("vitaminDDrainPerTick", Micronutrients.BASE_VITAMIN_D_DRAIN, 0.0, 1000.0);
+        VITAMIN_D_SUNLIGHT = b.comment("Vitamin D gained per tick while in real daylight. Day, open",
+                        "sky and no rain — clouds block the UV dose. Default is three times the",
+                        "drain: half a day outdoors balances a full day, a full day tops the store.",
+                        "See Micronutrients.BASE_VITAMIN_D_SUNLIGHT.")
+                .defineInRange("vitaminDSunlightPerTick", Micronutrients.BASE_VITAMIN_D_SUNLIGHT, 0.0, 1000.0);
+        VITAMIN_E_DRAIN = b.comment("Vitamin E lost per tick (mg). No sunlight component: E is dietary.")
+                .defineInRange("vitaminEDrainPerTick", Micronutrients.BASE_VITAMIN_E_DRAIN, 0.0, 1000.0);
         SODIUM_DRAIN = b.comment("Sodium lost per tick, in grams. Excretion continues regardless of",
                         "intake, which is why a salt-free diet produces hyponatraemia over days.")
                 .defineInRange("sodiumDrainPerTick", Micronutrients.BASE_SODIUM_DRAIN, 0.0, 1000.0);

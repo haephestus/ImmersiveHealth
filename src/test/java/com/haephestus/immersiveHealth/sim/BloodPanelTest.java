@@ -58,17 +58,21 @@ class BloodPanelTest {
     }
 
     @Test
-    @DisplayName("six macronutrients and six micronutrients, in fixed order")
+    @DisplayName("six macronutrients and eight micronutrients, in fixed order")
     void rowCounts() {
+        // The vitamin rows grow as nutrients graduate: C (D-039), A (D-040), then D and E
+        // (D-041) appended the panel in that order so index 6 and 7 are the new rows.
         BloodPanel panel = BloodPanel.from(nutrition(100, 200, 40, 200, 400, 80),
                 new Micronutrients());
 
         assertEquals(6, panel.macronutrients().size());
-        assertEquals(6, panel.micronutrients().size());
+        assertEquals(8, panel.micronutrients().size());
         assertEquals("panel.immersivehealth.micro.iron", panel.micronutrients().get(0).translationKey());
         assertEquals("panel.immersivehealth.micro.thiamin", panel.micronutrients().get(3).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_c", panel.micronutrients().get(4).translationKey());
         assertEquals("panel.immersivehealth.micro.vitamin_a", panel.micronutrients().get(5).translationKey());
+        assertEquals("panel.immersivehealth.micro.vitamin_d", panel.micronutrients().get(6).translationKey());
+        assertEquals("panel.immersivehealth.micro.vitamin_e", panel.micronutrients().get(7).translationKey());
         // Macro order: protein, carbohydrate, fat, fiber, sodium, energy
         assertEquals("panel.immersivehealth.protein", panel.macronutrients().get(0).translationKey());
         assertEquals("panel.immersivehealth.carbohydrate", panel.macronutrients().get(1).translationKey());

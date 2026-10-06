@@ -45,7 +45,7 @@ public final class NutritionValues {
      */
     public record Values(double protein, double carbohydrate, double fat,
                          double iron, double folate, double b12, double thiamin,
-                         double vitaminC, double vitaminA,
+                         double vitaminC, double vitaminA, double vitaminD, double vitaminE,
                          double sodiumMilligrams, double fiberGrams,
                          boolean fiberEstimated) {
 
@@ -64,12 +64,12 @@ public final class NutritionValues {
          */
         public static final Values NONE = new Values(NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                 NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
-                NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, false);
+                NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, false);
 
         public Values(double protein, double carbohydrate, double fat) {
             this(protein, carbohydrate, fat,
                     NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
-                    NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, false);
+                    NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, false);
         }
 
         public boolean modelsIron() { return !Double.isNaN(iron); }
@@ -78,6 +78,8 @@ public final class NutritionValues {
         public boolean modelsThiamin() { return !Double.isNaN(thiamin); }
         public boolean modelsVitaminC() { return !Double.isNaN(vitaminC); }
         public boolean modelsVitaminA() { return !Double.isNaN(vitaminA); }
+        public boolean modelsVitaminD() { return !Double.isNaN(vitaminD); }
+        public boolean modelsVitaminE() { return !Double.isNaN(vitaminE); }
         public boolean modelsSodium() { return !Double.isNaN(sodiumMilligrams); }
         public boolean modelsFiber() { return !Double.isNaN(fiberGrams); }
 
@@ -96,7 +98,8 @@ public final class NutritionValues {
         public boolean knowsAnything() {
             return !Double.isNaN(protein) || !Double.isNaN(carbohydrate) || !Double.isNaN(fat)
                     || modelsIron() || modelsFolate() || modelsB12() || modelsThiamin()
-                    || modelsVitaminC() || modelsVitaminA() || modelsSodium() || modelsFiber();
+                    || modelsVitaminC() || modelsVitaminA() || modelsVitaminD() || modelsVitaminE()
+                    || modelsSodium() || modelsFiber();
         }
 
         /**
@@ -183,7 +186,7 @@ public final class NutritionValues {
         put("minecraft:honey_bottle", 0, 64, 0);
 
         // --- measured content: macros g, iron/folate/B1 mg, B12 mg, vitamin C mg, vitamin A mg RAE,
-//     sodium mg, fibre g ---
+        //     vitamin D mg, vitamin E mg, sodium mg, fibre g ---
         //
         // Only these 15 rows are measured for the four original trace nutrients. Everything else
         // is NOT_MODELLED, not zero — see Values. SPIDER_EYE is the one row that is genuinely
@@ -204,6 +207,16 @@ public final class NutritionValues {
         // destroys vitamin C, which is why PUMPKIN_PIE — deliberately unmodelled for C — IS
         // modelled for A (see the vitamin C block below).
         //
+        // VITAMIN D IS DELIBERATELY NM EVERYWHERE BUT THE TWO FATTY-FISH ROWS. Salmon and cooked
+        // salmon carry 0.01 mg (the one food D this table can round honestly); every other row is
+        // below the 0.01 mg rounding or genuinely absent, and no zero is asserted because D is
+        // not the nutrient that column is here to teach. D's real source is sunlight, modelled in
+        // NutritionEvents, not this table — see D-041.
+        //
+        // VITAMIN E IS NM THROUGHOUT THIS BLOCK BY DESIGN. The table's only E sources are sweet
+        // and glow berries (block 2); asserting zero for wheat, egg or meat would be the D-026
+        // lie. E's berries-only vanilla coverage is flagged on DEFAULT_MAX_VITAMIN_E.
+        //
         // Fibre is a MEASUREMENT on every row here, including a real 0 for animal products, which
         // is why none of these set fiberEstimated. The tag-derived estimates live on the lookup
         // path, not in this table — see NutritionValues.lookup.
@@ -212,21 +225,21 @@ public final class NutritionValues {
         // and Values.sodiumGrams() is the only conversion. Note how much it moves: bread, cake,
         // cookie and pumpkin pie are the sodium-heavy rows in the set, which is what makes the
         // bar a real signal for a player who lives on baked goods.
-        put("minecraft:beef", 26, 0, 15, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, 70, 0.0);
-        put("minecraft:cooked_beef", 34, 0, 20, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, 75, 0.0);
-        put("minecraft:porkchop", 26, 0, 14, 0.9, 0.006, 0.0007, 0.6, 0.0, 0.0, 70, 0.0);
-        put("minecraft:cooked_porkchop", 34, 0, 19, 0.9, 0.006, 0.0007, 0.6, 0.0, 0.0, 90, 0.0);
-        put("minecraft:mutton", 25, 0, 14, 1.7, 0.003, 0.0025, 0.14, 0.0, 0.0, 80, 0.0);
-        put("minecraft:cod", 23, 0, 3, 0.5, 0.007, 0.0021, 0.08, 0.0, 0.01, 70, 0.0);
-        put("minecraft:salmon", 23, 0, 8, 0.3, 0.034, 0.0035, 0.22, 0.0, 0.02, 60, 0.0);
-        put("minecraft:cooked_salmon", 27, 0, 9, 0.4, 0.034, 0.0035, 0.25, 0.0, 0.02, 70, 0.0);
-        put("minecraft:egg", 7, 1, 6, 1.8, 0.047, 0.0005, 0.1, 0.0, 0.04, 70, 0.0);
-        put("minecraft:bread", 9, 50, 3, 2.5, 0.15, 0.0, 0.3, 0.0, 0.0, 480, 2.7);
-        put("minecraft:wheat", 13, 68, 2, 1.7, 0.05, 0.0, 0.3, 0.0, 0.0, 10, 6.0);
-        put("minecraft:potato", 2, 17, 0, 0.8, 0.028, 0.0, 0.1, 19.7, 0.0, 10, 2.2);
-        put("minecraft:carrot", 1, 10, 0, 0.3, 0.019, 0.0, 0.07, 5.9, 0.5, 80, 2.8);
-        put("minecraft:beetroot", 2, 10, 0, 0.8, 0.08, 0.0, 0.03, 4.9, 0.01, 80, 2.8);
-        put("minecraft:spider_eye", 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0.0);
+        put("minecraft:beef", 26, 0, 15, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, NM, NM, 70, 0.0);
+        put("minecraft:cooked_beef", 34, 0, 20, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, NM, NM, 75, 0.0);
+        put("minecraft:porkchop", 26, 0, 14, 0.9, 0.006, 0.0007, 0.6, 0.0, 0.0, NM, NM, 70, 0.0);
+        put("minecraft:cooked_porkchop", 34, 0, 19, 0.9, 0.006, 0.0007, 0.6, 0.0, 0.0, NM, NM, 90, 0.0);
+        put("minecraft:mutton", 25, 0, 14, 1.7, 0.003, 0.0025, 0.14, 0.0, 0.0, NM, NM, 80, 0.0);
+        put("minecraft:cod", 23, 0, 3, 0.5, 0.007, 0.0021, 0.08, 0.0, 0.01, NM, NM, 70, 0.0);
+        put("minecraft:salmon", 23, 0, 8, 0.3, 0.034, 0.0035, 0.22, 0.0, 0.02, 0.01, NM, 60, 0.0);
+        put("minecraft:cooked_salmon", 27, 0, 9, 0.4, 0.034, 0.0035, 0.25, 0.0, 0.02, 0.01, NM, 70, 0.0);
+        put("minecraft:egg", 7, 1, 6, 1.8, 0.047, 0.0005, 0.1, 0.0, 0.04, NM, NM, 70, 0.0);
+        put("minecraft:bread", 9, 50, 3, 2.5, 0.15, 0.0, 0.3, 0.0, 0.0, NM, NM, 480, 2.7);
+        put("minecraft:wheat", 13, 68, 2, 1.7, 0.05, 0.0, 0.3, 0.0, 0.0, NM, NM, 10, 6.0);
+        put("minecraft:potato", 2, 17, 0, 0.8, 0.028, 0.0, 0.1, 19.7, 0.0, NM, NM, 10, 2.2);
+        put("minecraft:carrot", 1, 10, 0, 0.3, 0.019, 0.0, 0.07, 5.9, 0.5, NM, NM, 80, 2.8);
+        put("minecraft:beetroot", 2, 10, 0, 0.8, 0.08, 0.0, 0.03, 4.9, 0.01, NM, NM, 80, 2.8);
+        put("minecraft:spider_eye", 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, NM, NM, 0, 0.0);
 
         // --- vitamin C sources: fruit and vegetables, most of which are unmeasured for the four
         //     original trace nutrients but are unambiguously vitamin C sources ---
@@ -246,24 +259,31 @@ public final class NutritionValues {
         // where A and C part ways: its vitamin C is left NOT_MODELLED because baking destroys an
         // unknown fraction of it, while its A IS modelled because cooking liberates carotene
         // rather than destroying it — pumpkin pie finally has a vitamin in this table.
-        put("minecraft:apple", 0, 14, 0, NM, NM, NM, NM, 4.6, NM, 2, 2.4);
-        put("minecraft:melon_slice", 1, 7, 0, NM, NM, NM, NM, 18.0, 0.2, 16, 0.8);
-        put("minecraft:sweet_berries", 1, 6, 0, NM, NM, NM, NM, 10.0, NM, 2, 2.4);
-        put("minecraft:glow_berries", 1, 7, 0, NM, NM, NM, NM, 10.0, NM, 2, 2.4);
+        //
+        // VITAMIN E LIVES ON THIS BLOCK, AND ONLY HERE: SWEET_BERRIES carry 0.6 mg and GLOW_BERRIES
+        // inherit it, matching how they already inherit sodium, fibre and vitamin C. This is the
+        // whole of E in the vanilla table — the flagged, deliberate berries-only coverage recorded
+        // in D-041, with Farmer's Delight and butchery-mod food expected to broaden it through
+        // datapack files. Everything else on this block is E NM, including cookies (flour, fat,
+        // sugar and egg do not carry a figure this table will assert) and apple (below rounding).
+        put("minecraft:apple", 0, 14, 0, NM, NM, NM, NM, 4.6, NM, NM, NM, 2, 2.4);
+        put("minecraft:melon_slice", 1, 7, 0, NM, NM, NM, NM, 18.0, 0.2, NM, NM, 16, 0.8);
+        put("minecraft:sweet_berries", 1, 6, 0, NM, NM, NM, NM, 10.0, NM, NM, 0.6, 2, 2.4);
+        put("minecraft:glow_berries", 1, 7, 0, NM, NM, NM, NM, 10.0, NM, NM, 0.6, 2, 2.4);
         // Prickly pear, which is what a cactus in the food table is closest to: the highest
         // vitamin C figure in the vanilla set by a clear margin.
-        put("minecraft:cactus", 1, 9, 0, NM, NM, NM, NM, 30.0, NM, 16, 2.0);
-        put("minecraft:golden_apple", 0, 27, 0, NM, NM, NM, NM, 4.6, NM, 10, 2.4);
-        put("minecraft:golden_carrot", 1, 14, 0, NM, NM, NM, NM, 5.9, 0.5, 15, 1.8);
+        put("minecraft:cactus", 1, 9, 0, NM, NM, NM, NM, 30.0, NM, NM, NM, 16, 2.0);
+        put("minecraft:golden_apple", 0, 27, 0, NM, NM, NM, NM, 4.6, NM, NM, NM, 10, 2.4);
+        put("minecraft:golden_carrot", 1, 14, 0, NM, NM, NM, NM, 5.9, 0.5, NM, NM, 15, 1.8);
         // Baked goods: flour, fat, sugar and egg contain no vitamin C to begin with, so 0.0 is a
         // measurement rather than a guess. The same goes for their vitamin A — an egg adds nothing
         // at this serving size. PUMPKIN_PIE is the exception on both counts, but in opposite
         // directions: unmodelled for C because baking destroys an unknown fraction of it, modelled
         // for A because cooking makes carotene more available. Cookie and cake are pure 0.0.
-        put("minecraft:cookie", 2, 34, 15, NM, NM, NM, NM, 0.0, 0.0, 290, 1.0);
-        put("minecraft:cake", 4, 50, 15, NM, NM, NM, NM, 0.0, 0.0, 400, 1.2);
-        put("minecraft:poisonous_potato", 1, 8, 0, NM, NM, NM, NM, NM, 0.0, 2, 1.2);
-        put("minecraft:pumpkin_pie", 3, 45, 17, NM, NM, NM, NM, NM, 0.4, 340, 1.6);
+        put("minecraft:cookie", 2, 34, 15, NM, NM, NM, NM, 0.0, 0.0, NM, NM, 290, 1.0);
+        put("minecraft:cake", 4, 50, 15, NM, NM, NM, NM, 0.0, 0.0, NM, NM, 400, 1.2);
+        put("minecraft:poisonous_potato", 1, 8, 0, NM, NM, NM, NM, NM, 0.0, NM, NM, 2, 1.2);
+        put("minecraft:pumpkin_pie", 3, 45, 17, NM, NM, NM, NM, NM, 0.4, NM, NM, 340, 1.6);
 
         // --- vitamin C only: rows where nothing else has been measured yet ---
         //
@@ -273,11 +293,11 @@ public final class NutritionValues {
         // nobody has published the iron or folate figure for this mod's serving sizes. The other
         // columns stay NOT_MODELLED rather than being back-filled from a per-100g number on a
         // different basis.
-        put("minecraft:cooked_chicken", 32, 0, 11, NM, NM, NM, NM, 0.0, 0.0, NM, NM);
-        put("minecraft:rabbit", 24, 0, 10, NM, NM, NM, NM, 0.0, 0.0, NM, NM);
-        put("minecraft:cooked_cod", 27, 0, 4, NM, NM, NM, NM, 0.0, 0.01, NM, NM);
-        put("minecraft:cooked_rabbit", 29, 0, 12, NM, NM, NM, NM, 0.0, 0.0, NM, NM);
-        put("minecraft:baked_potato", 3, 26, 0, NM, NM, NM, NM, 10.0, 0.0, NM, NM);
+        put("minecraft:cooked_chicken", 32, 0, 11, NM, NM, NM, NM, 0.0, 0.0, NM, NM, NM, NM);
+        put("minecraft:rabbit", 24, 0, 10, NM, NM, NM, NM, 0.0, 0.0, NM, NM, NM, NM);
+        put("minecraft:cooked_cod", 27, 0, 4, NM, NM, NM, NM, 0.0, 0.01, NM, NM, NM, NM);
+        put("minecraft:cooked_rabbit", 29, 0, 12, NM, NM, NM, NM, 0.0, 0.0, NM, NM, NM, NM);
+        put("minecraft:baked_potato", 3, 26, 0, NM, NM, NM, NM, 10.0, 0.0, NM, NM, NM, NM);
     }
 
     private static void put(String registryPath, double protein, double carbohydrate, double fat) {
@@ -285,9 +305,9 @@ public final class NutritionValues {
     }
 
     /**
-     * Full row: macronutrients in grams, iron/folate/B1/vitamin C/vitamin A in <b>milligrams</b>
-     * (vitamin A as RAE, converted from the published ug), B12 in milligrams, sodium in
-     * <b>milligrams</b>, fibre in <b>grams</b>.
+     * Full row: macronutrients in grams, iron/folate/B1/vitamin C/vitamin A/vitamin D/vitamin E
+     * in <b>milligrams</b> (vitamin A as RAE, converted from the published ug), B12 in
+     * milligrams, sodium in <b>milligrams</b>, fibre in <b>grams</b>.
      *
      * <p>Three units across these columns, which is the price of tracking a vitamin in
      * micrograms and a mineral in grams alongside two that are neither. Every accessor names its
@@ -299,14 +319,16 @@ public final class NutritionValues {
      * middle of the argument list is how a row ends up with its sodium read as vitamin C. Widening
      * every row forces each one to state, at the call site, whether it has a vitamin C figure —
      * which is the only version of this table that is worth reading. Vitamin A widened the row
-     * again, to twelve values, for the same reason and with the same rule.
+     * again, to twelve values, for the same reason and with the same rule; vitamins D and E
+     * widened it to fourteen. The rule has not changed since C: the table is only as honest as
+     * the default that does not exist.
      */
     private static void put(String registryPath, double protein, double carbohydrate, double fat,
                             double iron, double folate, double b12, double thiamin,
-                            double vitaminC, double vitaminA,
+                            double vitaminC, double vitaminA, double vitaminD, double vitaminE,
                             double sodiumMilligrams, double fiberGrams) {
         BY_ID.put(normalise(registryPath), new Values(protein, carbohydrate, fat, iron, folate, b12,
-                thiamin, vitaminC, vitaminA, sodiumMilligrams, fiberGrams, false));
+                thiamin, vitaminC, vitaminA, vitaminD, vitaminE, sodiumMilligrams, fiberGrams, false));
     }
 
     /**
@@ -379,6 +401,7 @@ public final class NutritionValues {
         if (estimate < 0) return null;
         return new Values(v.protein(), v.carbohydrate(), v.fat(),
                 v.iron(), v.folate(), v.b12(), v.thiamin(), v.vitaminC(), v.vitaminA(),
+                v.vitaminD(), v.vitaminE(),
                 v.sodiumMilligrams(), estimate, true);
     }
 

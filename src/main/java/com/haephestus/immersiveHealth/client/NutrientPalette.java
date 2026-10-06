@@ -33,6 +33,8 @@ public final class NutrientPalette {
     public static final int THIAMIN = 0xFF00838F;
     public static final int VITAMIN_C = 0xFFE8A040;
     public static final int VITAMIN_A = 0xFFE0703A;
+    public static final int VITAMIN_D = 0xFF5C6BC0;
+    public static final int VITAMIN_E = 0xFF9CCC65;
 
     // ---- states ---------------------------------------------------------------------------
 
@@ -56,6 +58,8 @@ public final class NutrientPalette {
             case THIAMIN:   return THIAMIN;
             case VITAMIN_C: return VITAMIN_C;
             case VITAMIN_A: return VITAMIN_A;
+            case VITAMIN_D: return VITAMIN_D;
+            case VITAMIN_E: return VITAMIN_E;
             // Sodium has no micronutrient-page colour: it renders on the macro page with the
             // other bulk quantities, so asking the palette for it is a caller bug.
             default:        throw new IllegalArgumentException("no palette colour for " + m);
@@ -82,6 +86,8 @@ public final class NutrientPalette {
             case "thiamin":      return THIAMIN;
             case "vitamin_c":    return VITAMIN_C;
             case "vitamin_a":    return VITAMIN_A;
+            case "vitamin_d":    return VITAMIN_D;
+            case "vitamin_e":    return VITAMIN_E;
             default:             return NOT_MODELLED;
         }
     }

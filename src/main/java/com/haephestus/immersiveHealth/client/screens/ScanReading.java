@@ -33,7 +33,9 @@ public final class ScanReading {
             "panel.immersivehealth.micro.b12",
             "panel.immersivehealth.micro.thiamin",
             "panel.immersivehealth.micro.vitamin_c",
-            "panel.immersivehealth.micro.vitamin_a");
+            "panel.immersivehealth.micro.vitamin_a",
+            "panel.immersivehealth.micro.vitamin_d",
+            "panel.immersivehealth.micro.vitamin_e");
 
     private final CompoundTag tag;
     /** Original {@code getAmount(slot 0) == 1}: gates every "normal" digit. */

@@ -128,6 +128,8 @@ class MicronutrientsNbtTest {
         assertStoreDays(Micronutrient.THIAMIN, Micronutrients.BASE_THIAMIN_DRAIN);
         assertStoreDays(Micronutrient.VITAMIN_C, Micronutrients.BASE_VITAMIN_C_DRAIN);
         assertStoreDays(Micronutrient.VITAMIN_A, Micronutrients.BASE_VITAMIN_A_DRAIN);
+        assertStoreDays(Micronutrient.VITAMIN_D, Micronutrients.BASE_VITAMIN_D_DRAIN);
+        assertStoreDays(Micronutrient.VITAMIN_E, Micronutrients.BASE_VITAMIN_E_DRAIN);
     }
 
     private static void assertStoreDays(Micronutrient n, double drainPerTick) {

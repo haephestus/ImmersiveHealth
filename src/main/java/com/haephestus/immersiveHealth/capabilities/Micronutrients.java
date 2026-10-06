@@ -22,18 +22,20 @@ import net.minecraftforge.common.util.INBTSerializable;
  * encephalopathy. Folding them into one pool would throw away the only
  * interesting part.
  *
- * <p>Tracked in <strong>milligrams</strong> for the six stores that are genuinely trace
+ * <p>Tracked in <strong>milligrams</strong> for the eight stores that are genuinely trace
  * quantities, with two documented exceptions carried by {@link Micronutrient#unit()} rather
  * than by a second class: B12 is in micrograms (its real daily requirement is ~2.4 ug, so a
  * milligram label would format a <em>full</em> store as {@code 0.0} and read as empty) and
  * sodium is in grams (its store is tens of grams, so milligrams would read {@code 60000} next
- * to iron's {@code 18.0}). The mixed-unit alternative — one unit for all seven — was rejected:
- * two units across seven fields is a per-field conversion bug waiting to happen, and
+ * to iron's {@code 18.0}). The mixed-unit alternative — one unit for all nine — was rejected:
+ * two units across nine fields is a per-field conversion bug waiting to happen, and
  * {@code unit()} is already per-field, so the alternative is a label nobody can forget to update.
  * Vitamin C joined the milligram stores with nothing to declare: a 90 mg store reads next to
  * iron's 18.0 without needing its own unit. Vitamin A is stored in mg of RAE (900 ug RAE is
  * the adult RDA); the ug figures in the food table convert to mg at the boundary, and the
- * panel and tooltip keep the mg formatting every other vitamin already uses.
+ * panel and tooltip keep the mg formatting every other vitamin already uses. Vitamins D and E
+ * are milligram stores too (D is 15 ug = 0.015 mg of the day's requirement; E is 15 mg), so
+ * the unit story does not change for them.
  *
  * <p><b>These stores are read but not yet acted on.</b> They are drained every tick and credited
  * from food by {@code NutritionEvents}, they persist, and the examination table and nutrition
@@ -95,6 +97,39 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
     public static final double DEFAULT_MAX_VITAMIN_A = 0.9;
 
     /**
+     * Vitamin D store capacity, in milligrams.
+     *
+     * <p>0.015 mg is the adult RDA expressed in mg (15 ug; 600 IU is the vitamin's own unit,
+     * deliberately not introduced — this mod does not model a fourth unit). Like vitamin A,
+     * real D is fat-soluble with a weeks-long reserve; the three-day drain is the same
+     * game-timescale compromise.
+     *
+     * <p><b>Sunlight, not a food column, is this store's source.</b> D is the one nutrient whose
+     * vanilla supply is genuinely environmental: the food table carries almost nothing (fatty
+     * fish only, and below most rows' rounding), and the intake path credits daylight instead —
+     * see {@link #BASE_VITAMIN_D_SUNLIGHT} and {@code NutritionEvents}. That is what makes it a
+     * store a player can act on: an indoor diet drains it, and being outdoors in day, under open
+     * sky, not in rain, refills it.
+     */
+    public static final double DEFAULT_MAX_VITAMIN_D = 0.015;
+
+    /**
+     * Vitamin E store capacity, in milligrams.
+     *
+     * <p>15 mg is the adult RDA. Deficiency-only like every store here — real E has a toxicity
+     * ceiling measured in hundreds of milligrams, unreachable by eating this mod's vanilla set.
+     *
+     * <p><b>Flagged: vanilla food coverage of E is berries only.</b> Sweet berries (and glow
+     * berries, which inherit them) are the composition table's only E sources; every other row
+     * is NOT_MODELLED, because asserting zero for wheat, egg or meat would be the D-026 lie.
+     * That means a vanilla diet that never eats berries reads deficient in E by design. The
+     * deliberate fix is outside this mod's vanilla table: Farmer's Delight and butchery-mod
+     * foods are expected to carry E (and D) through datapack nutrition files once those
+     * compat packs land — see D-041.
+     */
+    public static final double DEFAULT_MAX_VITAMIN_E = 15.0;
+
+    /**
      * Sodium store capacity, in GRAMS — the one micronutrient not tracked in milligrams.
      *
      * <p>Grams because the number is large: total-body sodium in an adult is roughly 60-100 g, so
@@ -148,6 +183,35 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      * game-timescale choice DEFAULT_MAX_VITAMIN_A records.
      */
     public static final double BASE_VITAMIN_A_DRAIN = 0.0000125;   // 0.9 / 72000
+
+    /**
+     * Vitamin D lost per tick, milligrams. Same pool/72000 convention as every other store, so
+     * an indoor-only body — no daylight credit, see {@link #BASE_VITAMIN_D_SUNLIGHT} — reaches
+     * the deficiency threshold in about two and a half days.
+     */
+    public static final double BASE_VITAMIN_D_DRAIN = 0.000000208333333; // 0.015 / 72000
+
+    /**
+     * Vitamin D gained per tick while the player is in real daylight, milligrams.
+     *
+     * <p>Three times the drain: half a day of direct sun roughly balances a full day's drain,
+     * and a full day outdoors tops the store from empty — the balance intent is that sunlight
+     * is a real cure, but not an instant one, and that a player who cannot be in daylight
+     * (caves, night, rain, winter builds) pays for it. The value is a game-timescale balance
+     * guess, configurable like every other rate.
+     *
+     * <p>Applied per tick by {@code NutritionEvents} only when the player is in day, under open
+     * sky, and not in rain — clouds block the UV dose that makes the vitamin.
+     */
+    public static final double BASE_VITAMIN_D_SUNLIGHT = 3 * BASE_VITAMIN_D_DRAIN;
+
+    /**
+     * Vitamin E lost per tick, milligrams. Same pool/72000 convention as every other store.
+     * Because vanilla food carries E only on sweet/glow berries (D-041), a diet without them
+     * drains this store to deficiency in three days — the committed, flagged consequence of
+     * graduating E ahead of its modded food supply.
+     */
+    public static final double BASE_VITAMIN_E_DRAIN = 0.000208333333; // 15.0 / 72000
 
     /**
      * Sodium lost per tick, grams. Same pool/72000 convention as every other store here, so a body with
@@ -259,7 +323,7 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      *
      * @param n    which store to drain
      * @param rate change per tick, in {@code n}'s own store unit (mg for iron, folate, B12,
-     *             vitamin C and vitamin A; g for sodium). A negative rate is treated as zero rather
+     *             vitamin C, vitamin A, vitamin D and vitamin E; g for sodium). A negative rate is treated as zero rather
      *             than as a fill, so a mis-signed config value cannot quietly refill a store
      *             on every tick.
      */
@@ -303,15 +367,15 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      * How far <em>above</em> its safe ceiling this nutrient is, 0 to 1.
      *
      * <p>The mirror of {@link #deficiencySeverity}, and 0 for every nutrient whose ceiling is
-     * {@code 1.0} — which is iron, folate, B12, thiamin, vitamin C and vitamin A. Those six are
-     * deficiency-only: the store clamps at its own capacity, the water-soluble vitamins are
-     * excreted rather than accumulated, and vitamin A's only vanilla sources are provitamin-A
-     * carotene, which is benign in excess — so there is no upper bound a player can reach by
-     * eating. Sodium is the exception, and it is the reason this method exists: hypernatraemia
-     * is as real as hyponatraemia and points the other way.
+     * {@code 1.0} — which is iron, folate, B12, thiamin, vitamin C, vitamin A, vitamin D and
+     * vitamin E. Those eight are deficiency-only: the store clamps at its own capacity, the
+     * water-soluble vitamins are excreted rather than accumulated, and vitamin A's only vanilla
+     * sources are provitamin-A carotene, which is benign in excess — so there is no upper bound
+     * a player can reach by eating. Sodium is the exception, and it is the reason this method
+     * exists: hypernatraemia is as real as hyponatraemia and points the other way.
      *
      * <p>Additive rather than a replacement. {@link #deficiencySeverity} keeps its exact
-     * behaviour and its tests for all seven nutrients; a body can also be wrong at both ends at
+     * behaviour and its tests for all nine nutrients; a body can also be wrong at both ends at
      * once, which is why {@link #worstDisturbance} takes the max of the two rather than choosing.
      */
     public double excessSeverity(Micronutrient n) {
@@ -337,7 +401,7 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         return isDeficient(n) || isExcessive(n);
     }
 
-    /** Worst deficiency across all seven, 0..1. For a single headline readout. */
+    /** Worst deficiency across all nine, 0..1. For a single headline readout. */
     public double worstDeficiency() {
         double worst = 0.0;
         for (Micronutrient n : Micronutrient.values()) {
@@ -346,7 +410,7 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         return worst;
     }
 
-    /** Worst excess across all seven, 0..1. */
+    /** Worst excess across all nine, 0..1. */
     public double worstExcess() {
         double worst = 0.0;
         for (Micronutrient n : Micronutrient.values()) {
@@ -477,6 +541,36 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
          */
         VITAMIN_A("Vitamin A", DEFAULT_MAX_VITAMIN_A, "mg",
                 "Night blindness and xerophthalmia"),
+
+        /**
+         * Vitamin D — the third nutrient to graduate out of the placeholder rows, and the only
+         * one whose source column is not on the food table. Its store is fed by daylight, not
+         * by eating: {@code NutritionEvents} credits {@link #BASE_VITAMIN_D_SUNLIGHT} per tick
+         * while the player is in day, under open sky, and not in rain. That is the D-038
+         * graduation rule satisfied by an environmental source instead of a food column, and it
+         * is recorded as such in D-041. The food table carries only fatty fish (salmon and
+         * cooked salmon at 0.01 mg) — real but negligible next to a day outdoors.
+         *
+         * <p>Deficiency-only, in milligrams: 15 ug of RDA stored as 0.015 mg, same no-fourth-unit
+         * decision as D-040's RAE conversion. Real rickets is a disease of sunlight deprivation,
+         * which is exactly the failure mode this store models.
+         */
+        VITAMIN_D("Vitamin D", DEFAULT_MAX_VITAMIN_D, "mg",
+                "Rickets and osteomalacia"),
+
+        /**
+         * Vitamin E — the fourth nutrient to graduate, and the flagged one. Its vanilla food
+         * coverage is sweet berries (and glow berries inheriting them) and nothing else; every
+         * other row in the composition table is NOT_MODELLED for E by design, so a diet without
+         * berries reads deficient. D-041 records this as a deliberate trade: graduating E ahead
+         * of its food supply, with Farmer's Delight and butchery-mod foods expected to carry E
+         * through datapack nutrition files when those compat packs land.
+         *
+         * <p>Deficiency-only: real E is toxic only in hundreds of milligrams, unreachable by
+         * eating, so there is no ceiling. Milligrams store, 15 mg RDA.
+         */
+        VITAMIN_E("Vitamin E", DEFAULT_MAX_VITAMIN_E, "mg",
+                "Ataxia and peripheral neuropathy"),
 
         /**
          * Sodium — the one entry with a toxicity ceiling, and the reason {@link

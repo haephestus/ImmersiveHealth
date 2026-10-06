@@ -49,7 +49,8 @@ public final class DrinkParser {
      * interpreted as "this drink happens to contain none of it".
      */
     private static final Set<String> MICRONUTRIENT_KEYS =
-            Set.of("iron", "folate", "b12", "thiamin", "vitamin_c", "vitamin_a", "sodium");
+            Set.of("iron", "folate", "b12", "thiamin", "vitamin_c", "vitamin_a",
+                    "vitamin_d", "vitamin_e", "sodium");
 
     private static final Set<String> SCALAR_KEYS = Set.of("hydration", "capacity", "thirst", "purity");
 
@@ -186,6 +187,8 @@ public final class DrinkParser {
             case "thiamin"   -> "THIAMIN";
             case "vitamin_c" -> "VITAMIN_C";
             case "vitamin_a" -> "VITAMIN_A";
+            case "vitamin_d" -> "VITAMIN_D";
+            case "vitamin_e" -> "VITAMIN_E";
             case "sodium"    -> "SODIUM";
             default -> throw new IllegalArgumentException("not a micronutrient: " + key);
         };

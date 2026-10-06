@@ -131,10 +131,13 @@
 - **`LETHAL_DAMAGE_PER_TICK` rate needs a balance pass.** `0.005` is applied to all six
   regions, so aggregate damage is ~`0.03` HP/tick and the comment claiming `0.005` across
   20 HP is wrong.
-- **Micronutrient figures cover 15 vanilla foods** for the four original trace nutrients.
-  Vitamin C graduated (D-039) and carries an extra set of rows besides; vitamin A graduated
-  (D-040) and rides the same rows plus a few of its own; everything else is `NOT_MODLED` and
-  credits nothing; diet currently cannot be varied much beyond that set.
+- **Micronutrient figures cover the vanilla table** for the original trace nutrients plus
+  vitamin C (D-039), vitamin A (D-040), vitamin D and vitamin E (D-041). Vitamin D is mostly
+  an outdoor mechanic, not a food column — the table's only D is the salmon pair; vitamin E is
+  deliberately berries-only until Farmer's Delight / butchery datapack food lands. Everything
+  else is `NOT_MODLED` and credits nothing; diet currently cannot be varied much beyond that set.
+- **Sunlight D is integration-only.** The day/open-sky/not-raining credit lives in
+  `NutritionEvents` and needs a live Level, so it is documented rather than JUnit-tested.
 - **No GUI texture of our own.** The panel is drawn by hand pending art.
 - Healing subtask stays unchecked — the wound gate was deliberately declined, and ticking it
   is a user call.

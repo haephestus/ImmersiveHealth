@@ -61,6 +61,8 @@ public final class NutritionTooltipHandler {
             addIf(tooltip, micro("thiamin", values.modelsThiamin(), values.thiamin(), NutrientPalette.THIAMIN, showUnanalysed));
             addIf(tooltip, micro("vitamin_c", values.modelsVitaminC(), values.vitaminC(), NutrientPalette.VITAMIN_C, showUnanalysed));
             addIf(tooltip, micro("vitamin_a", values.modelsVitaminA(), values.vitaminA(), NutrientPalette.VITAMIN_A, showUnanalysed));
+            addIf(tooltip, micro("vitamin_d", values.modelsVitaminD(), values.vitaminD(), NutrientPalette.VITAMIN_D, showUnanalysed));
+            addIf(tooltip, micro("vitamin_e", values.modelsVitaminE(), values.vitaminE(), NutrientPalette.VITAMIN_E, showUnanalysed));
         }
     }
 

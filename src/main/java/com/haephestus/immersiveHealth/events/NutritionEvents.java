@@ -12,6 +12,7 @@ import com.haephestus.immersiveHealth.nutrition.NutritionValues;
 import com.haephestus.immersiveHealth.sim.TissueRepair;
 
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -104,7 +105,17 @@ public class NutritionEvents {
             micro.drain(Micronutrient.THIAMIN, IHConfig.THIAMIN_DRAIN.get());
             micro.drain(Micronutrient.VITAMIN_C, IHConfig.VITAMIN_C_DRAIN.get());
             micro.drain(Micronutrient.VITAMIN_A, IHConfig.VITAMIN_A_DRAIN.get());
+            micro.drain(Micronutrient.VITAMIN_D, IHConfig.VITAMIN_D_DRAIN.get());
+            micro.drain(Micronutrient.VITAMIN_E, IHConfig.VITAMIN_E_DRAIN.get());
             micro.drain(Micronutrient.SODIUM, IHConfig.SODIUM_DRAIN.get());
+
+            // Vitamin D is the one store whose source is not the food table: real UV, or
+            // nothing. Credit the sunlight rate while day, open sky and no rain all hold —
+            // see Micronutrients.BASE_VITAMIN_D_SUNLIGHT. Night, clouds and ceiling each
+            // block the dose, and the store drains the rest of the time.
+            if (sunlightReaches(player)) {
+                micro.add(Micronutrient.VITAMIN_D, IHConfig.VITAMIN_D_SUNLIGHT.get());
+            }
         });
 
         detectIntake(player, nutrition);
@@ -121,6 +132,17 @@ public class NutritionEvents {
         if (player.tickCount % IHConfig.HEAL_INTERVAL_TICKS.get() == 0) {
             healRegions(player, nutrition);
         }
+    }
+
+    /**
+     * True while real UV reaches the player: daytime, no rain, and open sky overhead. Night,
+     * clouds and being indoors are the three blockers. The rain check is the honest one —
+     * overcast drizzle delivers almost no D even at noon — and {@code canSeeSky} handles
+     * caves, houses and overhangs in one call.
+     */
+    private static boolean sunlightReaches(Player player) {
+        Level level = player.level();
+        return level.isDay() && !level.isRaining() && level.canSeeSky(player.blockPosition());
     }
 
     /**
@@ -165,7 +187,8 @@ public class NutritionEvents {
      */
     private static void addMicronutrients(Player player, NutritionValues.Values v) {
         if (!v.modelsIron() && !v.modelsFolate() && !v.modelsB12() && !v.modelsThiamin()
-                && !v.modelsVitaminC() && !v.modelsVitaminA()) return;
+                && !v.modelsVitaminC() && !v.modelsVitaminA()
+                && !v.modelsVitaminD() && !v.modelsVitaminE()) return;
 
         player.getCapability(MicronutrientProvider.MICRONUTRIENTS).ifPresent(micro -> {
             if (v.modelsIron()) micro.add(Micronutrient.IRON, v.iron());
@@ -174,6 +197,8 @@ public class NutritionEvents {
             if (v.modelsThiamin()) micro.add(Micronutrient.THIAMIN, v.thiamin());
             if (v.modelsVitaminC()) micro.add(Micronutrient.VITAMIN_C, v.vitaminC());
             if (v.modelsVitaminA()) micro.add(Micronutrient.VITAMIN_A, v.vitaminA());
+            if (v.modelsVitaminD()) micro.add(Micronutrient.VITAMIN_D, v.vitaminD());
+            if (v.modelsVitaminE()) micro.add(Micronutrient.VITAMIN_E, v.vitaminE());
         });
     }
 

@@ -88,14 +88,14 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
                     RowDef.of("inorganic_salt", "phosphorus", 0xFFB99BD6),
                     RowDef.of("inorganic_salt", "zinc", 0xFF7FA8C9),
                     RowDef.of("inorganic_salt", "iodine", 0xFF9C6FB0) },
-            { // page 3: vitamins — all placeholders except thiamin, folate, B12, vitamin C and vitamin A
+            { // page 3: vitamins — every row now has a store; D and E graduated last (D-041)
                     RowDef.of("vitamin", "thiamin", 0xFF00838F),
                     RowDef.of("vitamin", "folate", 0xFF3FA34D),
                     RowDef.of("vitamin", "b12", 0xFF29B6F6),
                     RowDef.of("vitamin", "vitamin_c", 0xFFE8A040),
                     RowDef.of("vitamin", "vitamin_a", 0xFFE0703A),
-                    RowDef.of("vitamin", "vitamin_d", 0xFFF0D870),
-                    RowDef.of("vitamin", "vitamin_e", 0xFF9BCB6B) },
+                    RowDef.of("vitamin", "vitamin_d", 0xFF5C6BC0),
+                    RowDef.of("vitamin", "vitamin_e", 0xFF9CCC65) },
     };
 
     private final NutrientMenu menu;
@@ -160,8 +160,9 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
             case "phosphorus"       -> "panel.immersivehealth.micro.phosphorus";
             case "zinc"             -> "panel.immersivehealth.micro.zinc";
             case "iodine"           -> "panel.immersivehealth.micro.iodine";
-            // page 3: vitamins. Thiamin, folate, B12, vitamin C and vitamin A have stores today; D and E
-            // are placeholders whose store and food column must land together (D-038).
+            // page 3: vitamins. Every row has a store — thiamin, folate, B12, vitamin C, vitamin A,
+            // vitamin D and vitamin E all graduated (D-041), so no row on this page resolves
+            // to a placeholder any more.
             case "thiamin"          -> "panel.immersivehealth.micro.thiamin";
             case "folate"           -> "panel.immersivehealth.micro.folate";
             case "b12"              -> "panel.immersivehealth.micro.b12";

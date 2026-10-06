@@ -26,7 +26,8 @@ import java.util.Map;
  * {
  *   "protein": 26.0, "carbohydrate": 0.0, "fat": 15.0,
  *   "iron": 2.6, "folate": 0.006, "b12": 2.4, "thiamin": 0.09,
- *   "vitamin_c": 0.0, "vitamin_a": 0.5, "sodium_mg": 70.0, "fiber_g": 0.0,
+ *   "vitamin_c": 0.0, "vitamin_a": 0.5, "vitamin_d": 0.01, "vitamin_e": 0.6,
+ *   "sodium_mg": 70.0, "fiber_g": 0.0,
  *   "per": "serving",
  *   "source": "USDA FoodData Central 2023",
  *   "derived_from": "farmerdelight:skillet_bacon_and_eggs",
@@ -87,6 +88,8 @@ public class NutritionDataLoader extends SimpleJsonResourceReloadListener {
                 number(json, "thiamin"),
                 number(json, "vitamin_c"),
                 number(json, "vitamin_a"),
+                number(json, "vitamin_d"),
+                number(json, "vitamin_e"),
                 number(json, "sodium_mg"),
                 number(json, "fiber_g"),
                 // A datapack row is always a measurement. The estimated flag exists for the

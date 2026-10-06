@@ -994,3 +994,48 @@ caught at D-039.
 **What this does not decide.** The syndrome-entity disease model (D-038) is still not built; the
 deficiency-only shape is data. A retinol-rich modded food would need a ceiling decision, deferred
 until one exists.
+
+## D-041 — Vitamin D graduates on a sunlight mechanic; vitamin E graduates early, flagged berries-only
+
+**What was asked.** After D-039 (C) and D-040 (A), the user ordered the third and fourth
+graduations in one slice: "add d and its sunlight mechanic, add e anyways, flag no vanilla
+source, and note down that compatibility with farmers delight and butchery mod should cover
+this" — then amended "and the berries as a source of vitamin e".
+
+**Why D graduates on sunlight, not food.** Real vitamin D is a hormone made in the skin from
+UVB; diet is a minority contributor, and the vanilla table cannot honestly carry it — every
+real food-D figure except oily fish is below the table's `0.01` mg rounding. So D becomes the
+first store whose source column is not the food table: `NutritionEvents` credits
+`vitaminDSunlightPerTick` (default `3 * drain`, so half a day outdoors balances a full day's
+drain, a full day tops the store) whenever the player is in day, under open sky, and not in
+rain — `level.isDay() && !level.isRaining() && level.canSeeSky(position)`. Night, clouds and
+ceiling each block the dose. The store is magnesium-scale small (`0.015` mg = 15 µg RDA) but
+uses the same pool/72000 three-day drain convention; the realistically-wrong timescale (real D
+is fat-soluble and lasts weeks) is documented on the constant rather than built around. The
+sunlight path is server-tick integration, not JUnit-testable, and is recorded as such.
+
+**Why E graduates at all.** E has no vanilla food supply worth naming — sweet/glow berries are
+the pair (0.6 mg per serving, a blueberry-class figure), the only rows that survive the table's
+rounding. The user said to graduate it anyways with the source flagged, and the flag is
+structural: every other row stays `NOT_MODELLED` for E rather than asserting a zero (D-026),
+so a diet without berries reads deficient in E by design. The deliberate-deficiency trade is
+the point — an E store that never dipped would be dead UI.
+
+**The Farmer's Delight / butchery compatibility note.** The user's instruction is recorded as a
+decision: when FD/butchery compat packs land, their foods are expected to carry D and E through
+datapack `nutrition` files (oily fish, egg yolk, and plant-oil-heavy foods for E), where the
+table's NM state means any datapack value is a net positive rather than a correction of a wrong
+zero. No compat work is scheduled in this slice; the loader keys `vitamin_d` and `vitamin_e`
+already exist for it.
+
+**What landed.** Eighth and ninth stores (seventh and eighth milligram stores), config pairs
+(`maxVitaminD`, `vitaminDDrainPerTick`, `vitaminDSunlightPerTick`, `maxVitaminE`,
+`vitaminEDrainPerTick`), `Values` widened to fourteen fields with the same one-full-row-shape
+rule, loader keys, tooltip/palette/drink-DSL keys, `MICRONUTRIENT_ORDER` now eight micronutrient
+rows, the scan LED key set, and every page-3 vitamin row on the screen now resolves to a real
+store. Food data: D = salmon/cooked salmon `0.01` mg only; E = sweet/glow berries `0.6` mg only.
+
+**What this does not decide.** The syndrome-entity disease model (D-038) is still not built;
+deficiency strings remain data. The deliberate E deficiency needs gameplay encouragement (berry
+farming) that is content, not model. A retinol-style excess ceiling for E remains out of scope
+for the same reason as D-040: not reachable by eating vanilla food.
