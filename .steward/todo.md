@@ -141,8 +141,13 @@
 
 - **FoodData mirror-vs-ignore is undecided.** Vanilla food-level increases currently act as
   the intake trigger, but D-023 still records the panel data source as gated on this.
-- **Remaining malnutrition effects are not wired.** Muscle weakness, metabolic depression,
-  anemia/hypoxia and B1 neuropathy are data-only; Tier C is deferred to a disease model.
+- **Malnutrition syndromes: wired for three, data-only for the rest (D-044).** Muscle
+  weakness, metabolic depression and anaemia/hypoxia now aggregate their causes as a
+  syndrome entity and express as WEAKNESS/SLOWNESS (D-044, slider
+  `micronutrientSymptomStrength`). B1 and B12 neuropathy stay data-only — vanilla has no
+  honest nerve-damage effect — and the remaining stores (calcium, zinc, iodine, vitamins
+  A/C/D/E) stay display-data: rickets, goitre, scurvy and the rest are clinical-state
+  work, not borrowed vanilla effects. Tier C is deferred to a disease model.
 - **`LETHAL_DAMAGE_PER_TICK` rate needs a balance pass.** `0.005` is applied to all six
   regions, so aggregate damage is ~`0.03` HP/tick and the comment claiming `0.005` across
   20 HP is wrong.

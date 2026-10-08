@@ -72,6 +72,7 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_HYDRATION;
     public static final ForgeConfigSpec.DoubleValue SYMPTOM_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue CONFUSION_STRENGTH;
+    public static final ForgeConfigSpec.DoubleValue MICRONUTRIENT_SYMPTOM_STRENGTH;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> DRINK_ITEMS;
     public static final ForgeConfigSpec.DoubleValue DIRTY_WATER_SICKNESS_CHANCE;
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_SICKNESS_CHANCE;
@@ -263,6 +264,14 @@ b.comment("Thirst / hydration").push("thirst");
                         "1.0 = as strong as the ladder sets it. 0.0 = no nausea at any severity.",
                         "Applied on top of symptomStrength, so the two multiply.")
                 .defineInRange("confusionStrength", 1.0, 0.0, 1.0);
+        MICRONUTRIENT_SYMPTOM_STRENGTH = b.comment("How strongly micronutrient deficiency syndromes express themselves.",
+                        "0.0 disables the syndrome effects entirely — the stores still drain and the",
+                        "deficiency rows still read on the panel, the body just stops feeling it.",
+                        "1.0 is the full ladder: muscle weakness (WEAKNESS) from empty salts, and",
+                        "anaemia + metabolic depression (SLOWNESS) from the B-group and iron cluster.",
+                        "Same threshold semantics as symptomStrength: the amplifier-1 tier needs",
+                        "strength >= 1.0 (see SymptomScaling).")
+                .defineInRange("micronutrientSymptomStrength", 1.0, 0.0, 1.0);
         DRINK_ITEMS = b.comment("Every item that restores hydration, and what is in it.",
                         "Format, one drink per line:  id;key=value;key=value",
                         "The id needs a namespace, otherwise it silently resolves to 'minecraft:'.",

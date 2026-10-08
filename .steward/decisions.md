@@ -1170,3 +1170,64 @@ generously — this repo does not depend on those claims. FG's `reobfJar` produc
 mapping change for 1.20.1 official-mapped output, so the mavenLocal artifact is the raw
 official-mapped jar and `fg.deobf` remaps it consumer-side; if a release ever ships
 Core's jar, that question gets revisited with a real mapping pipeline.
+
+## D-044 — Micronutrient deficiencies act on the body as syndromes, aggregated by fuzzy-OR
+
+**What was asked.** D-038 named four un-wired malnutrition consequences — muscle
+weakness, metabolic depression, anaemia/hypoxia and B1 neuropathy — and recorded them
+as data-only: the panel could read "iron deficient" but nothing in the sim changed
+behaviour because of the deficiency. This record wires the acting layer.
+
+**Why a syndrome entity rather than per-store effects.** Each store's own syndrome
+string names a consequence (iron = "anaemia", folate = "anaemia", B12 = "anaemia and
+neuropathy", magnesium = "cramps, fatigue"), so the same body condition is produced by
+several stores at once. A per-store effect would apply two 0.5-severity anaemias as two
+separate effects; a max() would hear only the loudest store and ignore that the body has
+two failing systems. The entity aggregates its causes first (fuzzy-OR,
+`1 - product(1 - s_i)` over the per-store `deficiencySeverity` ramps — bounded at 1,
+never sums past it, never ignores a quieter cause) and then maps the aggregate to exactly
+one effect. Three syndromes exist: WEAKNESS (Mg, K, P — salts whose strings all name
+weakness → vanilla WEAKNESS), METABOLIC_DEPRESSION (thiamin → MOVEMENT_SLOWDOWN: a body
+running down), and ANEMIA (iron, folate, B12 — anaemia is anaemia → MOVEMENT_SLOWDOWN:
+hypoxia is lethargy and pallor).
+
+**Why only three, and why honest proxies.** The D-038 todo named four consequences; the
+fourth, B1 neuropathy, has no honest vanilla proxy — no effect in vanilla is nerve
+damage — and borrowing one would be the D-026 lie this mod has already refused to tell.
+The other eleven stores stay display-data on purpose, per store: scurvy (C), rickets (D),
+goitre (iodine), osteoporosis (calcium), poor healing (zinc), night blindness (A) and
+ataxia (E) are not "a slow player" or "a weak player". No other vanilla effect is an
+honest proxy either. Those are clinical-state work (Tier C), not effect-borrowing.
+
+**Why the sim holds lazy effect suppliers.** `MobEffects` values only exist after the
+game bootstraps its registries — true in a running game, never in the unit-test
+environment (the first run proved it: `Attributes.register` throws
+`Not bootstrapped` at enum-clinit). The sim layer is deliberately registry-free at
+class-load time — that is exactly why the suite's pure-sim tests never needed a
+bootstrap. The enum declares the mapping as a `Supplier<MobEffect>` and resolves on
+first use, so the entity stays unit-testable without dragging the whole registry into
+the tests.
+
+**How severity becomes an effect.** Mirroring the thirst ladder: syndrome severity →
+amplifier (0 below 0.5, 1 at 0.5+) → `MobEffectInstance(effect, 200 ticks, amplifier)`
+re-applied every tick in `NutritionEvents.onPlayerTick` (a fixed duration means recovery
+is automatic — the pass simply stops renewing), gated by `SymptomScaling.applies` so a
+new `micronutrientSymptomStrength` slider behaves exactly like `symptomStrength`: 0.0
+disables the effects entirely while stores keep draining and the panel keeps reading;
+any positive strength keeps the amplifier-0 tier; amplifier 1 needs full strength.
+One slider, not three — the original D-038 intent.
+
+**What landed.** `sim/NutritionSyndromes` (the entity: severity, amplifier, worstSeverity
+readout), the three syndrome constants with their causes/effects/200-tick durations, the
+`micronutrientSymptomStrength` config, the symptom pass in `NutritionEvents`
+server-side END tick, and 7 tests pinning the boundaries: full body silent, single-cause
+depletion to 1.0, fuzzy-OR 0.5∪0.5→0.75 not 0.5 or 1.0, onset-exclusive no-op, the 0.488
+vs 0.68 amplifier boundary, unwired stores leaking nothing, worstSeverity as the max.
+Suite: 187 tests, 0 failures.
+
+**What this does not decide.** Notification of the loudest syndrome on the examination
+panel is not wired (the panel is drawn by hand pending art; `worstSeverity` exists for
+the future sneak-readout). Neuropathies (B1, B12) stay data-only. Toxicity/excess
+syndromes remain future clinical-state work (D-042's excess story is separate). Sodium,
+with its two-sided deficiency/excess story, still has no syndrome row. The slider's
+balance (a full 1.0 default) is the first balance pass, not the last.
