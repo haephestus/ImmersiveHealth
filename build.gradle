@@ -220,12 +220,15 @@ dependencies {
     // (bleeding publishing for ImmersiveZombies), CoreApi.registerStaminaProvider
     // (stamina is IH's source of truth for the family) and ImmersiveCapabilities.
     // mods.toml enforces version [0.1.0,) at runtime.
-    // See D-045: FG's dev client does NOT remap mavenLocal classpath mod jars
-    // (verified: raw SRG jar loaded, load-time transform no-op'd, crashed with
-    // NoSuchMethodError Commands.m_82127_). So Core's jar never rides the runtime
-    // classpath here — compileOnly gives IH its classes (fg.deobf supplies the
-    // dev-named form for javac/tests), and the dev client consumes the RAW SRG
-    // jar from run/mods/, where the mods-folder transformer remaps it properly.
+    // See D-045: FG's dev client does NOT remap mavenLocal mod jars — neither on
+    // the classpath (raw SRG jar loaded, load-time transform no-op'd, crashed with
+    // NoSuchMethodError Commands.m_82127_) nor in run/mods (the mods-folder
+    // transformer no-ops on SRG refs too; also verified, also crashes). So Core's
+    // RAW jar never reaches a runtime path in either form. compileOnly + fg.deobf
+    // gives javac/tests the dev-named classes AND puts that mapped artifact on
+    // compileClasspath, which is what stageCoreRuntimeJar copies into run/mods —
+    // the file the dev client loads is already dev-named, so no transformer is
+    // involved at all. Do not "simplify" this to a raw jar in run/mods.
     compileOnly fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")
 
     // ================= REQUIRED DEPENDENCY =================
