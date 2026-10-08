@@ -1091,3 +1091,82 @@ the five flagged rows.
 deficiency strings stay data. The clinically-named excesses are documented as future clinical-state
 work, not store ceilings. Dairy in vanilla remains undecided — the datapack channel is the
 intended route, as with D-041.
+
+## D-043 — ImmersiveHealth depends on ImmersiveCore; the dependency is mavenLocal, not composite
+
+**What was asked.** Uncommitted in-flight work made this mod consume the sibling
+ImmersiveCore project — bleeding publishing on Core's event bus, the stamina provider
+registration bridge, the capability-token shim, and a port of 16 Survival Instinct
+medical items. The tree did not compile (22 errors). The user's order: finish everything
+— land the ImmersiveCore migration green, THEN build the micronutrient syndrome entity
+this record's heading implies.
+
+**Why the sibling repo had to be touched at all.** Core's gradle.properties was a copy
+of the ImmersiveGear scaffold: `mod_id=immersivegear`, version `0.0.1`, group
+`com.haephestus.immersivegear`, a Day44 license comment pointing at a THIRD_PARTY file
+that does not exist and an ADR that lives in another repo's vault. The Java side declared
+`MOD_ID = "immersivecore"`, so the built mod would have registered as the wrong mod id
+against a mods.toml that demanded `immersivecore` — a runtime dependency failure waiting
+for the first `runClient`. Core also contained an ImmersiveIds class that had never
+compiled: a record header with accessor-style syntax (`record IdRecord(String modId(), String name())`),
+a 3-arg constructor that discarded the Type so validation silently skipped everything
+(404-class bug: the whole feature existed but never validated), LOGGER.fatal on an slf4j
+Logger (no such method), and — the loader — a subclass of DeferredRegister whose
+constructors are private in Forge 47, so the tracking-in-register design was
+architecturally impossible, not just unfinished. All fixed in the Core repo (commit
+7fa652d) because nothing in IH could make Core compile.
+
+**Why mavenLocal and not a composite build.** `includeBuild` with a nested multi-module
+layout was necessary for `project(':name')` to resolve; an included build's ROOT project
+is not addressable by name, and Core has no subprojects. The documented root-project
+substitution (`substitute module(...) using project(':')`) fails differently and worse:
+FG's deobf pipeline chases the substituted project's own minecraft dependency
+(`forge:1.20.1-47.0.19_mapped_official_1.20.1`) into IH's remap resolution — Core's
+entire FG environment leaks into IH's build. `mavenLocal` + `fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")`
+is the classic sibling-mod route: Core publishes (new `maven-publish` block), IH consumes.
+Cost: a Core change needs `publishToMavenLocal` before IH sees it — acceptable at this
+stage, noted in both build files.
+
+**Why the 16 items are not left as staged shells.** The port added 16 `staged(...)`
+registry entries AND 16 `content.instinct` item classes — the classes were dead code,
+with the four food items (chocolate_bar, milk, tomato_soup, orange) carrying real
+`Foods.*` nutrition that never appeared in the game. "Port the items" means the items in
+the registry ARE those classes; wired via a new `instinct(name, Supplier)` helper.
+The 61 pre-existing staged items keep their documented no-behaviour stance; the 16
+ported items now instantiate their real classes, and the ModItems class comment now says
+"remaining 50 gameplay items".
+
+**How the compile errors fell.** One root cause (no Core on the classpath) plus three
+self-inflicted wounds in the in-flight work: 17 new files declared package
+`com.haephestus.immersivehealth` (lowercase h) where the project uses
+`com.haephestus.immersiveHealth` — indistinguishable in a Windows checkout, a different
+package on Linux, which is why `content.Foods` "could not be found" for its importers —
+fixed to the project casing; a `event.player instanceof Player player` pattern on an
+already-typed `Player` (javac rejects APT): now a plain assignment; and missing Players
+import. HealthApi's two "method does not override" errors were the same missing-package
+cascade (IStaminaProvider unresolvable), not signature mismatches — Core's
+`registerStaminaProvider(IStaminaProvider, String)` and `declareProvider(String, Capability<?>)`
+match the calls exactly.
+
+**What landed.** IH: `implementation fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")`
++ mavenLocal repo; bleeding publish (`ImmersiveEventBus.post(new BleedingEvent(player, bleeding, intensity))`)
+on the Forge bus each END tick with intensity as the fraction of bleeding-capable wounds;
+stamina provider + capability-shim registration in commonSetup; the three registries
+constructed via `ImmersiveIds.register(...)`; the 16 items wired; mods.toml's mandatory
+`immersivecore [0.1.0,)` dependency now resolvable. Full suite: 180 tests, 0 failures.
+Core: identity fixed, ImmersiveIds compiles and actually validates (Type now carried;
+enum values carry their registry key; unvalidated registries are skipped explicitly),
+publish block added, commit 7fa652d.
+
+**What this does not decide.** `ImmersiveCapabilities.declareProvider("immersivehealth", STAMINA)`
+records an intent mapping that nothing in the family reads yet; the real cross-mod
+capability exposure — registering Core's STAMINA token on players, so
+`ImmersiveCapabilities.get(player, STAMINA, "immersivehealth")` returns IH's stamina — is
+a later slice. Core's `itemLocation`/`blockLocation`/etc. hardcode the `"immersive"`
+namespace (the register helper is modid-correct, the lookup helpers are not); not
+exercised by IH, left for a Core slice. The Gear-stale `mod_id` was fixed, but Core's
+mods.toml description still describes soft-dep probing and the movement/stamina pipeline
+generously — this repo does not depend on those claims. FG's `reobfJar` produced no
+mapping change for 1.20.1 official-mapped output, so the mavenLocal artifact is the raw
+official-mapped jar and `fg.deobf` remaps it consumer-side; if a release ever ships
+Core's jar, that question gets revisited with a real mapping pipeline.

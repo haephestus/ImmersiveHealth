@@ -70,6 +70,11 @@ public enum WoundType {
         return this == CUT || this == PUNCTURE;
     }
 
+    /** Wounds that cause bleeding (external or internal). */
+    public boolean isBleedingType() {
+        return this == CUT || this == PUNCTURE || this == BLUNT || this == INTERNAL;
+    }
+
     /**
      * Reverse lookup by name, for config and NBT. Case-sensitive on purpose — these are
      * enum identifiers, and silently accepting "cut" for CUT hides typos in a config

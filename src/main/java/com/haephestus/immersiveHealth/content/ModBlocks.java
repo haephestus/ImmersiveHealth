@@ -50,7 +50,7 @@ import java.util.Map;
 public final class ModBlocks {
 
     public static final DeferredRegister<Block> REGISTRY =
-            DeferredRegister.create(ForgeRegistries.BLOCKS, ImmersiveHealthIds.MOD_ID);
+            com.haephestus.immersivecore.registry.ImmersiveIds.register(ImmersiveHealthIds.MOD_ID, ForgeRegistries.BLOCKS);
 
     /** Fluid name -&gt; its LiquidBlock, for {@link ModFluids}' {@code .block(...)} supplier. */
     private static final Map<String, LiquidBlock> LIQUID_BLOCKS = new HashMap<>();

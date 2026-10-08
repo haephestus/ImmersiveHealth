@@ -6,6 +6,9 @@ pluginManagement {
             url = 'https://maven.minecraftforge.net/'
         }
         maven { url = 'https://maven.parchmentmc.org' }
+        // Resolves the org.spongepowered.mixin plugin required by GeckoLib's
+        // client mixin refmap. Without it the plugin marker is not found.
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
     }
 }
 

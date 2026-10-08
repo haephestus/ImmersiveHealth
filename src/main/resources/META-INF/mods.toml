@@ -62,6 +62,15 @@ description='''${mod_description}'''
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+# HARD dependency on ImmersiveCore - provides shared event bus, ID validation,
+# capability contracts, and soft-dependency plumbing. Core must load before consumers.
+[[dependencies.${mod_id}]]
+    modId="immersivecore"
+    mandatory=true
+    versionRange="[0.1.0,)"
+    ordering="AFTER"
+    side="BOTH"
+
 # HARD dependency on GeckoLib. 10 of our 36 blocks (both medical boxes, both
 # grinders, the health analyzer, the medical boxes, the examination table and both
 # purify boxes) are drawn by a GeoBlockRenderer and have no static model at all;

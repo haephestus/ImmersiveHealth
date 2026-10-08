@@ -15,6 +15,22 @@ import java.util.stream.Stream;
 
 import com.haephestus.immersiveHealth.client.item.IHGeoBlockGeoItem;
 import com.haephestus.immersiveHealth.client.item.IHGeoItem;
+import com.haephestus.immersiveHealth.content.instinct.AdrenalineInjectorItem;
+import com.haephestus.immersiveHealth.content.instinct.AdrenalineSyringeItem;
+import com.haephestus.immersiveHealth.content.instinct.AlcoholWipesItem;
+import com.haephestus.immersiveHealth.content.instinct.AnalgesicItem;
+import com.haephestus.immersiveHealth.content.instinct.AntibioticsItem;
+import com.haephestus.immersiveHealth.content.instinct.BandageItem;
+import com.haephestus.immersiveHealth.content.instinct.BloodSyringeItem;
+import com.haephestus.immersiveHealth.content.instinct.ChocolateBarItem;
+import com.haephestus.immersiveHealth.content.instinct.HomemadeBandageItem;
+import com.haephestus.immersiveHealth.content.instinct.MedkitBagItem;
+import com.haephestus.immersiveHealth.content.instinct.MilkItem;
+import com.haephestus.immersiveHealth.content.instinct.MorphineInjectorItem;
+import com.haephestus.immersiveHealth.content.instinct.MorphineSyringeItem;
+import com.haephestus.immersiveHealth.content.instinct.OrangeItem;
+import com.haephestus.immersiveHealth.content.instinct.SurvivalMedkitItem;
+import com.haephestus.immersiveHealth.content.instinct.TomatoSoupItem;
 
 import java.util.function.Supplier;
 
@@ -33,15 +49,17 @@ import java.util.function.Supplier;
  * for exactly that. Handing them a {@code BlockItem} instead would point at a model that
  * does not exist, which logs "Unable to load model" five times at boot.
  *
- * <p><b>The 66 gameplay items are not here yet</b> — the medicines, syringes, diseases and
- * treatments. Their models and textures are staged in the asset tree, but an item that
- * does nothing but sit in a creative tab is worse than an absent one, and what each one
- * should do is Phase 3 work. See D-020.
+ * <p><b>The remaining 50 gameplay items are not here yet</b> — the diseases and treatments.
+ * Their models and textures are staged in the asset tree, but an item that does nothing
+ * but sit in a creative tab is worse than an absent one, and what each one should do is
+ * Phase 3 work. See D-020. 16 Survival Instinct medical items are ported with their real
+ * classes (see {@code content.instinct}); the four food items carry real nutrition, the
+ * rest are functional shells awaiting their effect wiring.
  */
 public final class ModItems {
 
     public static final DeferredRegister<Item> REGISTRY =
-            DeferredRegister.create(ForgeRegistries.ITEMS, ImmersiveHealthIds.MOD_ID);
+            com.haephestus.immersivecore.registry.ImmersiveIds.register(ImmersiveHealthIds.MOD_ID, ForgeRegistries.ITEMS);
 
     private static RegistryObject<Item> blockItem(String name, Supplier<? extends Block> block) {
         return REGISTRY.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
@@ -70,6 +88,16 @@ public final class ModItems {
      */
     private static RegistryObject<Item> staged(String name) {
         return REGISTRY.register(name, () -> new Item(new Item.Properties()));
+    }
+
+    /**
+     * Registers one of the 16 ported Survival Instinct items with its real class.
+     * Unlike {@link #staged}, these entries instantiate {@code content.instinct}
+     * subclasses, so the four food items carry real nutrition and the medical
+     * items are actual shells for the effect wiring that later slices add.
+     */
+    private static RegistryObject<Item> instinct(String name, Supplier<? extends Item> item) {
+        return REGISTRY.register(name, item);
     }
 
     /**
@@ -129,6 +157,25 @@ public final class ModItems {
     public static final RegistryObject<Item> PATHOLOGICALEXAMINATIONTABLE =
             geoItem("pathologicalexaminationtable", ModBlocks.PATHOLOGICALEXAMINATIONTABLE);
     public static final RegistryObject<Item> PURIFYBOX = geoItem("purifybox", ModBlocks.PURIFYBOX);
+    // --- Survival Instinct medical items (ported to ImmersiveHealth) ---
+    public static final RegistryObject<Item> ANTIBIOTICS = instinct("antibiotics", AntibioticsItem::new);
+    public static final RegistryObject<Item> MORPHINE_SYRINGE = instinct("morphine_syringe", MorphineSyringeItem::new);
+    public static final RegistryObject<Item> MORPHINE_INJECTOR = instinct("morphine_injector", MorphineInjectorItem::new);
+    public static final RegistryObject<Item> ADRENALINE_SYRINGE = instinct("adrenaline_syringe", AdrenalineSyringeItem::new);
+    public static final RegistryObject<Item> ADRENALINE_INJECTOR = instinct("adrenaline_injector", AdrenalineInjectorItem::new);
+    public static final RegistryObject<Item> BANDAGE = instinct("bandage", BandageItem::new);
+    public static final RegistryObject<Item> HOMEMADE_BANDAGE = instinct("homemade_bandage", HomemadeBandageItem::new);
+    public static final RegistryObject<Item> SURVIVAL_MEDKIT = instinct("survival_medkit", SurvivalMedkitItem::new);
+    public static final RegistryObject<Item> MEDKIT_BAG = instinct("medkit_bag", MedkitBagItem::new);
+    public static final RegistryObject<Item> ANALGESIC = instinct("analgesic", AnalgesicItem::new);
+    public static final RegistryObject<Item> ALCOHOL_WIPES = instinct("alcohol_wipes", AlcoholWipesItem::new);
+    public static final RegistryObject<Item> BLOOD_SYRINGE = instinct("blood_syringe", BloodSyringeItem::new);
+
+    // Food items (medical consumables with nutrition)
+    public static final RegistryObject<Item> CHOCOLATE_BAR = instinct("chocolate_bar", ChocolateBarItem::new);
+    public static final RegistryObject<Item> MILK = instinct("milk", MilkItem::new);
+    public static final RegistryObject<Item> TOMATO_SOUP = instinct("tomato_soup", TomatoSoupItem::new);
+    public static final RegistryObject<Item> ORANGE = instinct("orange", OrangeItem::new);
 
     // ---------------------------------------------------------------------
     // 61 staged items: registered and visible, but not yet functional.

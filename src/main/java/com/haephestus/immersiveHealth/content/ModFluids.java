@@ -41,7 +41,7 @@ import net.minecraftforge.registries.RegistryObject;
 public final class ModFluids {
 
     public static final DeferredRegister<Fluid> FLUIDS =
-            DeferredRegister.create(ForgeRegistries.FLUIDS, ImmersiveHealthIds.MOD_ID);
+            com.haephestus.immersivecore.registry.ImmersiveIds.register(ImmersiveHealthIds.MOD_ID, ForgeRegistries.FLUIDS);
 
     // Built from the ResourceKey, NOT from ForgeRegistries.FLUID_TYPES.get().
     //

@@ -15,13 +15,19 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.config.ModConfig;
+import com.haephestus.immersivecore.api.event.BleedingEvent;
+import com.haephestus.immersivecore.api.event.ImmersiveEventBus;
 import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraft.world.entity.player.Player;
 
 import org.slf4j.Logger;
 
 import com.haephestus.immersiveHealth.compat.ParCoolCompat;
 import com.haephestus.immersiveHealth.compat.parcool.ParCoolActionHandler;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
+import com.haephestus.immersiveHealth.capabilities.WoundType;
 import com.haephestus.immersiveHealth.content.DrinkEffects;
 import com.haephestus.immersiveHealth.content.ModBlockEntities;
 import com.haephestus.immersiveHealth.content.ModFluids;
@@ -89,6 +95,18 @@ public class ImmersiveHealth {
   }
 
   private void commonSetup(final FMLCommonSetupEvent event) {
+    event.enqueueWork(() -> {
+      try {
+        com.haephestus.immersiveHealth.api.HealthApi.registerWithCore();
+      } catch (Exception e) {
+        LOGGER.warn("Failed to register HealthApi with Core", e);
+      }
+      try {
+        com.haephestus.immersiveHealth.api.HealthApi.registerCapabilitiesWithCore();
+      } catch (Exception e) {
+        LOGGER.warn("Failed to register capabilities with Core", e);
+      }
+    });
     LOGGER.info("ImmersiveHealth common setup complete.");
   }
 
@@ -138,6 +156,48 @@ public class ImmersiveHealth {
     @SubscribeEvent
     public static void onConfig(ModConfigEvent event) {
       DrinkEffects.invalidate();
+    }
+
+    /**
+     * Publishes the player's bleeding state through Core's event bus.
+     * This is the authoritative source of bleeding for ImmersiveZombies (blood
+     * scent). Bleeding is true while any bleeding-capable wound type is present
+     * (CUT, PUNCTURE, BLUNT, INTERNAL) — those are the wound types whose comment
+     * in WoundType describes external or internal bleeding. The intensity equals
+     * the fraction of the player's total wound count that is bleeding, so an
+     * open leg wound aggres more than a single cut. Sent on the Forge bus so it
+     * reaches consumers registered on it.
+     */
+    @SubscribeEvent
+    public static void onPlayerHurt(BleedingEvent event) {
+      // no-op; see onLivingTick instead
+    }
+
+    @SubscribeEvent
+    public static void onLivingTick(net.minecraftforge.event.TickEvent.PlayerTickEvent event) {
+      if (event.phase != TickEvent.Phase.END) {
+        return;
+      }
+      Player player = event.player;
+      if (player.level().isClientSide) {
+        return;
+      }
+      // Reconcile the player's capability with the BleedingEvent so it always has
+      // a current value.  IH owns the semantics; Core guarantees a no-op (not an
+      // absent) event reaches every listener — see Core's event router.
+      player.getCapability(InjuryProvider.INJURY).ifPresent(injury -> {
+        int totalBleedingRegions = 0;
+        int totalRegions = 6; // BodyRegion has 6 values
+        for (int i = 0; i < totalRegions; i++) {
+          var s = injury.get(i);
+          if (s.getWounds().stream().anyMatch(w -> w.isBleedingType())) {
+            totalBleedingRegions++;
+          }
+        }
+        float intensity = totalBleedingRegions / (float) totalRegions;
+        boolean bleeding = intensity > 0f;
+        ImmersiveEventBus.post(new BleedingEvent(player, bleeding, intensity));
+      });
     }
   }
 

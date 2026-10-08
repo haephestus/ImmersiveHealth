@@ -122,6 +122,21 @@
 - 13 lang keys for panel labels.
 - Test count now 93, all green; `./gradlew build` passes.
 
+## ImmersiveCore integration (landed)
+
+- **IH depends on ImmersiveCore** (sibling project) via mavenLocal publish:
+  `implementation fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")`.
+  Core's identity metadata was Gear-stale and ImmersiveIds could not compile;
+  both fixed in the Core repo (commit 7fa652d), see D-043.
+- **Bleeding publishing**: `ImmersiveEventBus.post(new BleedingEvent(...))` each END
+  tick; intensity = fraction of bleeding-capable wounds. BleedingEvent extends
+  ConditionEvent for downstream ImmersiveZombies consumption.
+- **Stamina bridge**: `CoreApi.registerStaminaProvider` + the capability shim
+  `declareProvider` (intent mapping only; full Core-token exposure is a later slice).
+- **16 Survival Instinct items** wired to their real classes (`content.instinct`);
+  the four food items carry real nutrition via `Foods.*`. 50 gameplay items remain
+  unported (staged, per D-020).
+
 ## Still open
 
 - **FoodData mirror-vs-ignore is undecided.** Vanilla food-level increases currently act as

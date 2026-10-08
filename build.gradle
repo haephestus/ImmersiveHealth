@@ -156,6 +156,8 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
     // Default repos are added by ForgeGradle
+    // ImmersiveCore is published to the local maven (`publishToMavenLocal` in ../ImmersiveCore).
+    mavenLocal()
     maven {
         url "https://cursemaven.com"
     }
@@ -188,6 +190,14 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // ================= REQUIRED DEPENDENCY =================
+    // ImmersiveCore (sibling project, see settings.gradle includeBuild) supplies
+    // the cross-mod contracts IH consumes: BleedingEvent/ImmersiveEventBus
+    // (bleeding publishing for ImmersiveZombies), CoreApi.registerStaminaProvider
+    // (stamina is IH's source of truth for the family) and ImmersiveCapabilities.
+    // mods.toml enforces version [0.1.0,) at runtime.
+    implementation fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")
 
     // ================= REQUIRED DEPENDENCY =================
     // GeckoLib is MANDATORY, not an optional integration. Every Health & Disease block
