@@ -1231,3 +1231,52 @@ the future sneak-readout). Neuropathies (B1, B12) stay data-only. Toxicity/exces
 syndromes remain future clinical-state work (D-042's excess story is separate). Sodium,
 with its two-sided deficiency/excess story, still has no syndrome row. The slider's
 balance (a full 1.0 default) is the first balance pass, not the last.
+
+## D-045 — The dev client cannot consume the raw Core jar; dev runs stage the mapped artifact into run/mods
+
+**Symptom.** `runClient` dies before the main menu with `NoSuchMethodError:
+net.minecraft.commands.Commands.m_82127_(java.lang.String)` thrown from
+`ImmersiveCoreCommands.register`. `m_82127_` is the SRG name for `Commands.literal`; the
+runtime `Commands` class is named (`literal`), so the caller was SRG-named. Reproduced on
+every attempt, single-handedly blocking the D-043 integration from being playable.
+
+**Root cause.** FG6's dev client loads mavenLocal mod jars RAW — there is no
+classpath-replacement to the deobf artifact for local repositories (that replacement
+exists for central coordinates, which is why GeckoLib never exhibits this). The load-time
+class transformer FG registers for dev runs does NOT remap SRG→named for such jars. This
+was verified exhaustively:
+- classpath delivery (`implementation` raw): raw jar loaded, transform no-op, crash.
+- `--refresh-dependencies`: m2 content replaced with the mapped jar; runtime STILL loaded
+  an SRG-referencing class (`#181` dedup label, stale resolution), crash.
+- mods-folder delivery (`compileOnly` + raw SRG jar in `run/mods`): the folder transformer
+  also no-ops on the SRG refs, crash.
+- The mapped jar (produced by consumer-side `fg.deobf` into the deobf dependency cache)
+  loads fine — the class references `literal`, the transform is a harmless no-op, the
+  client boots. That is the fix.
+
+**Decision.** ImmersiveCore's published artifact stays RAW (SRG) — production form,
+D-043 untouched: the mystery of "what should consumers receive" is settled by
+"exactly what Core publishes, unchanged". The dev-run problem is solved entirely on the
+consumer side, in IH:
+- `compileOnly fg.deobf(...)` gives javac/tests the dev-named classes (FG derives the
+  mapped artifact in IH's own cache) while keeping the RAW jar off every runtime path.
+- A `stageCoreRuntimeJar` Copy task copies that same mapped artifact into `run/mods/` and
+  all dev runs (`runClient`, `runServer`, `gameTestServer`) depend on it.
+- run/mods now holds a NON-production artifact. That file is a dev staging area and must
+  not be committed; any consumer that wants the same dev-runtime treatment for Core
+  repeats the same two lines.
+
+**Why not fix Core instead.** The in-Core approach (publish a deobf'd artifact) fails
+twice: file-based `fg.deobf(files(jar.archiveFile))` mutates FG's bundled deobf repo,
+which is locked by FG's own configuration in the same build (`Cannot mutate content
+repository descriptor BUNDLED_* after repository has been used`) — module-coordinate
+deobf does not have this conflict, file-based does. And a separate remap pipeline in Core
+would duplicate what every consumer's `fg.deobf` already does for free. Consumer-side
+staging is fewer moving parts and keeps Core's publication honest.
+
+**What this does not decide.** The production distribution pipeline for Core (central,
+modrinth, or otherwise) remains D-043's "future concern" — when it exists, it ships the
+raw jar through a proper reobf userdev flow. The run/mods jar being dev-mapped means a
+Core change requires `publishToMavenLocal` (raw) then re-staging (automatic via the task
+dependency) before dev runs pick it up — version bumps change nothing about this
+mechanics, they only force consumers to re-resolve.

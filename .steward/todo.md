@@ -125,9 +125,11 @@
 ## ImmersiveCore integration (landed)
 
 - **IH depends on ImmersiveCore** (sibling project) via mavenLocal publish:
-  `implementation fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")`.
-  Core's identity metadata was Gear-stale and ImmersiveIds could not compile;
-  both fixed in the Core repo (commit 7fa652d), see D-043.
+  `compileOnly fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")` — Core's
+  identity metadata was Gear-stale and ImmersiveIds could not compile; both fixed in the
+  Core repo (commit 7fa652d), see D-043. Dev runs consume the staged mapped jar from
+  run/mods (stageCoreRuntimeJar, D-045) because the FG dev client does not remap raw
+  mavenLocal jars; run/mods is an unstaged dev artifact.
 - **Bleeding publishing**: `ImmersiveEventBus.post(new BleedingEvent(...))` each END
   tick; intensity = fraction of bleeding-capable wounds. BleedingEvent extends
   ConditionEvent for downstream ImmersiveZombies consumption.
