@@ -63,6 +63,11 @@ public class DamageEvents {
 
         BodyDamage.Result result = BodyDamage.apply(injury, region, amount, profile);
 
+        // The bridge to the disease model: the wound this hit just opened is the exposure a wound
+        // infection can take hold from. Skipped for a lethal hit inside the call. The exposure is
+        // built from the result, so it cannot disagree with the injury that was actually dealt.
+        DiseaseEvents.exposeWound(player, result, profile);
+
         if (result.isLethal()) {
             // A vital region hit zero. Hand the kill back to vanilla so the death
             // sequence — animation, drops, advancement, death message — is the real one

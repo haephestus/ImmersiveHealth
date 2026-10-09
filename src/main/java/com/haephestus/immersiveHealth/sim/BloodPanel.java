@@ -1,6 +1,7 @@
 package com.haephestus.immersiveHealth.sim;
 
 import java.util.List;
+import java.util.Map;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
@@ -32,7 +33,20 @@ public record BloodPanel(List<Row> macronutrients,
                          List<Row> micronutrients,
                          Starvation.Phase phase,
                          double atrophy,
-                         double worstDeficiency) {
+                         double worstDeficiency,
+                         Map<String, Double> syndromes) {
+
+    /**
+     * Normalises the syndrome map so the snapshot is truly immutable and never null.
+     *
+     * <p>Syndromes are keyed by their namespaced id string, not by a {@code Syndrome} value,
+     * because {@code sim} does not depend on {@code sim.disease}: {@code Markers} already imports
+     * {@code sim.Biomarkers}, so taking the dependency the other way would make the two packages a
+     * cycle. The id string is the stable cross-boundary form the panel and its codec need anyway.
+     */
+    public BloodPanel {
+        syndromes = syndromes == null ? Map.of() : Map.copyOf(syndromes);
+    }
 
     /**
      * One measured quantity on the panel.
@@ -84,7 +98,7 @@ public record BloodPanel(List<Row> macronutrients,
      * either, so the panel cannot go stale mid-render.
      */
     public static BloodPanel from(Nutrition nutrition, Micronutrients micronutrients) {
-        return from(nutrition, micronutrients, null);
+        return from(nutrition, micronutrients, null, Map.of());
     }
 
     /**
@@ -105,6 +119,22 @@ public record BloodPanel(List<Row> macronutrients,
      */
     public static BloodPanel from(Nutrition nutrition, Micronutrients micronutrients,
                                   @Nullable Thirst hydration) {
+        return from(nutrition, micronutrients, hydration, Map.of());
+    }
+
+    /**
+     * Builds a panel, including the body's active syndromes.
+     *
+     * <p>The syndrome map is captured at draw time like every other number here, because it is the
+     * diagnostic surface: the examination table reads it to decide which disease LEDs to light, and
+     * a body that changed after the sample was drawn must not change what the sample reports.
+     * Deficiency syndromes are in this map too — they are syndromes like any other, produced by the
+     * same engine.
+     *
+     * @param syndromes syndrome id to aggregated severity (0..1), never null
+     */
+    public static BloodPanel from(Nutrition nutrition, Micronutrients micronutrients,
+                                  @Nullable Thirst hydration, Map<String, Double> syndromes) {
         List<Row> macros = new java.util.ArrayList<>(4);
         macros.add(new Row("panel.immersivehealth.protein", nutrition.getProtein(), nutrition.getMaxProtein(), "g",
                 nutrition.getProteinFraction() < 0.2 ? 1 - nutrition.getProteinFraction() / 0.2 : 0, ""));
@@ -158,7 +188,8 @@ public record BloodPanel(List<Row> macronutrients,
         return new BloodPanel(List.copyOf(macros), micros,
                 Starvation.phaseOf(nutrition),
                 nutrition.getAtrophy(),
-                micronutrients.worstDeficiency());
+                micronutrients.worstDeficiency(),
+                syndromes);
     }
 
     /** True when the body is in ketosis or worse. */

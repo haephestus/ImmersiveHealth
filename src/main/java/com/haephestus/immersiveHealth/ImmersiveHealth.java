@@ -29,6 +29,7 @@ import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.capabilities.WoundType;
 import com.haephestus.immersiveHealth.content.DrinkEffects;
+import com.haephestus.immersiveHealth.content.SyndromeReloadListener;
 import com.haephestus.immersiveHealth.content.ModBlockEntities;
 import com.haephestus.immersiveHealth.content.ModFluids;
 import com.haephestus.immersiveHealth.content.ModBlocks;
@@ -139,6 +140,7 @@ public class ImmersiveHealth {
     @SubscribeEvent
     public static void onAddReloadListener(AddReloadListenerEvent event) {
       event.addListener(new NutritionDataLoader());
+      event.addListener(new SyndromeReloadListener());
     }
 
     /**

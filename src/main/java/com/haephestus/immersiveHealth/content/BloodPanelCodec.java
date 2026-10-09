@@ -13,7 +13,9 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Wire format for {@link BloodPanel}.
@@ -60,6 +62,15 @@ public final class BloodPanelCodec {
         }
         tag.put("Micros", microsTag);
 
+        ListTag syndromesTag = new ListTag();
+        for (Map.Entry<String, Double> entry : panel.syndromes().entrySet()) {
+            CompoundTag syndrome = new CompoundTag();
+            syndrome.putString("Id", entry.getKey());
+            syndrome.putDouble("Severity", entry.getValue());
+            syndromesTag.add(syndrome);
+        }
+        tag.put("Syndromes", syndromesTag);
+
         tag.putInt("Phase", panel.phase().ordinal());
         tag.putDouble("Atrophy", panel.atrophy());
         tag.putDouble("WorstDeficiency", panel.worstDeficiency());
@@ -104,6 +115,17 @@ public final class BloodPanelCodec {
             micros.add(readRowTag(microsTag.getCompound(i)));
         }
 
+        Map<String, Double> syndromes = new LinkedHashMap<>();
+        ListTag syndromesTag = tag.getList("Syndromes", Tag.TAG_COMPOUND);
+        int syndromeCount = Math.min(syndromesTag.size(), MAX_ROWS);
+        for (int i = 0; i < syndromeCount; i++) {
+            CompoundTag syndrome = syndromesTag.getCompound(i);
+            String id = syndrome.getString("Id");
+            if (!id.isEmpty()) {
+                syndromes.put(id, syndrome.getDouble("Severity"));
+            }
+        }
+
         Starvation.Phase[] phases = Starvation.Phase.values();
         int phaseOrd = tag.getInt("Phase");
         Starvation.Phase phase = phaseOrd >= 0 && phaseOrd < phases.length ? phases[phaseOrd] : phases[0];
@@ -111,7 +133,8 @@ public final class BloodPanelCodec {
         double atrophy = clamp01(tag.getDouble("Atrophy"));
         double worstDeficiency = clamp01(tag.getDouble("WorstDeficiency"));
 
-        return new BloodPanel(List.copyOf(macros), List.copyOf(micros), phase, atrophy, worstDeficiency);
+        return new BloodPanel(List.copyOf(macros), List.copyOf(micros), phase, atrophy,
+                worstDeficiency, Map.copyOf(syndromes));
     }
 
     public static void write(FriendlyByteBuf buf, BloodPanel panel) {
@@ -122,6 +145,11 @@ public final class BloodPanelCodec {
         buf.writeVarInt(panel.micronutrients().size());
         for (BloodPanel.Row row : panel.micronutrients()) {
             writeRow(buf, row);
+        }
+        buf.writeVarInt(panel.syndromes().size());
+        for (Map.Entry<String, Double> entry : panel.syndromes().entrySet()) {
+            buf.writeUtf(entry.getKey(), 128);
+            buf.writeDouble(entry.getValue());
         }
         buf.writeVarInt(panel.phase().ordinal());
         buf.writeDouble(panel.atrophy());
@@ -167,6 +195,7 @@ public final class BloodPanelCodec {
     public static BloodPanel read(FriendlyByteBuf buf) {
         List<BloodPanel.Row> macros = readRows(buf);
         List<BloodPanel.Row> micros = readRows(buf);
+        Map<String, Double> syndromes = readSyndromes(buf);
         // ordinal() is safe here only because both ends are the same build. A wire format
         // spanning versions would need the name, and the clamp below keeps a mismatched ordinal
         // from throwing an index-out-of-bounds inside a screen render.
@@ -180,7 +209,29 @@ public final class BloodPanelCodec {
         // bad number can never become a visible one.
         double atrophy = clamp01(buf.readDouble());
         double worstDeficiency = clamp01(buf.readDouble());
-        return new BloodPanel(macros, micros, phase, atrophy, worstDeficiency);
+        return new BloodPanel(macros, micros, phase, atrophy, worstDeficiency, syndromes);
+    }
+
+    /**
+     * Reads the syndrome map. Shares {@link #MAX_ROWS} with the row readers: the same untrusted
+     * count and eager allocation apply, and a real panel never carries more than a handful.
+     */
+    static Map<String, Double> readSyndromes(FriendlyByteBuf buf) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > MAX_ROWS) {
+            // As with readRows, the buffer position is already lost; a partial panel is better
+            // than throwing inside a screen render.
+            return Map.of();
+        }
+        Map<String, Double> syndromes = new LinkedHashMap<>(count);
+        for (int i = 0; i < count; i++) {
+            String id = buf.readUtf(128);
+            double severity = buf.readDouble();
+            if (!id.isEmpty()) {
+                syndromes.put(id, severity);
+            }
+        }
+        return Map.copyOf(syndromes);
     }
 
     /** NaN and infinities both become 0 — neither is a meaningful reading. */

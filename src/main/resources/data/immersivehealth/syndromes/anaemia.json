@@ -1,0 +1,7 @@
+{
+  "display": "Anaemia",
+  "effects": [
+    { "threshold": 0.0, "effect": "minecraft:movement_slowdown", "amplifier": 0, "duration": 200 },
+    { "threshold": 0.5, "effect": "minecraft:movement_slowdown", "amplifier": 1, "duration": 200 }
+  ]
+}

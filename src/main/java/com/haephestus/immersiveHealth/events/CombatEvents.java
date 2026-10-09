@@ -8,9 +8,12 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
+import com.haephestus.immersiveHealth.capabilities.Musculature;
+import com.haephestus.immersiveHealth.capabilities.MusculatureProvider;
 import com.haephestus.immersiveHealth.capabilities.Stamina;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
+import com.haephestus.immersiveHealth.physiology.KinesisDrain;
 
 /**
  * COMBAT drains your Stamina (and then Endurance). Built on vanilla Forge events,
@@ -55,8 +58,19 @@ public class CombatEvents {
             event.setAmount((float) (damage * EXHAUSTED_DAMAGE_MULT));
         }
 
-        drainStaminaThenEndurance(player, cost);
+        KinesisDrain.spend(player, cost);
         ExertionTracker.markExertion(player); // fighting is strenuous -> delays endurance regen
+
+        // Hitting things is how arms get stronger. Strength is earned in combat,
+        // not by jogging (see Musculature).
+        if (IHConfig.ENABLE_MUSCULATURE.get()) {
+            Musculature musc = player.getCapability(MusculatureProvider.MUSCULATURE)
+                    .resolve().orElse(null);
+            if (musc != null) {
+                musc.train(Musculature.Group.ARMS, 0.0,
+                        IHConfig.MUSCULATURE_STRENGTH_GAIN_PER_HIT.get());
+            }
+        }
     }
 
     /** A player blocked an incoming hit with a shield. */
@@ -74,7 +88,7 @@ public class CombatEvents {
             event.setBlockedDamage(event.getBlockedDamage() * EXHAUSTED_BLOCK_MULT);
         }
 
-        drainStaminaThenEndurance(player, cost);
+        KinesisDrain.spend(player, cost);
     }
 
     // ---- helpers ----
@@ -82,23 +96,5 @@ public class CombatEvents {
     private static double currentStamina(Player player) {
         return player.getCapability(KinesisCapabilityProvider.STAMINA)
                 .resolve().map(Stamina::getStamina).orElse(100.0);
-    }
-
-    /**
-     * Spend {@code amount} of stamina; if stamina can't cover it, take the
-     * remainder from endurance. Both setters clamp at 0.
-     */
-    private static void drainStaminaThenEndurance(Player player, double amount) {
-        player.getCapability(KinesisCapabilityProvider.STAMINA).ifPresent(stamina -> {
-            double s = stamina.getStamina();
-            if (s >= amount || !IHConfig.ENABLE_ENDURANCE.get()) {
-                stamina.setStamina(s - amount); // drain stamina only (setter clamps at 0)
-            } else {
-                stamina.setStamina(0);
-                double remainder = amount - s;
-                player.getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(endurance ->
-                        endurance.setEndurance(endurance.getEndurance() - remainder));
-            }
-        });
     }
 }

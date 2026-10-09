@@ -4,34 +4,36 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.util.INBTSerializable;
 
 /**
- * Per-player water state, in two tiers.
+ * Per-player water state, in two pools.
  *
- * <p><b>Hydration</b> is the reservoir — how much water is in the body. It drains slowly and
- * is spent by activity. <b>Thirst</b> is the drive — how much water is needed now. It drains
- * fast and is accelerated by an emptying reservoir. The two are distinct values with different
- * clocks, which is the whole reason they are separate fields; the maths that couples them lives
- * in {@link com.haephestus.immersiveHealth.sim.Hydration}, and this class is only the state.
+ * <p><b>Hydration</b> is total body water (ICF + ECF + plasma) — the reservoir. It drains slowly
+ * and is spent by activity. <b>Thirst</b> is the fast, small pool: water <em>in transit</em>
+ * (gut → plasma), filled by drinking and percolating into hydration on a slower cycle. Its
+ * fullness is the immediate sensation of relief after a drink. Neither pool moves at rest; only
+ * drinking fills, and only percolation moves water from the fast pool into the reservoir. The
+ * maths that couples them lives in {@link com.haephestus.immersiveHealth.sim.Hydration}, and
+ * this class is only the state.
  *
  * <p>This class holds numbers. It must not know how they change: no {@code Player}, no tick
  * logic, no rates. That belongs to {@code sim.Hydration} so it can be tested without Minecraft,
  * and to {@code ThirstEvents} for the event wiring.
  *
- * <p>Before the split this held a single field called {@code hydration} that drained fast and was
- * refilled directly by drinking — so it was measuring thirst while being named hydration, and
- * {@link Thirst}'s own javadoc papered over the difference by calling the capability "THIRST
- * (hydration)". {@code hydration} keeps its meaning and its NBT key, so existing saves load with
- * a thirst tier at its default rather than a corrupted reservoir.
+ * <p>Per D-050, the thirst field's meaning changed from a "drive signal" to a fast pool. The
+ * NBT key and the field are unchanged, so saves load safely; a save written under the old
+ * 0..100 drive semantics reads as a larger-than-default pool, which only widens the relief
+ * window and self-corrects as the water percolates.
  */
 public class Thirst implements INBTSerializable<CompoundTag> {
 
     public static final double DEFAULT_MAX_HYDRATION = 100.0;
-    public static final double DEFAULT_MAX_THIRST = 100.0;
+    /** Small on purpose (D-050): the fast pool is water in transit, not the body's store. */
+    public static final double DEFAULT_MAX_THIRST = 20.0;
 
     /** The reservoir. 0 (empty) to maxHydration. Starts full. */
     private double hydration = DEFAULT_MAX_HYDRATION;
     private double maxHydration = DEFAULT_MAX_HYDRATION;
 
-    /** The drive. 0 (satisfied) to maxThirst, higher meaning thirstier. Starts satisfied. */
+    /** The fast pool. 0 (empty) to maxThirst; higher means more water in transit, more relief. */
     private double thirst = 0.0;
     private double maxThirst = DEFAULT_MAX_THIRST;
 
@@ -77,8 +79,9 @@ public class Thirst implements INBTSerializable<CompoundTag> {
     }
 
     /**
-     * Thirst as a share of its pool, [0,1]. Note the direction: this is how <em>thirsty</em> the
-     * player is, so 1 is parched, which is the opposite sense to {@link #getHydrationFraction}.
+     * Thirst as a share of its pool, [0,1]. This is the <em>fast pool</em> (D-050), so the
+     * sense runs the other way to {@link #getHydrationFraction}: 1 means the pool is full —
+     * water just drunk, maximum relief — and 0 means no water in transit.
      */
     public double getThirstFraction() {
         return maxThirst <= 0 ? 0.0 : Math.max(0, Math.min(1, thirst / maxThirst));

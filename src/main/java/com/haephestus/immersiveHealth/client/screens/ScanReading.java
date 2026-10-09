@@ -1,6 +1,8 @@
 package com.haephestus.immersiveHealth.client.screens;
 
 import com.haephestus.immersiveHealth.sim.BloodPanel;
+import com.haephestus.immersiveHealth.sim.disease.Syndrome;
+import com.haephestus.immersiveHealth.sim.disease.Syndromes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -107,16 +109,39 @@ public final class ScanReading {
                 tag.putDouble("Moisturecontent", 10.0);
             }
 
-            if (panel.atrophy() > 0.6) {
-                tag.putDouble("Benigntumor", 2.0);
-            } else if (panel.atrophy() > 0.3) {
-                tag.putDouble("Benigntumor", 1.0);
+            // Disease flags come from the body's own syndromes, frozen onto the sample. The old
+            // atrophy -> Benigntumor and terminal -> respiratory placeholders are gone: they
+            // asserted diagnoses (a tumour, a chest infection) the model never made, which is the
+            // plausible lie the examination table must not tell. A starving body still reads
+            // through Moisturecontent and the macro/micro rows.
+            //
+            // Sepsis and a dislocated joint are single-state flags in the original readout (any
+            // positive value lights them), so they map to 1.0. Respiratory illness is graded
+            // 1/2/3 across severity because the original's level2()/level3() gauge and IGG cell
+            // key off those exact thresholds.
+            if (syndromeSeverity(panel, Syndromes.SEPSIS) > 0) {
+                tag.putDouble("Septicemia", 1.0);
             }
 
-            if (panel.terminal()) {
+            double respiratory = syndromeSeverity(panel, Syndromes.RESPIRATORY);
+            if (respiratory >= 2.0 / 3.0) {
                 tag.putDouble("Infectionoftheupperrespiratorytract", 3.0);
+            } else if (respiratory >= 1.0 / 3.0) {
+                tag.putDouble("Infectionoftheupperrespiratorytract", 2.0);
+            } else if (respiratory > 0) {
+                tag.putDouble("Infectionoftheupperrespiratorytract", 1.0);
+            }
+
+            if (syndromeSeverity(panel, Syndromes.MUSCULOSKELETAL) > 0) {
+                tag.putDouble("Bonedislocation", 1.0);
             }
         }
+    }
+
+    /** The aggregated severity of a syndrome on this panel, or 0 when it is not presenting. */
+    private static double syndromeSeverity(BloodPanel panel, Syndrome syndrome) {
+        Double severity = panel.syndromes().get(syndrome.id());
+        return severity == null ? 0.0 : severity;
     }
 
     public ScanReading(ItemStack sample, Item bloodSampleItem) {

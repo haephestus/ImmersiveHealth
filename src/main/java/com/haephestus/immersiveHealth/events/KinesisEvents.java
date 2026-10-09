@@ -4,8 +4,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -14,55 +15,61 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.Endurance;
+import com.haephestus.immersiveHealth.capabilities.Fatigue;
+import com.haephestus.immersiveHealth.capabilities.FatigueProvider;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
+import com.haephestus.immersiveHealth.capabilities.Musculature;
+import com.haephestus.immersiveHealth.capabilities.MusculatureProvider;
+import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.capabilities.Stamina;
 import com.haephestus.immersiveHealth.capabilities.Thirst;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.physiology.ConditionTracker;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
+import com.haephestus.immersiveHealth.physiology.KinesisDrain;
 import com.haephestus.immersiveHealth.physiology.KinesisModifiers;
+import com.haephestus.immersiveHealth.sim.Kinesis;
 
 /**
- * This class is the "engine" of the stamina vertical slice. It contains the three
- * pieces of wiring your project was missing, plus the actual per-tick gameplay logic.
+ * The tick engine of the kinesis vertical slice.
  *
- * It lives on the FORGE event bus (bus = FORGE) because everything here happens
- * DURING GAMEPLAY (attaching data to a player, the player respawning, the world
- * ticking) — as opposed to one-time startup, which lives on the MOD bus.
+ * <p>Everything on the FORGE bus; the server is the single source of truth (the HUD syncs the
+ * values to the client).
  *
- * Read the three @SubscribeEvent methods top-to-bottom; together they are the
- * complete "life story" of a piece of custom player data in Forge.
+ * <h2>The fuel model (see {@code sim.Kinesis})</h2>
+ * Two fuels, one speed readout:
+ * <ul>
+ *   <li><b>Stamina</b> — the fast anaerobic pool. Sprinting, jumping, combat and parkour spend it.
+ *       While any remains, {@link Kinesis.Fuel#ANAEROBIC} holds full sprint speed.</li>
+ *   <li><b>Endurance</b> — the long aerobic reserve. When stamina is dry the ceiling drops to a
+ *       jog, and every step is paid from endurance at a <em>duration-matched</em> rate: the tank
+ *       is sized so it lasts {@code enduranceSeconds} of continuous jog, which conditioning
+ *       stretches from the unfit to the elite endpoint. This is what makes it minutes-to-a-day,
+ *       not "stamina bar #2".</li>
+ * </ul>
+ * The speed readout is a {@code MOVEMENT_SPEED} attribute modifier, not a potion: precise, no
+ * icon, and it cannot fight other movement effects (see {@link #updateSpeedModifier}).
+ *
+ * <p>Recovery is additive, never gated: stamina regen is rest <em>plus</em> water <em>plus</em>
+ * glucose (each its own config knob), all suppressed by breath/fatigue. Endurance recovery was
+ * already additive — rest, eating and sleeping each contribute.
+ *
+ * <p>Musculature trains by use and decays by disuse: sustained jogging (aerobic) trains
+ * {@code CHEST} + {@code LEGS}, sprinting trains {@code LEGS}, and each group decays every tick.
+ * Melee strength training lives in {@code CombatEvents}; this class owns locomotion conditioning.
  */
 @Mod.EventBusSubscriber(modid = ImmersiveHealth.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class KinesisEvents {
 
-    /**
-     * STEP 2: ATTACH the capability to each player.
-     *
-     * Registering (ModCapabilities) only told Forge the type exists. It does NOT
-     * put any data on any player. Forge fires AttachCapabilitiesEvent for every
-     * object that CAN hold capabilities (entities, item stacks, block entities...).
-     * We only care about players, so we filter with `instanceof Player` and then
-     * bolt on a fresh KinesisCapabilityProvider (which holds one Stamina + one
-     * Endurance object and knows how to save/load them from disk).
-     *
-     * The ResourceLocation is just a unique name/id for this attached data:
-     * "immersivehealth:kinesis".
-     */
-    /**
-     * STEP 2b: KEEP the data across death/respawn.
-     *
-     * When a player dies and respawns, Minecraft actually creates a BRAND NEW
-     * Player object. Its freshly attached capability would be back at default
-     * (100 stamina). If you want stamina to persist through death, you must copy
-     * it from the old ("original") player to the new one. Without this, players
-     * would "cheat death" by getting full stamina every respawn.
-     *
-     * reviveCaps()/invalidateCaps() temporarily unlock the dead player's caps so
-     * we can read them, then re-lock them. This is standard Forge boilerplate.
-     */
     /** Horizontal move (blocks/tick, squared) above which we count you as "walking". */
     private static final double WALK_THRESHOLD_SQ = 0.0004; // ~0.02 blocks/tick
+
+    /** Our own speed modifier; a fixed UUID so it never collides with vanilla or other mods. */
+    private static final UUID SPEED_MODIFIER_UUID = UUID.fromString("7d2e0c4a-9f3b-4a1c-8e6d-0b2a5c8f1e64");
+
+    /** Jump fatigue pulse, on the 0..100 scale (the old ConditionTracker pulse of 0.005 of 1.0). */
+    private static final double JUMP_FATIGUE_PULSE = 0.5;
 
     /**
      * Per-player movement snapshot from last tick, used to detect walking and jumps
@@ -72,23 +79,6 @@ public class KinesisEvents {
     private static final Map<UUID, double[]> LAST_STATE = new ConcurrentHashMap<>();
     // index layout: [0]=x [1]=y [2]=z [3]=onGround(1/0)
 
-    /**
-     * STEP 3: DO SOMETHING every tick — the actual gameplay.
-     *
-     * Runs on the SERVER only (single source of truth); the action-bar HUD
-     * (DebugHudEvents) auto-syncs the values to the client. All numbers come from
-     * IHConfig (config/immersivehealth-common.toml) and are scaled by KinesisModifiers
-     * (the musculature/metabolism seam).
-     *
-     * THE KINESIS RULE:
-     *   - Running/walking/jumping all cost STAMINA (running > jumping/sec > walking).
-     *   - When stamina hits 0, that cost drains ENDURANCE (the deep reserve) instead.
-     *   - Both empty -> EXHAUSTED -> Slowness.
-     *   - Standing still quickly refills STAMINA.
-     *   - ENDURANCE is a deep reserve: it only refills via SLEEP, EATING and RESTING,
-     *     and NOT until a while after the last strenuous activity (see ExertionTracker
-     *     + restDelayTicks). Parkour/combat/sprint all reset that timer.
-     */
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -115,70 +105,113 @@ public class KinesisEvents {
         double horizontalSq = dx * dx + dz * dz;
         boolean wasOnGround = prev == null || prev[3] != 0;
         boolean rose = prev != null && y > prev[1] + 0.02;
-        boolean jumped = wasOnGround && !onGround && rose; // ground -> air while rising
+
+        // A SLEEPING body is RESTING, whatever contradictory state the entity still carries.
+        // Vanilla does not clear the sprint flag when a player enters a bed, and the sleep
+        // position is pinned, so the horizontal check cannot vouch that the body is still. Left
+        // unguarded the classifier reads a player who lay down while sprinting as sprinting all
+        // night: stamina drains continuously, spills into endurance, and the standing-still regen
+        // branch below is never reached. Force every movement signal off while asleep.
+        boolean sleeping = player.isSleeping();
+        boolean jumped = !sleeping && wasOnGround && !onGround && rose; // ground -> air while rising
         LAST_STATE.put(player.getUUID(), new double[]{x, y, z, onGround ? 1 : 0});
 
+        boolean sprinting = !sleeping && player.isSprinting();
+        boolean walking  = !sleeping && onGround && horizontalSq > WALK_THRESHOLD_SQ;
+        boolean moving   = sprinting || walking;
+
+        // Advance breath debt and fatigue for this tick BEFORE reading them, so the
+        // current tick's drain sees the current tick's body state.
+        double activity =
+                sprinting ? ConditionTracker.ACTIVITY_SPRINT
+              : walking   ? ConditionTracker.ACTIVITY_WALK
+              :             ConditionTracker.ACTIVITY_IDLE;
+        ConditionTracker.tick(player, activity);
+        updateFatigue(player, activity, moving, sleeping, jumped);
+
         double drainMult = KinesisModifiers.staminaDrainMultiplier(player);
+        double regenMult = KinesisModifiers.staminaRegenMultiplier(player);
+
+        // Conditioning + musculature training/decay. Decay applies every tick the system is on
+        // (a body at rest loses fitness); the movement paths below add their gains to whatever
+        // they exercise. Gain > decay by design, so training still nets up.
+        Musculature musculature = musculatureOf(player);
+        boolean train = musculature != null && IHConfig.ENABLE_MUSCULATURE.get();
+        if (train) {
+            for (Musculature.Group group : Musculature.Group.values()) {
+                musculature.decay(group, IHConfig.MUSCULATURE_CONDITIONING_DECAY_PER_TICK.get(), 0.0);
+            }
+        }
+        double conditioning = train ? musculature.runningConditioning() : 0.0;
 
         // --- one-off jump cost (jumping is strenuous) ---
         if (jumped) {
-            drainStaminaThenEndurance(stamina, endurance, IHConfig.JUMP_COST.get() * drainMult);
+            KinesisDrain.spend(stamina, endurance, IHConfig.JUMP_COST.get() * drainMult);
+            ConditionTracker.jumpPulse(player);
             ExertionTracker.markExertion(player);
+            if (train) musculature.train(Musculature.Group.LEGS,
+                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0);
         }
+
+        // --- which fuel is carrying the body, and what that means for speed ---
+        double enduranceLevel = IHConfig.ENABLE_ENDURANCE.get() ? endurance.getEndurance() : 0.0;
+        Kinesis.Fuel fuel = Kinesis.fuelOf(stamina.getStamina(), enduranceLevel);
+        updateSpeedModifier(player, fuel, conditioning);
 
         // --- continuous movement cost / regen ---
-        if (player.isSprinting()) {
-            drainStaminaThenEndurance(stamina, endurance, IHConfig.SPRINT_DRAIN.get() * drainMult);
-            ExertionTracker.markExertion(player); // running is strenuous
-        } else if (onGround && horizontalSq > WALK_THRESHOLD_SQ) {
-            // walking is light activity: costs a little stamina but is NOT "strenuous",
-            // so it doesn't reset the endurance rest timer.
-            drainStaminaThenEndurance(stamina, endurance, IHConfig.WALK_DRAIN.get() * drainMult);
-        } else {
-            // Standing still: STAMINA (short-term) refills quickly.
-            stamina.setStamina(stamina.getStamina()
-                    + IHConfig.STAMINA_REGEN.get() * KinesisModifiers.staminaRegenMultiplier(player));
-
-            // ENDURANCE (deep reserve) recovery — only if the endurance system is on.
-            if (IHConfig.ENABLE_ENDURANCE.get()) {
-                double eRate = 0.0;
-
-                // (a) Passive slow trickle whenever stamina is topped up: you're not
-                //     spending energy, so the reserve slowly creeps back.
-                if (stamina.getStamina() >= stamina.getMaxStamina()) {
-                    eRate += IHConfig.ENDURANCE_FULL_STAMINA_TRICKLE.get();
-                }
-
-                // (b) Real recovery from SLEEP / REST / EATING — only once enough time
-                //     has passed since the last strenuous activity (parkour/sprint/combat).
-                if (ExertionTracker.ticksSinceExertion(player) >= IHConfig.REST_DELAY_TICKS.get()) {
-                    if (player.isSleeping()) {
-                        eRate += IHConfig.ENDURANCE_SLEEP_REGEN.get() * sleepQuality(player);
-                    } else {
-                        eRate += IHConfig.ENDURANCE_REST_REGEN.get(); // awake but still = light rest
-                    }
-                    if (player.getFoodData().getSaturationLevel() > 0) {
-                        eRate += IHConfig.ENDURANCE_EAT_BONUS.get(); // digesting fuels recovery
-                    }
-                }
-
-                // FITNESS scaling: enduranceRegenMultiplier() is where musculature will
-                // scale this. Planned formula (see KinesisModifiers):
-                //   multiplier = 0.5 + fitness      // fitness = conditioning/100 (0..1)
-                // -> an unfit player recovers at 0.5x, a peak-fit one at ~1.5x.
-                eRate *= KinesisModifiers.enduranceRegenMultiplier(player);
-
-                if (eRate > 0) {
-                    endurance.setEndurance(endurance.getEndurance() + eRate);
-                }
+        if (moving && fuel == Kinesis.Fuel.AEROBIC) {
+            // Stamina is dry and the body is moving: the aerobic reserve carries it, and the
+            // ceiling is a jog (see updateSpeedModifier). Endurance drains at the duration-matched
+            // rate so the tank lasts exactly enduranceSeconds of continuous movement — the number
+            // that conditioning stretches from unfit to elite.
+            double seconds = Kinesis.enduranceSeconds(conditioning,
+                    IHConfig.ENDURANCE_UNFIT_SECONDS.get(),
+                    IHConfig.ENDURANCE_ELITE_SECONDS.get(),
+                    IHConfig.ENDURANCE_MAX_SECONDS.get());
+            double perTick = endurance.getMaxEndurance() / Math.max(1.0, seconds * 20.0);
+            endurance.setEndurance(endurance.getEndurance() - perTick);
+            ExertionTracker.markExertion(player);
+            // Sustained sub-maximal work is exactly what builds cardiorespiratory + leg fitness.
+            if (train) {
+                double gain = IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get();
+                musculature.train(Musculature.Group.CHEST, gain, 0.0);
+                musculature.train(Musculature.Group.LEGS, gain, 0.0);
             }
-        }
+        } else if (sprinting) {
+            KinesisDrain.spend(stamina, endurance, IHConfig.SPRINT_DRAIN.get() * drainMult);
+            ExertionTracker.markExertion(player); // running is strenuous
+            if (train) musculature.train(Musculature.Group.LEGS,
+                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0);
+        } else if (walking) {
+            // Walking is a NET rate: regen minus cost. A fresh walker is net-positive
+            // (walking recovers); a winded or fatigued walker is net-negative. Both
+            // halves are individually scaled by condition, so the crossover happens
+            // smoothly as breath/fatigue accumulate -- no threshold check required here.
+            //
+            // Walking is light activity: it does NOT call ExertionTracker.markExertion,
+            // so a walker's endurance rest timer is not reset by their own walk.
+            double walkCost  = IHConfig.WALK_BASE_COST.get() * drainMult;
+            double walkRegen = IHConfig.WALK_REGEN.get()      * regenMult;
+            double walkDelta = walkRegen - walkCost;
+            if (walkDelta >= 0.0) {
+                stamina.setStamina(stamina.getStamina() + walkDelta);
+            } else {
+                KinesisDrain.spend(stamina, endurance, -walkDelta);
+            }
+            // Endurance recovery -- at a reduced rate. Active recovery is real recovery.
+            recoverEndurance(player, stamina, endurance,
+                    IHConfig.ENDURANCE_WALK_RECOVERY_FACTOR.get());
+        } else {
+            // Standing still: STAMINA refills from THREE additive inputs -- rest, water and
+            // glucose -- never gated on any single one. All of it suppressed by breath debt
+            // and fatigue via regenMult, so a winded body still cannot recover at full rate.
+            double rest    = IHConfig.STAMINA_REGEN.get();
+            double water   = IHConfig.STAMINA_WATER_REGEN.get() * hydrationFraction(player);
+            double glucose = IHConfig.STAMINA_GLUCOSE_REGEN.get() * carbohydrateFraction(player);
+            stamina.setStamina(stamina.getStamina() + (rest + water + glucose) * regenMult);
 
-        // EXHAUSTION -> Slowness. Empty stamina counts; endurance only counts when enabled.
-        boolean exhausted = stamina.getStamina() <= 0
-                && (!IHConfig.ENABLE_ENDURANCE.get() || endurance.getEndurance() <= 0);
-        if (exhausted) {
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1, false, false));
+            // Endurance recovery -- at the full resting rate.
+            recoverEndurance(player, stamina, endurance, 1.0);
         }
     }
 
@@ -191,10 +224,6 @@ public class KinesisEvents {
     private static double sleepQuality(Player player) {
         double q = 1.0;
         q *= clamp(player.getFoodData().getFoodLevel() / 20.0, 0.3, 1.0);
-        // Sleep is gated on the reservoir, not the drive. Lying down to recover is only
-        // disturbed by a body that is actually short of water; being thirsty is not by
-        // itself a reason to sleep badly, and gating on it would punish a player for
-        // drinking a bottle just before bed.
         double hydration = player.getCapability(ThirstProvider.THIRST).resolve()
                 .map(Thirst::getHydrationFraction).orElse(1.0);
         q *= clamp(hydration, 0.3, 1.0);
@@ -212,20 +241,138 @@ public class KinesisEvents {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_STATE.remove(event.getEntity().getUUID());
         ExertionTracker.clear(event.getEntity());
+        ConditionTracker.clear(event.getEntity());
     }
 
     /**
-     * Spend {@code amount} of stamina; if stamina can't cover it, take the remainder
-     * from endurance. Both setters clamp at [0, max]. Shared by all movement costs.
+     * Express the fuel tier as a {@code MOVEMENT_SPEED} modifier, and remove it when it would be
+     * a no-op.
+     *
+     * <p>The tiers: {@link Kinesis.Fuel#ANAEROBIC} = full speed (no modifier), {@link
+     * Kinesis.Fuel#AEROBIC} = a jog whose ceiling eases from 0.85 to 0.97 as conditioning rises,
+     * {@link Kinesis.Fuel#DEPLETED} = 0.70. This replaces the old Slowness potion: the modifier is
+     * precise, has no icon, does not stack with other Slowness sources, and is exactly "your body
+     * cannot produce sprint power on fat" made mechanical. The modifier is only re-applied when
+     * the value actually changes, so it does not dirty the attribute every tick.
+     *
+     * @param conditioning 0..1 running conditioning (CHEST+LEGS); clamps inside {@code Kinesis}
      */
-    private static void drainStaminaThenEndurance(Stamina stamina, Endurance endurance, double amount) {
-        double s = stamina.getStamina();
-        // If the endurance reserve is disabled, drain stamina only (setter clamps at 0).
-        if (s >= amount || !IHConfig.ENABLE_ENDURANCE.get()) {
-            stamina.setStamina(s - amount);
-            return;
+    private static void updateSpeedModifier(Player player, Kinesis.Fuel fuel, double conditioning) {
+        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null) return;
+
+        double multiplier = Kinesis.speedMultiplier(fuel, conditioning);
+        double amount = multiplier - 1.0;
+
+        AttributeModifier existing = speed.getModifier(SPEED_MODIFIER_UUID);
+        if (existing != null && Math.abs(existing.getAmount() - amount) < 1.0E-6) return;
+        if (existing != null) speed.removeModifier(existing);
+        if (Math.abs(amount) > 1.0E-6) {
+            speed.addTransientModifier(new AttributeModifier(
+                    SPEED_MODIFIER_UUID, "immersivehealth:fuel_speed",
+                    amount, AttributeModifier.Operation.MULTIPLY_BASE));
         }
-        stamina.setStamina(0);
-        endurance.setEndurance(endurance.getEndurance() - (amount - s));
+    }
+
+    /**
+     * Advance the central fatigue bucket (D-049).
+     *
+     * <p>Sources: sustained exertion (same activity scalar as breath debt) and dehydration
+     * (a dehydrated body tires whether or not it moves); a jump adds a one-off pulse.
+     *
+     * <p>Recovery: sleeping is the real reset; resting-but-awake bleeds off almost nothing;
+     * moving clears nothing at all. This is the D-049 rule "does not clear by standing
+     * still" — an afk player cannot idle their way out of an hour of movement.
+     *
+     * <p>Sleep-debt accumulation (the per-day "you haven't slept enough" side) is deferred
+     * to the Better Days-aware slept-tick item; this drives the debuff via
+     * {@code KinesisModifiers}.
+     */
+    private static void updateFatigue(Player player, double activity, boolean moving,
+                                      boolean sleeping, boolean jumped) {
+        if (!IHConfig.ENABLE_FATIGUE.get()) return;
+        Fatigue fatigue = player.getCapability(FatigueProvider.FATIGUE).resolve().orElse(null);
+        if (fatigue == null) return;
+
+        double gain = activity * IHConfig.FATIGUE_GAIN.get()
+                + IHConfig.FATIGUE_DEHYDRATION_GAIN_PER_TICK.get() * (1.0 - hydrationFraction(player));
+        if (jumped) gain += JUMP_FATIGUE_PULSE;
+        fatigue.add(gain);
+
+        if (sleeping) {
+            fatigue.add(-IHConfig.FATIGUE_SLEEP_RECOVER_PER_TICK.get());
+        } else if (!moving) {
+            fatigue.add(-IHConfig.FATIGUE_REST_RECOVER_PER_TICK.get());
+        }
+    }
+
+    /** Hydration fraction for the water recovery input; a disabled hydration system reads full. */
+    private static double hydrationFraction(Player player) {
+        if (!IHConfig.ENABLE_HYDRATION.get()) return 1.0;
+        return player.getCapability(ThirstProvider.THIRST).resolve()
+                .map(Thirst::getHydrationFraction).orElse(1.0);
+    }
+
+    /** Carbohydrate fraction for the glucose recovery input; a disabled nutrition system reads full. */
+    private static double carbohydrateFraction(Player player) {
+        if (!IHConfig.ENABLE_NUTRITION.get()) return 1.0;
+        return player.getCapability(NutritionProvider.NUTRITION).resolve()
+                .map(n -> n.getCarbohydrateFraction()).orElse(1.0);
+    }
+
+    /** The player's musculature, or null when the capability is missing. */
+    private static Musculature musculatureOf(Player player) {
+        return player.getCapability(MusculatureProvider.MUSCULATURE).resolve().orElse(null);
+    }
+
+    /**
+     * Endurance recovery, shared by the WALKING and STANDING-STILL branches.
+     *
+     * The reserve rebuilds in two parts:
+     *
+     *   (a) a passive trickle that applies whenever stamina has reached its
+     *       ceiling -- you are not spending short-term energy, so the deep
+     *       reserve creeps back.
+     *
+     *   (b) real recovery from SLEEP / REST / EATING -- only once enough time
+     *       has passed since the last strenuous activity. Scaled by
+     *       {@code activityFactor}: 1.0 for a body at full rest,
+     *       {@link IHConfig#ENDURANCE_WALK_RECOVERY_FACTOR} for one that is
+     *       walking.
+     *
+     * Finally scaled by {@link KinesisModifiers#enduranceRegenMultiplier}, which
+     * is where musculature and accumulated fatigue apply.
+     */
+    private static void recoverEndurance(Player player, Stamina stamina, Endurance endurance,
+                                         double activityFactor) {
+        if (!IHConfig.ENABLE_ENDURANCE.get()) return;
+
+        double eRate = 0.0;
+
+        // (a) Passive slow trickle whenever stamina is topped up.
+        if (stamina.getStamina() >= stamina.getMaxStamina()) {
+            eRate += IHConfig.ENDURANCE_FULL_STAMINA_TRICKLE.get();
+        }
+
+        // (b) Rest / sleep / eat recovery -- gated on the exertion timer, scaled
+        //     by how restful the current activity is.
+        if (ExertionTracker.ticksSinceExertion(player) >= IHConfig.REST_DELAY_TICKS.get()) {
+            double restRate;
+            if (player.isSleeping()) {
+                restRate = IHConfig.ENDURANCE_SLEEP_REGEN.get() * sleepQuality(player);
+            } else {
+                restRate = IHConfig.ENDURANCE_REST_REGEN.get();
+                if (player.getFoodData().getSaturationLevel() > 0) {
+                    restRate += IHConfig.ENDURANCE_EAT_BONUS.get(); // digesting fuels recovery
+                }
+            }
+            eRate += restRate * activityFactor;
+        }
+
+        eRate *= KinesisModifiers.enduranceRegenMultiplier(player);
+
+        if (eRate > 0) {
+            endurance.setEndurance(endurance.getEndurance() + eRate);
+        }
     }
 }

@@ -1,20 +1,25 @@
 # Feature: Physical Development (Musculature, Skeleton, Age)
 
 > Phase: features
-> Status: todo
+> Status: in_progress
 > Created: 2026-09-29
+> Files: `capabilities/Musculature.java`, `capabilities/Skeleton.java`, `physiology/KinesisModifiers.java`, `events/CombatEvents.java`, `config/IHConfig.java`
 
 ## Goals
-- [ ] `Musculature` capability, per-group: `ARMS`, `LEGS`, `CORE` — conditioning + fatigue, not a scalar
+- [x] `Musculature` capability, per-group: `CHEST`, `LEGS`, `CORE`, `ARMS` — **conditioning +
+      strength**, not a scalar. (Fatigue is NOT here; it is central, see
+      [[features/energy-and-fatigue]].)
 - [ ] `Skeleton` capability: bone density, matures with age, gates fracture chance
 - [ ] Age is **config-driven, not a capability** (no in-game aging unless explicitly requested later)
 - [ ] Exercising grows the muscle group actually used, and raises injury resistance
 - [ ] Musculature feeds BOTH stamina drain efficiency and melee attack damage
+- [x] Running endurance scales with `CHEST` + `LEGS` conditioning, per [[features/energy-and-fatigue]]
 - [ ] `CombatEvents` coupling becomes bidirectional (currently it only ever reduces damage)
 
 ## Scope
 - In: the three slow-moving stats, their progression, and their consumers.
-- Out: bone fracture generation logic (that is [[injury-types-and-bleeding]]).
+- Out: bone fracture generation logic (that is [[injury-types-and-bleeding]]); the fuel/speed/fatigue
+  model itself (that is [[features/energy-and-fatigue]]).
 
 ## Dependencies
 - Requires: [[injury-data-model]]. Feeds stamina via the existing `KinesisModifiers` seam.
@@ -41,6 +46,19 @@ the region, or should absorption be completely silent? The user described absorp
 closer to the truth. Cheap to make it a config toggle either way.
 
 ## Notes
+### Groups were widened to include CHEST (2026-10-09)
+The original spec had `ARMS`, `LEGS`, `CORE`. Locomotion conditioning is a **chest + legs** story
+(chest fitness and leg fitness are the primary limiters of continuous running), and melee needs
+`ARMS`. So the group set is `CHEST`, `LEGS`, `CORE`, `ARMS`. `CORE` remains for stability; nothing
+reads it yet. This is a spec change recorded here rather than in a decision because it does not
+reopen a settled architecture question — it adds a group.
+
+### Fatigue moved out to [[features/energy-and-fatigue]]
+This spec originally put "conditioning + fatigue" on each muscle group. That collided with the
+body-wide fatigue bucket in `ConditionTracker`. Settlement: `Musculature` owns **conditioning and
+strength** (local adaptation) only; fatigue is a **central, body-wide** system in
+[[features/energy-and-fatigue]].
+
 ### Age is config, per explicit user instruction
 User asked for age to be a toggleable config value, so it is a static scalar read at the point of use — no capability, no per-player persistence. If in-game aging over real time is ever wanted, that is a new capability and a new decision, not a config tweak.
 

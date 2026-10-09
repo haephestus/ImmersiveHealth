@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.sim.disease.Syndromes;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -160,6 +164,30 @@ class BloodPanelTest {
         n.setAtrophy(0.9);
 
         assertTrue(BloodPanel.from(n, new Micronutrients()).terminal());
+    }
+
+    @Test
+    @DisplayName("the panel carries the body's syndromes, keyed by id")
+    void carriesSyndromes() {
+        Map<String, Double> syndromes = Map.of(Syndromes.SEPSIS.id(), 0.6);
+
+        BloodPanel panel = BloodPanel.from(nutrition(100, 200, 40, 200, 400, 80),
+                new Micronutrients(), null, syndromes);
+
+        assertEquals(0.6, panel.syndromes().get(Syndromes.SEPSIS.id()), EPS);
+    }
+
+    @Test
+    @DisplayName("the syndrome map is copied, so mutating the source cannot change the snapshot")
+    void syndromeMapIsCopied() {
+        Map<String, Double> syndromes = new HashMap<>();
+        syndromes.put(Syndromes.SEPSIS.id(), 0.6);
+        BloodPanel panel = BloodPanel.from(nutrition(100, 200, 40, 200, 400, 80),
+                new Micronutrients(), null, syndromes);
+
+        syndromes.put(Syndromes.SEPSIS.id(), 0.0);
+
+        assertEquals(0.6, panel.syndromes().get(Syndromes.SEPSIS.id()), EPS);
     }
 
     @Test

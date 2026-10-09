@@ -23,6 +23,12 @@ import java.util.Locale;
  * the food bar rather than on a panel describing what the body contains. Putting both here
  * instead would give the player two bars to watch and no reason to prefer either.
  *
+ * <p><b>Direction.</b> The drive runs 0 (satisfied) to 1 (parched), which is the opposite sense
+ * to the reservoir. The bar is drawn in the <em>hunger</em> direction — full when satisfied,
+ * emptying as the player gets thirstier — so the fill is {@code 1 - thirstFraction}. Colour is
+ * keyed to the drive fraction directly (green when low, red when high), which is why the two
+ * cannot both be inverted: the fill inverts, the colour does not.
+ *
  * <p><b>Everything is read from {@link ClientHydration}, never from the capability.</b> See that
  * class for why a client-side capability read would render a permanently satisfied player.
  *
@@ -73,36 +79,46 @@ public final class ThirstHudOverlay implements IGuiOverlay {
         int barX = g.guiWidth() / 2 + 10;
         int barY = g.guiHeight() - 50; // directly above the vanilla food bar
 
-        drawBar(g, barX, barY, state.thirstFraction());
+        drawBar(g, barX, barY, state.driveFraction());
         drawSymptom(g, gui.getFont(), barX, barY, state.symptom());
     }
 
     /**
-     * Draws the drive as a depleting bar.
+     * Draws the drive as a depleting bar, in the hunger direction: full when satisfied, empty
+     * when parched.
      *
-     * <p>Right-aligned in fill, so the bar empties toward the food bar and the remaining length
-     * always sits against the player's centre line — which is what the eye tracks. Depleting from
-     * the left would make the moving edge the part that jumps around.
+     * <p>The argument is the <em>drive</em> fraction (0 satisfied, 1 parched), and the fill is
+     * its complement — {@code 1 - thirstFraction} — so a satisfied player sees a full bar and a
+     * parched one sees nothing left. Right-aligned in fill, so the bar empties toward the food
+     * bar and the remaining length always sits against the player's centre line, which is what
+     * the eye tracks. Depleting from the left would make the moving edge the part that jumps
+     * around.
+     *
+     * <p>Colour is keyed to the raw drive fraction, <em>not</em> the inverted fill: this bar is
+     * the one place in the HUD where the fill and the severity run opposite, and passing the
+     * complement into {@link #colourFor} would paint a parched player green.
      */
-    private void drawBar(GuiGraphics g, int x, int y, double fraction) {
+    private void drawBar(GuiGraphics g, int x, int y, double thirstFraction) {
         g.fill(x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, BORDER);
         g.fill(x, y, x + BAR_W, y + BAR_H, TRACK);
 
-        int filled = Mth.clamp((int) Math.round(fraction * BAR_W), 0, BAR_W);
+        double fill = 1.0 - thirstFraction;
+        int filled = Mth.clamp((int) Math.round(fill * BAR_W), 0, BAR_W);
         if (filled <= 0) return;
-        g.fill(x + BAR_W - filled, y, x + BAR_W, y + BAR_H, colourFor(fraction));
+        g.fill(x + BAR_W - filled, y, x + BAR_W, y + BAR_H, colourFor(thirstFraction));
     }
 
     /**
-     * Bar colour by how bad it is. Blue when satisfied, warming to red as the drive rises, so the
-     * bar reads as urgency without a number on it — and without relying on colour alone, because
-     * the symptom line underneath names the state in words for anyone who cannot see the hue.
+     * Bar colour by how thirsty it is. Green when satisfied, warming to red as the drive rises,
+     * so the bar reads as urgency without a number on it — and without relying on colour alone,
+     * because the symptom line underneath names the state in words for anyone who cannot see the
+     * hue.
      */
-    private static int colourFor(double fraction) {
-        if (fraction < 0.35) return 0xFF3FA34D; // cool: not thirsty
-        if (fraction < 0.6) return 0xFFE0A030;  // warming
-        if (fraction < 0.9) return 0xFFD2691E;  // thirsty
-        return 0xFFB00020;                     // parched
+    private static int colourFor(double thirstFraction) {
+        if (thirstFraction < 0.35) return 0xFF3FA34D; // cool: not thirsty
+        if (thirstFraction < 0.6) return 0xFFE0A030;  // warming
+        if (thirstFraction < 0.9) return 0xFFD2691E;  // thirsty
+        return 0xFFB00020;                            // parched
     }
 
     /**

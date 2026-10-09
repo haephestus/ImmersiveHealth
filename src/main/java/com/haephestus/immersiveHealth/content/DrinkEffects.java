@@ -208,7 +208,9 @@ public final class DrinkEffects {
         }
 
         // Illness roll. Skipped entirely when the drink is purified, so purity=1.0 is a hard
-        // guarantee rather than merely a very low chance.
+        // guarantee rather than merely a very low chance. This is only the immediate queasiness;
+        // the disease model is offered the same drink separately, by the caller, so turning this
+        // roll off does not also turn off catching something from the water.
         double chance = def.sicknessChance(baseSicknessChance);
         if (chance > 0 && player.getRandom().nextFloat() < chance) {
             applyIllness(player);

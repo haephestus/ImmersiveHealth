@@ -1,0 +1,7 @@
+{
+  "display": "Respiratory infection",
+  "effects": [
+    { "threshold": 0.0, "effect": "minecraft:mining_fatigue", "amplifier": 0, "duration": 200 },
+    { "threshold": 0.5, "effect": "minecraft:mining_fatigue", "amplifier": 1, "duration": 200 }
+  ]
+}

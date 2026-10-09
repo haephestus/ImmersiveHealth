@@ -3,71 +3,65 @@ package com.haephestus.immersiveHealth.sim;
 import com.haephestus.immersiveHealth.capabilities.Thirst;
 
 /**
- * The water model: two tiers, coupled, running at different speeds.
+ * The water model: two pools, coupled by percolation (D-050).
  *
  * <p><b>Pure.</b> No {@code Player}, no Minecraft types, no config reads — every rate arrives
  * as an argument, so the whole model unit-tests in milliseconds. Same contract as
  * {@link Starvation}, and for the same reason.
  *
- * <h2>Why two tiers and not one number</h2>
- * A single "hydration" value cannot express the thing a player actually experiences, because
- * two different failures are being averaged into it:
+ * <h2>Two pools, not a pool and a drive</h2>
+ * The previous model had a slow reservoir and a fast <em>signal</em> ("thirst") that relaxed
+ * toward an activity-and-deficit target with τ ≈ 5 s. D-050 replaces the signal with a second
+ * physical store, because the signal was wrong twice: it reported exertion rather than water
+ * state (a sprint crossed the dry-throat threshold in seconds while the reservoir was still
+ * 95% full), and it was rest-curable — standing still cleared thirst, which taught players
+ * that the thing on screen was a timer, not a body.
  *
  * <ul>
- *   <li><b>Hydration</b> — the reservoir. How much water is <em>in the body</em>. It drains
- *       slowly, because a body holds its water well, and it is spent by activity: running,
- *       jumping, fighting, parkour. Sweat is the loss. It is refilled by drinking.</li>
- *   <li><b>Thirst</b> — the drive. How thirsty you are <em>right now</em>. It is a signal, not
- *       a store: it tracks the body rather than accumulating on a clock, so it rises while you
- *       exert and falls when you stop. See {@link #driveTarget}.</li>
+ *   <li><b>Hydration</b> — total body water (ICF + ECF + plasma). Slow, and
+ *       <em>homeostatic</em>: its baseline drain falls as it empties, because a dehydrated
+ *       body defends itself (ADH). It is spent by activity (sweat) and refilled only by the
+ *       fast pool percolating in.</li>
+ *   <li><b>Thirst</b> — the fast, small pool: water <em>in transit</em> (gut → plasma).
+ *       Drinking fills it quickly; it percolates into hydration on a slower cycle. Its fullness
+ *       is the immediate sensation of relief — which is why a drink quenches in seconds while
+ *       rehydration takes longer.</li>
  * </ul>
  *
- * <p>The two are not independent, and that is the point. {@link #driveTarget} sets the drive from
- * two inputs: how hard the body is working, and how empty the reservoir already is. A body that
- * has lost water is a body whose osmolality has risen, and rising osmolality <em>is</em> what
- * thirst reports; sweat does the same thing faster and without emptying anything. So the drive
- * leads the reservoir under exertion and is floored by it during a passive bleed.
+ * <p><b>Rest moves neither pool.</b> There is no rest term anywhere in this class. Rest does
+ * not refill hydration and does not refill thirst; only drinking does. (Rest still lets the
+ * reservoir fall more slowly — a resting body sweats less — but that is the activity
+ * multiplier on drain, not a recovery term.)
  *
- * <p>This is also why they can legitimately disagree, and why the disagreement is informative:
- * a player can be parched from a sprint while the reservoir is still nearly full (sweat lost
- * without replacing it), and can hold a nearly empty reservoir with the drive long since
- * settled, if the loss was slow enough to adapt to. One number would hide both states.
- *
- * <p><b>The drive is reversible, and that is the load-bearing property.</b> The first draft
- * built it as a monotonic per-tick rise with nothing ever subtracting, which made thirst a
- * stopwatch: a motionless player crossed {@link #DRY_THROAT_THIRST} in under three minutes and
- * then held nausea indefinitely with a 91%-full reservoir. A signal the body cannot switch off
- * teaches the player that the bar is a timer to be ignored. Relaxing toward a target instead
- * makes rest a cure, which is both true and legible.
- *
- * <h2>Symptom order is not severity order</h2>
- * The ladder in {@link #symptomOf} is deliberately split across the two tiers, because the body
- * does it that way. Mucous membranes dry on <em>concentration</em>, which rises at small deficits
- * and is what thirst reports — so {@link Symptom#DRY_THROAT} is keyed to <b>thirst</b> and can
- * fire while the reservoir is still nearly full. Dizziness and collapse are keyed to
- * <b>deficit</b>, because they are a function of falling <em>circulating volume</em>, and volume
- * only falls meaningfully once the reservoir is genuinely low. Thirst therefore precedes
- * dehydration, exactly as it does in a real body, and the gap between "thirsty" and "in trouble"
- * is the window where drinking still fixes everything cheaply.
+ * <p><b>Absorption is osmolality-driven for this slice</b> (per D-050, electrolyte/glucose
+ * modulation is a follow-up slice, not here): the drive is a function of hydration deficit
+ * — osmolality — tempered by the fast pool's relief. With the reservoir this empty and the
+ * pool this full, the body is still short of water but the mouth is wet, so the symptom reads
+ * as thirsty-and-improving rather than collapsed. {@link #driveFraction} and {@link #symptomOf}
+ * express exactly that tempering, and neither can read the pools in any other combination.
  */
 public final class Hydration {
 
-    // ---- thresholds -----------------------------------------------------------------------
+    // ---- drive (visible thirst) thresholds -------------------------------------------------
 
     /**
-     * Thirst at which a dry throat starts. Keyed to the drive, not the deficit: this is the
-     * symptom of rising concentration, and concentration rises well before volume falls.
+     * How strongly a full fast pool tempers the deficit-driven thirst. 0 = no tempering (drive
+     * is raw deficit), 1 = a full pool zeroes it entirely. {@code 0.5} is deliberately in
+     * between: a recently drunk body is relieved but not cured.
      */
-    public static final double DRY_THROAT_THIRST = 0.35;
+    public static final double RELIEF_TEMPER = 0.5;
 
-    /** Reservoir deficit at which a dry throat becomes a dry cough. */
-    public static final double COUGH_DEFICIT = 0.20;
+    /** Drive at which a dry throat starts. Rising osmolality; early, and cheap to fix. */
+    public static final double DRY_THROAT_DRIVE = 0.15;
 
-    /** Reservoir deficit at which falling blood volume shows up as dizziness. */
-    public static final double DIZZY_DEFICIT = 0.40;
+    /** Drive at which the throat has been dry long enough to irritate. */
+    public static final double DRY_COUGH_DRIVE = 0.30;
 
-    /** Reservoir deficit at which the body is in trouble rather than merely dry. */
-    public static final double EXHAUSTED_DEFICIT = 0.65;
+    /** Drive at which falling blood volume shows up as dizziness. */
+    public static final double DIZZY_DRIVE = 0.45;
+
+    /** Drive at which the body is in trouble rather than merely dry. */
+    public static final double EXHAUSTED_DRIVE = 0.65;
 
     private Hydration() {}
 
@@ -99,11 +93,6 @@ public final class Hydration {
          * Classification is most-specific-wins, and the order of the checks is the order of the
          * enum: fighting outranks parkour outranks sprint, because a player in combat is also
          * usually moving, and reporting "sprinting" for a fight understates the cost.
-         *
-         * @param fighting   taking or dealing damage this tick
-         * @param airborne   more than a moment off the ground, so jumping and climbing both count
-         * @param sprinting  the player is sprinting
-         * @param moving     horizontal movement above the idle threshold
          */
         public static Activity of(boolean fighting, boolean airborne, boolean sprinting, boolean moving) {
             if (fighting) return FIGHTING;
@@ -117,17 +106,17 @@ public final class Hydration {
     /** Ordered by severity. Each is a <i>consequence</i>, never a cause: nothing here damages. */
     public enum Symptom {
         NONE,
-        /** Dry throat. Rising concentration; early, and cheap to fix. */
+        /** Dry throat. Rising osmolality; early, and cheap to fix. */
         DRY_THROAT,
         /** Dry cough. The throat has been dry long enough to irritate. */
         DRY_COUGH,
         /** Dizziness. Circulating volume is falling. */
         DIZZY,
-        /** The body is in trouble. Deeper deficits do not add a new name, they worsen this. */
+        /** The body is in trouble. Deeper drives do not add a new name, they worsen this. */
         EXHAUSTED
     }
 
-    // ---- fractions ------------------------------------------------------------------------
+    // ---- pool plumbing ---------------------------------------------------------------------
 
     /** A value's share of its pool, clamped to [0,1]. A zero or negative pool reads as empty. */
     public static double fraction(double value, double max) {
@@ -141,167 +130,120 @@ public final class Hydration {
     }
 
     /**
-     * Reservoir drain this tick. Slow, and activity-scaled — this is the tier that "drains slow",
-     * and the reason a standing player and a sprinting one dehydrate on different clocks.
+     * Reservoir drain this tick. <b>Homeostatic:</b> the drain scales with how full the
+     * reservoir still is, so a body that is losing water defends itself and the bleed slows as
+     * it empties (ADH). This is the tier that "drains slow", and the activity multiplier is the
+     * reason a standing player and a sprinting one dehydrate on different clocks.
      */
-    public static double hydrationDrain(Activity activity, double baseDrainPerTick) {
-        return Math.max(0.0, baseDrainPerTick) * activity.multiplier;
+    public static double hydrationDrain(double hydrationFraction, Activity activity,
+                                        double baseDrainPerTick) {
+        return clamp01(hydrationFraction) * activity.multiplier * Math.max(0.0, baseDrainPerTick);
     }
 
     /**
-     * The drive's four rates, as one value so the group travels together and cannot be passed in
-     * the wrong order. Three of them are fractions of the thirst pool, not per-tick amounts;
-     * {@code relaxRatePerTick} is the only rate.
+     * The visible thirst — the drive — out of the two pools (D-050): osmolality (deficit),
+     * tempered by the fast pool's immediate relief.
      *
-     * @param restBaseline   where the drive settles for a still, fully hydrated body. Not zero,
-     *                       because a body that is merely alive does ask for water
-     * @param activityGain   how much exertion raises the target, at the top of the
-     *                       {@link Activity} ladder. This is the term that makes thirst mean
-     *                       something: sweat raises osmolality <em>now</em>
-     * @param deficitGain    how strongly an emptying reservoir raises the target. This is the
-     *                       slow floor under a passive bleed, long after exertion stops
-     * @param relaxRatePerTick how fast the drive closes the gap to its target per tick, (0,1].
-     *                       This is what makes the drive reversible
+     * <p>A full fast pool halves the drive, and that is the whole physical story of "why does
+     * a drink help before the water reaches the blood": relief is immediate, hydration is not.
+     * Monotonic in deficit for every pool level, so a worsening body can never read as less
+     * thirsty while it holds its water steady.
+     *
+     * @param hydrationDeficit how much of the reservoir is gone, 0..1
+     * @param fastPoolFraction how full the fast pool is, 0..1 (1 = just drank plenty)
      */
-    public record DriveTuning(double restBaseline, double activityGain,
-                              double deficitGain, double relaxRatePerTick) {
-
-        public DriveTuning {
-            if (restBaseline < 0 || activityGain < 0 || deficitGain < 0) {
-                throw new IllegalArgumentException("drive gains must be >= 0, got "
-                        + restBaseline + "/" + activityGain + "/" + deficitGain);
-            }
-            if (relaxRatePerTick <= 0 || relaxRatePerTick > 1) {
-                throw new IllegalArgumentException(
-                        "relaxRatePerTick must be in (0,1], got " + relaxRatePerTick);
-            }
-        }
-
-        /**
-         * The shipped values. {@code restBaseline} is deliberately tiny: the bug this replaced
-         * made a standing player permanently nauseated because the drive free-ran on a clock,
-         * and the whole correction is that a still, hydrated body settles near satisfied.
-         *
-         * <p>{@code activityGain} of 0.55 puts a walking player at ~0.11, a sprinter at ~0.33
-         * (just under {@link #DRY_THROAT_THIRST}) and a parkouring player at ~0.57 — so
-         * exertion alone can cross the dry-throat threshold, which is what makes the drive
-         * report exertion rather than merely the passage of time.
-         */
-        public static DriveTuning defaults() {
-            return new DriveTuning(0.02, 0.55, 1.0, 0.01);
-        }
-    }
-
-    /**
-     * Where the drive settles, as a fraction of its pool: 0 satisfied, 1 parched.
-     *
-     * <p>This replaced a monotonic per-tick <em>rise</em>, and the reason is the whole point of
-     * the rewrite. The old drive added a fixed amount every tick with nothing ever subtracting,
-     * so it was not a physiological signal at all — it was a stopwatch. A player standing
-     * perfectly still in a lit room reached the dry-throat threshold in ~2.9 minutes and stayed
-     * nauseated for as long as they declined to find water, while their reservoir still read
-     * 91% full. A signal the body cannot switch off is not a signal.
-     *
-     * <p>A target makes the drive a <em>state</em>: it rises while you exert and falls when you
-     * stop, so resting genuinely recovers it and the symptom clears without a drink.
-     *
-     * @param deficit how much of the reservoir is gone, 0..1
-     */
-    public static double driveTarget(double deficit, Activity activity, DriveTuning tuning) {
-        return clamp01(tuning.restBaseline()
-                + tuning.activityGain() * exertion(activity)
-                + tuning.deficitGain() * clamp01(deficit));
-    }
-
-    /**
-     * Where the body sits on the {@link Activity} ladder, 0 at rest to 1 at parkour.
-     *
-     * <p>Normalised against the ladder's own ends rather than against the raw multiplier, so
-     * adding a rung to {@link Activity} rescales exertion instead of silently making every
-     * existing gain too small.
-     */
-    public static double exertion(Activity activity) {
-        double span = Activity.PARKOUR.multiplier - Activity.RESTING.multiplier;
-        return clamp01((activity.multiplier - Activity.RESTING.multiplier) / span);
-    }
-
-    /**
-     * Moves the drive one tick toward its target.
-     *
-     * <p>The sign is what fixes the bug: when the target <em>falls</em> the drive falls with it.
-     * Nothing in this method can only ever add.
-     *
-     * @param thirstFraction where the drive is now, 0..1
-     * @param target         where it is heading, 0..1
-     * @param ratePerTick    fraction of the remaining gap closed this tick
-     */
-    public static double relax(double thirstFraction, double target, double ratePerTick) {
-        double rate = Math.max(0.0, Math.min(1.0, ratePerTick));
-        return clamp01(thirstFraction + (target - thirstFraction) * rate);
-    }
-
-    // ---- symptoms -------------------------------------------------------------------------
-
-    /**
-     * The symptom the body is currently expressing.
-     *
-     * <p>Evaluated most-severe-first so a player who is both thirsty and badly dehydrated gets
-     * the bad symptom, not the early one. Both arguments are fractions, not absolute amounts,
-     * because the tiers are compared against different-sized pools and the thresholds are only
-     * meaningful as proportions.
-     */
-    public static Symptom symptomOf(double hydrationDeficit, double thirstFraction) {
+    public static double driveFraction(double hydrationDeficit, double fastPoolFraction) {
         double deficit = clamp01(hydrationDeficit);
-        double thirst = clamp01(thirstFraction);
-        if (deficit >= EXHAUSTED_DEFICIT) return Symptom.EXHAUSTED;
-        if (deficit >= DIZZY_DEFICIT) return Symptom.DIZZY;
-        if (deficit >= COUGH_DEFICIT) return Symptom.DRY_COUGH;
-        if (thirst >= DRY_THROAT_THIRST) return Symptom.DRY_THROAT;
+        double relief = 1.0 - RELIEF_TEMPER * clamp01(fastPoolFraction);
+        return clamp01(deficit * relief);
+    }
+
+    /**
+     * The symptom the body is currently expressing, from the same two pools and the same
+     * tempering as {@link #driveFraction}: a ladder against the drive, evaluated
+     * most-severe-first so a player who is both thirsty and badly dehydrated gets the bad
+     * symptom, not the early one.
+     */
+    public static Symptom symptomOf(double hydrationDeficit, double fastPoolFraction) {
+        double drive = driveFraction(hydrationDeficit, fastPoolFraction);
+        if (drive >= EXHAUSTED_DRIVE) return Symptom.EXHAUSTED;
+        if (drive >= DIZZY_DRIVE) return Symptom.DIZZY;
+        if (drive >= DRY_COUGH_DRIVE) return Symptom.DRY_COUGH;
+        if (drive >= DRY_THROAT_DRIVE) return Symptom.DRY_THROAT;
         return Symptom.NONE;
     }
 
     // ---- the tick -------------------------------------------------------------------------
 
     /**
-     * Advances both tiers one tick and returns the symptom to express.
+     * The one rate that governs how fast the fast pool empties into the reservoir. A fraction
+     * of the pool per tick, so "a drink rehydrates you over a few seconds" is one knob.
      *
-     * <p>The reservoir is spent ({@code -=}) and the drive is <em>relaxed toward a target</em>.
-     * Note the asymmetry is now in the opposite place from the first draft: the reservoir only
-     * ever falls until something refills it, while the drive is a signal that follows the body
-     * and so can move either way.
-     *
-     * <p>The deficit is sampled <em>after</em> the reservoir drains, so a sprint's water cost is
-     * felt by the drive on the same tick rather than one tick late.
-     *
-     * @param hydrationDrainPerTick reservoir baseline, before the activity multiplier
-     * @param tuning                the drive's rates; see {@link DriveTuning}
+     * @param ratePerTick fraction of the fast pool transferred per tick, (0,1]
      */
-    public static Symptom tick(Thirst thirst, Activity activity,
-                               double hydrationDrainPerTick, DriveTuning tuning) {
-        thirst.setHydration(thirst.getHydration()
-                - hydrationDrain(activity, hydrationDrainPerTick));
-        double deficit = deficit(thirst.getHydration(), thirst.getMaxHydration());
-        thirst.setThirst(thirst.getMaxThirst() * relax(
-                thirst.getThirstFraction(),
-                driveTarget(deficit, activity, tuning),
-                tuning.relaxRatePerTick()));
-        return symptomOf(deficit, thirst.getThirstFraction());
+    public record PercolationTuning(double ratePerTick) {
+
+        public PercolationTuning {
+            if (ratePerTick <= 0 || ratePerTick > 1) {
+                throw new IllegalArgumentException(
+                        "ratePerTick must be in (0,1], got " + ratePerTick);
+            }
+        }
+
+        /**
+         * The shipped value: 0.5% of the fast pool per tick, so a full pool (20 units) reaches
+         * the reservoir over ~50 s of ticking. Slower than the near-instant fill, which is the
+         * whole point — fast relief, slower rehydration.
+         */
+        public static PercolationTuning defaults() {
+            return new PercolationTuning(0.005);
+        }
     }
 
     /**
-     * Applies a drink.
+     * Moves fast-pool water into the reservoir.
      *
-     * <p>Drinking fills the reservoir and satisfies the drive, and it satisfies the drive
-     * <em>completely</em> rather than by the same amount. That asymmetry is deliberate: a drink
-     * relieves thirst at once, but the water is still to be absorbed, so the reservoir climbs
-     * over the following seconds. A player who has just drunk is not thirsty, and is not yet
-     * rehydrated — which is the gap {@link #symptomOf} reads to separate the two tiers.
-     *
-     * @param amount reservoir units to add
+     * <p>The pool always drains at its rate. What fits into the reservoir is absorbed; what
+     * does not fit (a full tank, or a pool bigger than the deficit) is excreted. The pool must
+     * drain even when there is no room, otherwise a full-hydration player who drinks would pin
+     * the pool at maximum forever — relief stuck on, drinking endlessly wasted.
+     */
+    public static void percolate(Thirst thirst, PercolationTuning tuning) {
+        double pool = thirst.getThirst();
+        double leaving = pool * tuning.ratePerTick();
+        double room = thirst.getMaxHydration() - thirst.getHydration();
+        double absorbed = Math.min(leaving, Math.max(0.0, room));
+        thirst.setHydration(thirst.getHydration() + absorbed);
+        thirst.setThirst(pool - leaving);
+    }
+
+    /**
+     * Applies a drink: fills the fast pool — the water is now <em>in the body but not in
+     * {@code hydration}</em>. The pool is what produces immediate relief; the reservoir catches
+     * up as it percolates. Overflow beyond the pool's maximum is wasted (D-050 leaves
+     * "drinking refused at full pool" undecided; this slice wastes it and lets the player learn
+     * the pool ceiling by feel).
      */
     public static void drink(Thirst thirst, double amount) {
-        thirst.setHydration(thirst.getHydration() + Math.max(0.0, amount));
-        thirst.setThirst(0.0);
+        thirst.setThirst(thirst.getThirst() + Math.max(0.0, amount));
+    }
+
+    /**
+     * Advances both pools one tick and returns the symptom to express.
+     *
+     * <p>Drain first (the deficit read by the drive is the post-drain water), then percolation
+     * (a drink taken earlier finally arrives), then symptoms from the resulting state.
+     *
+     * @param hydrationDrainPerTick reservoir baseline, before the activity multiplier
+     * @param tuning                the percolation rate; see {@link PercolationTuning}
+     */
+    public static Symptom tick(Thirst thirst, Activity activity,
+                               double hydrationDrainPerTick, PercolationTuning tuning) {
+        thirst.setHydration(thirst.getHydration()
+                - hydrationDrain(thirst.getHydrationFraction(), activity, hydrationDrainPerTick));
+        percolate(thirst, tuning);
+        return symptomOf(deficit(thirst.getHydration(), thirst.getMaxHydration()),
+                thirst.getThirstFraction());
     }
 
     private static double clamp01(double v) {

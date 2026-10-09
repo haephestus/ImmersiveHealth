@@ -1,11 +1,19 @@
 package com.haephestus.immersiveHealth.content;
 
+import com.haephestus.immersiveHealth.capabilities.Ailments;
+import com.haephestus.immersiveHealth.capabilities.AilmentsProvider;
+import com.haephestus.immersiveHealth.capabilities.Injury;
+import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
+import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
+import com.haephestus.immersiveHealth.content.DiseaseFramework;
 import com.haephestus.immersiveHealth.sim.BloodDraw;
 import com.haephestus.immersiveHealth.sim.BloodPanel;
+import com.haephestus.immersiveHealth.sim.disease.Host;
+import com.haephestus.immersiveHealth.sim.disease.Syndrome;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -18,7 +26,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Draws a blood sample. First step of the examination loop:
@@ -87,7 +97,8 @@ public class BloodTakingNeedleItem extends Item {
         // parched is the only record that the draw happened parched.
         var hydration = player.getCapability(ThirstProvider.THIRST).orElse(null);
         if (nutrition != null && micros != null) {
-            BloodPanel panel = BloodPanel.from(nutrition, micros, hydration);
+            BloodPanel panel = BloodPanel.from(nutrition, micros, hydration,
+                    activeSyndromes(player, nutrition, micros));
             BloodPanelCodec.writeSample(sample, panel);
         }
         name(sample, player);
@@ -97,6 +108,35 @@ public class BloodTakingNeedleItem extends Item {
         // honour the returned stack.
         player.setItemInHand(hand, sample);
         return InteractionResultHolder.success(sample);
+    }
+
+    /**
+     * The body's active syndromes at the moment of the draw, keyed by id.
+     *
+     * <p>The panel is a snapshot, so the disease readout must be frozen onto the sample here
+     * rather than re-read when the examination table opens: a sample drawn before an infection
+     * took hold has to keep reporting the body it was drawn from. The engine's full
+     * {@code syndromes()} is used, so deficiency syndromes are captured alongside seeded ones.
+     *
+     * <p>All three host capabilities are required. If any is absent the map is empty and the
+     * sample carries no disease, the same honest absence the null-hydration MOISTURE row uses —
+     * better a blank reading than a fabricated one.
+     */
+    private static Map<String, Double> activeSyndromes(Player player, Nutrition nutrition,
+                                                       Micronutrients micros) {
+        Ailments ailments = player.getCapability(AilmentsProvider.AILMENTS).orElse(null);
+        Injury injury = player.getCapability(InjuryProvider.INJURY).orElse(null);
+        if (ailments == null || injury == null) {
+            return Map.of();
+        }
+        Map<Syndrome, Double> active = DiseaseFramework.engine()
+                .syndromes(ailments.state(), Host.of(nutrition, micros, injury));
+        if (active.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Double> byId = new LinkedHashMap<>();
+        active.forEach((syndrome, severity) -> byId.put(syndrome.id(), severity));
+        return byId;
     }
 
     /**

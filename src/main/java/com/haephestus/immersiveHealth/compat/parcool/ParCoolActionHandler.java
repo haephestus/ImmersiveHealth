@@ -17,6 +17,7 @@ import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
 import com.haephestus.immersiveHealth.capabilities.Stamina;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
+import com.haephestus.immersiveHealth.physiology.KinesisDrain;
 
 /**
  * PARKOUR ↔ PHYSIOLOGY: makes ParCool parkour spend YOUR mod's Stamina/Endurance.
@@ -92,7 +93,7 @@ public class ParCoolActionHandler {
         String actionName = event.getAction().getClass().getSimpleName();
         double cost = ACTION_COSTS.getOrDefault(actionName, DEFAULT_ACTION_COST);
         if (cost > 0) {
-            drainStaminaThenEndurance(player, cost);
+            KinesisDrain.spend(player, cost);
         }
         // Parkour is strenuous: reset the endurance rest timer so it won't refill
         // for a while afterwards (see ExertionTracker + KinesisEvents).
@@ -120,19 +121,5 @@ public class ParCoolActionHandler {
     private static double endurance(Player player) {
         return player.getCapability(KinesisCapabilityProvider.ENDURANCE)
                 .resolve().map(Endurance::getEndurance).orElse(0.0);
-    }
-
-    private static void drainStaminaThenEndurance(Player player, double amount) {
-        player.getCapability(KinesisCapabilityProvider.STAMINA).ifPresent(stamina -> {
-            double s = stamina.getStamina();
-            if (s >= amount || !IHConfig.ENABLE_ENDURANCE.get()) {
-                stamina.setStamina(s - amount); // drain stamina only (setter clamps at 0)
-            } else {
-                stamina.setStamina(0);
-                double remainder = amount - s;
-                player.getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(endurance ->
-                        endurance.setEndurance(endurance.getEndurance() - remainder));
-            }
-        });
     }
 }

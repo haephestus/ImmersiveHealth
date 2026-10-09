@@ -33,7 +33,9 @@ public final class DrinkDefinition {
     /** Hydration restored per drink, in the same units as {@code Hydration.drink}. */
     public final double hydration;
 
-    /** Thirst-drive restored per drink, 0..1. Separate from hydration on purpose. */
+    /** Extra fast-pool relief per drink, 0..1 of the pool (D-050: the pool is water in transit,
+     *  and its fullness is the immediate relief). Separate from hydration volume on purpose:
+     *  a small, cold, clean drink can read as deeply satisfying. */
     public final double thirst;
 
     /** Grams of each macro per drink. */

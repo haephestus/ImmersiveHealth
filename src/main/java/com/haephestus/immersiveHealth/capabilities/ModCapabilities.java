@@ -41,6 +41,9 @@ public class ModCapabilities {
         event.register(Injury.class);
         event.register(Nutrition.class);
         event.register(Micronutrients.class);
-        ImmersiveHealth.LOGGER.info("[ImmersiveHealth] Registered Stamina, Endurance, Thirst, BodyTemperature, Injury, Nutrition & Micronutrients capabilities.");
+        event.register(Ailments.class);
+        event.register(Musculature.class);
+        event.register(Fatigue.class);
+        ImmersiveHealth.LOGGER.info("[ImmersiveHealth] Registered Stamina, Endurance, Thirst, BodyTemperature, Injury, Nutrition, Micronutrients, Ailments, Musculature & Fatigue capabilities.");
     }
 }

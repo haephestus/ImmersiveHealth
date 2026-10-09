@@ -10,11 +10,8 @@ import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.nutrition.NutritionValues;
-import com.haephestus.immersiveHealth.sim.NutritionSyndromes;
-import com.haephestus.immersiveHealth.sim.SymptomScaling;
 import com.haephestus.immersiveHealth.sim.TissueRepair;
 
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.TickEvent;
@@ -126,8 +123,6 @@ public class NutritionEvents {
             if (sunlightReaches(player)) {
                 micro.add(Micronutrient.VITAMIN_D, IHConfig.VITAMIN_D_SUNLIGHT.get());
             }
-
-            applyMicronutrientSymptoms(player, micro);
         });
 
         detectIntake(player, nutrition);
@@ -155,40 +150,6 @@ public class NutritionEvents {
     private static boolean sunlightReaches(Player player) {
         Level level = player.level();
         return level.isDay() && !level.isRaining() && level.canSeeSky(player.blockPosition());
-    }
-
-    /**
-     * Express micronutrient deficiency syndromes as effect amplitude, mirroring
-     * ThirstEvents: any effect that would have lapsed this tick is renewed with a
-     * fresh fixed duration, and a body that recovers simply stops being re-applied —
-     * no explicit clearing needed.
-     *
-     * <p>Strength 0.0 skips the whole pass up front, so disabling the slider turns
-     * the effects off without touching the drains or the panel rows (the same
-     * promise {@code symptomStrength} makes for thirst). The {@code symptomStrength}
-     * threshold rules apply unchanged — any positive strength keeps the amplifier-0
-     * tier, amplifier 1 needs full strength (see {@link SymptomScaling}).
-     *
-     * <p>Effects are applied with particles visible: like thirst, the amber WEAKNESS
-     * cloud is the honest warning that the body is failing, not flavour to suppress.
-     */
-    private static void applyMicronutrientSymptoms(Player player, Micronutrients micro) {
-        double strength = IHConfig.MICRONUTRIENT_SYMPTOM_STRENGTH.get();
-        if (strength <= 0.0) {
-            return;
-        }
-        for (NutritionSyndromes.Syndrome syndrome : NutritionSyndromes.Syndrome.values()) {
-            double severity = syndrome.severity(micro);
-            if (severity <= 0.0) {
-                continue;
-            }
-            int amplifier = syndrome.amplifier(severity);
-            if (!SymptomScaling.applies(strength, amplifier)) {
-                continue;
-            }
-            player.addEffect(new MobEffectInstance(
-                    syndrome.effect(), syndrome.ticks(), amplifier, false, false, false));
-        }
     }
 
     /**

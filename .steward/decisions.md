@@ -1361,3 +1361,140 @@ use), not on borrowed MCreator plumbing.
 upstream `block/*` textures are unused; `zh_cn.json` is not populated for these sixteen —
 a missing zh key falls back to `en_us` at runtime, matching the file's existing partial
 translation coverage.
+
+## D-048 — Water-borne is a route, not a cause; the disease owns its seed chance, not the nausea roll
+
+**Context.** The disease framework needed its first route-specific diseases. The request was
+cholera and dysentery — both caught from drinking contaminated water. The tempting shortcut is a
+new `Cause.WATERBORNE`: "where you catch it from" feels like a reason to be treated a certain way.
+It is not. A cause is the *agent* axis, and that is what decides treatment; two water-borne
+diseases can be bacterial, viral or parasitic and answer to different treatments.
+
+**Decision — the taxonomy.** Route and cause are separate axes:
+- The route is `Exposure.Kind.CONTAMINATED_DRINK` (already declared in the enum). `accepts()` is
+  where a disease says "this is a route that is mine."
+- The cause stays the agent class. Cholera and bacillary dysentery are both `Cause.BACTERIAL`, so
+  both inherit antibiotics + antiseptic with no special-casing. A future typhoid is likewise
+  bacterial; hepatitis A and norovirus are `VIRAL`; giardia is `PARASITIC` — all on the same route.
+- No `Cause.WATERBORNE` is added. Creating one would make "water-borne" and "bacterial" overlap,
+  which is precisely the flat, un-reasonableable taxonomy the framework exists to replace.
+
+**Decision — dysentery is bacillary, not amoebic.** It is modelled as `Cause.BACTERIAL`.
+Amoebic dysentery belongs to `Cause.PARASITIC` and would need its own subclass and treatment
+class. Adding it now would make one disease name answer to two causes at once, which the framework
+cannot express and should not be bent to express. When `PARASITIC` gets its exemplar, an amoebic
+variant is the natural one.
+
+**Decision — the exposure is decoupled from the acute-nausea roll.** Both drink paths emit the
+`contaminatedDrink` exposure and let the *disease's* `seedChance` decide, rather than gating the
+emission on `DrinkEffects`' existing sickness roll. The first cut of this slice did gate on it;
+that was wrong and was reverted. Rejected alternative and why: an earlier attempt had
+`DrinkEffects.apply` return "the queasiness fired" and only then offered the drink to the disease
+model. It is a footgun — a pack that sets `DIRTY_WATER_SICKNESS_CHANCE = 0` to silence the nausea
+effect would *silently disable water-borne disease*, a hidden cross-system dependency. The
+`ENABLE_DISEASES` switch is the intended way to turn disease off; the nausea slider must govern
+only nausea. Consequences of the decoupling:
+- A purified drink (`isClean()`) is skipped outright rather than left to a zero seed chance, so
+  purity=1.0 stays a hard guarantee.
+- A configured drink passes `1 - purity` as contamination; raw open water passes `1.0`. The disease
+  scales its own chance by that, so a pond is riskier than a half-purified canteen without either
+  disease knowing what was drunk.
+- `magnitude` is 1.0 for one drink action on both paths for now; dosing (a sip vs a full canteen)
+  is not modelled yet.
+
+**What this does not decide.** The per-exposure seed chances (cholera 0.2, dysentery 0.25 of full
+contamination) are balance numbers, untested against play. Whether a sip and a full charge should
+carry different `magnitude` is open. The amoebic/`PARASITIC` exemplar remains unbuilt, as does any
+viral water-borne disease.
+
+## D-049 — Two fuels with a speed readout: endurance is the long reserve, stamina is the sprint budget, and fatigue is central and separate from muscle
+
+**Context.** The shipped kinesis model treats stamina as the tank and endurance as a spill bucket
+behind it: when stamina empties, overflow is dumped into endurance. The spill is *fractional* —
+`KinesisEvents` multiplies by `enduranceSpillRatio = 0.4` — but `CombatEvents` and
+`ParCoolActionHandler` each carry their own copy of the drain and ignore the ratio, so the same
+effort costs different endurance depending on which code path counted it. That is a correctness
+bug (three copies of one rule that disagree), and it is also the wrong *shape*: both pools behave
+like short bars, so sprinting lasts ~10 s and the "long" renewable reserve lasts ~25 s. Nothing in
+the model is an hours-long tank, which is what endurance is actually for.
+
+**Decision — two fuels, one speed readout.**
+- Both pools stay. Stamina is the fast anaerobic pool (ATP-PCr + glycolysis, fed by muscle
+  glycogen via blood glucose); explosive work draws it, and it holds *true* sprint speed while any
+  remains.
+- Endurance is the slow aerobic reserve (beta-oxidation, fat). It is tapped once stamina is dry,
+  and it does **not** stop the player — it drops the *speed ceiling* to a jog. This is a
+  dominant-fuel / ceiling model, not a binary handoff; aerobic metabolism always contributes.
+- **Drain stays sequential:** movement spends stamina first, and only the overflow is paid out of
+  endurance. Endurance is not drained directly by movement. The previously divergent spill
+  (`enduranceSpillRatio = 0.4` in `KinesisEvents`, full overflow in `CombatEvents` and
+  `ParCoolActionHandler`) was a bug; the ratio becomes a parameter of the one shared helper, so
+  the copies cannot disagree again. (Note the ratio is the *fraction of overflow actually
+  charged* to endurance, matching the shipped intent that endurance is a deep, slow reserve.)
+- Difference in speed is exposed as a `MOVEMENT_SPEED` attribute modifier, **not**
+  `MobEffects.MOVEMENT_SLOWDOWN`. The modifier is precise, has no icon, and does not fight other
+  effects. Shape: anaerobic `1.0`, aerobic `lerp(0.85, 0.97, conditioning)`, depleted `0.70`. The
+  aerobic ceiling is deliberately below 1.0 even at elite — fat oxidation cannot match glycolysis
+  for peak power, which is *why* it is a jog.
+
+**Decision — endurance is unconditionally capped.** Fitness moves the endurance *duration*
+between two configured endpoints (unfit ≈ 10 min of continuous jog, elite ≈ one Better Days day),
+but it can never exceed `enduranceMaxSeconds`. No human jogs indefinitely; the real limiters
+(glycogen depletion over ~90–120 min, tendon/joint overuse, hydration/electrolyte loss, mental
+fatigue) apply regardless of training. Refuelling mid-run (carbohydrate + water) is the intended
+way to extend a run — it makes distance a supply decision, not just a stats check.
+
+**Decision — recovery is additive, never gated.** Stamina recovers from rest **plus** water
+**plus** glucose; endurance from rest **plus** eating **plus** sleeping well. No single input is a
+blocker, so a player who is fed but thirsty still recovers, just slower.
+
+**Decision — fatigue is central, not per-muscle.** Fatigue is a body-wide system of its own: it
+accumulates from sleep debt, insufficient rest, dehydration and sustained exertion, applies a
+debuff, and does not clear by standing still. `ConditionTracker`'s existing body-wide `fatigue`
+bucket is folded into it; `ConditionTracker.breathDebt` (fast, seconds) stays as acute oxygen
+debt. `Musculature` (see [[features/physical-development]]) owns **conditioning and strength
+only** — local adaptation — and no longer owns a fatigue meter. This resolves the previous
+collision where two specs each put fatigue in a different place.
+
+**Decision — one drain helper.** The three `drainStaminaThenEndurance` copies are collapsed into a
+single shared implementation. This is a DRY fix, but the reason it is a *decision* rather than
+cleanup is that the copies produced divergent rules in shipped behaviour; a single helper is what
+makes "the spill ratio" a meaningful statement.
+
+**What this does not decide.** Training rates (how many game-days of jogging to move conditioning
+0→1, and the decay half-life) and whether the anaerobic pool is a derived read of
+`Nutrition.carbohydrate` or a separate pool carbohydrate feeds. Current intent is a separate pool
+with carbohydrate as one additive recovery contribution. Electrolyte modulation of recovery is
+deferred to D-050's follow-up.
+
+## D-050 — Hydration is total body water; thirst is a separate fast pool; rest cures neither
+
+**Context.** The shipped `sim/Hydration` relaxes a single "thirst" value toward an
+activity-dominated target (`thirstActivityGain = 0.55`, `thirstRelaxRatePerTick = 0.01`, τ ≈ 5 s),
+with the reservoir deficit a weak floor. The visible bar therefore reports recent activity rather
+than hydration state, and it snaps: a fight or sprint crosses the dry-throat threshold in seconds,
+while the reservoir takes 7–11 min to reach the same deficit. The update-in-place `<1.0f`
+attack-strength fix already in the tree removed the permanent-fighting form of the bug but not the
+structural one.
+
+**Decision — two pools.**
+- `hydration` is **total body water** (ICF + ECF + plasma): slow, and homeostatic — its baseline
+  drain falls as it empties (ADH; a dehydrated body defends itself).
+- `thirst` is a **separate, fast, small pool**. Drinking fills it quickly; it then percolates into
+  hydration on a slower cycle. Filling the fast pool is what produces the immediate sensation of
+  relief, which is why a drink quenches in seconds while rehydration takes longer.
+- The visible **drive/symptom is a consequence of hydration deficit** (osmolality), tempered by
+  the fast pool's immediate relief. It is not itself the reservoir.
+- **Rest does not move thirst or hydration at all.** Only drinking does. This removes the rest
+  term from `sim/Hydration` entirely.
+
+**Decision — electrolytes deferred.** Absorption rate is hydration/osmolality-driven for this
+slice. Sodium/potassium and glucose modulation of absorption (the "if TBF is hypoosmotic,
+hydration fills quicker" behaviour) is explicitly a follow-up slice, not part of this one.
+
+**Decision — the reservoir does not live on the HUD.** `ThirstHudOverlay` shows the fast pool /
+drive; the slow reservoir belongs on the nutrition panel's `MOISTURE` row.
+
+**What this does not decide.** The exact percolation-rate shape and whether it saturates; whether
+the fast pool has a maximum beyond which drinking is refused; the electrolyte/glucose absorption
+factors (the next slice).

@@ -46,6 +46,13 @@
 - [ ] Atmosphere, Acclimatization & Decompression — Acclimatization: per-player state that raises the tolerated ceiling over days [[features/atmosphere-and-acclimatization]]
 - [ ] Atmosphere, Acclimatization & Decompression — Nitrogen sickness / decompression sickness from ascent rate, with a decompression timer [[features/atmosphere-and-acclimatization]]
 - [ ] Atmosphere, Acclimatization & Decompression — Works standalone; soft-compatible with Pollution of the Realms when present [[features/atmosphere-and-acclimatization]]
+- [x] Energy & Fatigue — **Stamina** is the fast anaerobic pool (glucose-fed): explosive work only, and it is what [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — **Endurance** is the slow aerobic reserve (fat-fed, beta-oxidation): carries sub-maximal [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — **Speed is the readout of which fuel is active**, not a potion icon: [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — **Recovery is additive, never gated.** Stamina regens from rest **+ water + glucose**; [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — **Central `Fatigue`** is its own body-wide system: a debuff that accumulates from sleep [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — `Musculature` per-group conditioning trains by use and decays by disuse; **running reads [[features/energy-and-fatigue]]
+- [x] Energy & Fatigue — One shared drain helper replaces the three `drainStaminaThenEndurance` copies [[features/energy-and-fatigue]]
 - [ ] Hospital Content (Health & Disease absorption) — Absorb the static + animated Health and Disease block/item assets with an MIT credit line [[features/hospital-content]]
 - [ ] Hospital Content (Health & Disease absorption) — Reimplement its nutrition, disease and treatment mechanics against the six-region body [[features/hospital-content]]
 - [ ] Hospital Content (Health & Disease absorption) — Wire the surgery/examination blocks to the new sim instead of vanilla health [[features/hospital-content]]
@@ -53,6 +60,12 @@
 - [ ] Hospital Content (Health & Disease absorption) — GeckoLib adopted as a dependency (approved) for the animated assets [[features/hospital-content]]
 - [ ] Hospital Content (Health & Disease absorption) — `JEDIGD` + MCreator MIT notice and CREDITS entry in this repo [[features/hospital-content]]
 - [ ] Hospital Content (Health & Disease absorption) — Core sim package contains no reference to any block, item or screen [[features/hospital-content]]
+- [x] Hydration & Thirst — **Hydration is total body water** (ICF + ECF + plasma): slow, and homeostatic — loss slows [[features/hydration-and-thirst]]
+- [x] Hydration & Thirst — **Thirst is its own fast, small pool** — a separate reservoir from hydration. Drinking fills [[features/hydration-and-thirst]]
+- [x] Hydration & Thirst — **Hydration deficit drives the thirst signal** (rising osmolality), tempered by the fast [[features/hydration-and-thirst]]
+- [x] Hydration & Thirst — **Rest does not cure thirst at all.** Nothing but drinking moves it. [[features/hydration-and-thirst]]
+- [ ] Hydration & Thirst — Absorption into hydration is hydration/osmolality-driven. **Electrolyte (sodium/potassium) [[features/hydration-and-thirst]]
+- [x] Hydration & Thirst — The HUD shows the fast pool / drive; the reservoir belongs on the nutrition panel `MOISTURE` [[features/hydration-and-thirst]]
 - [ ] Injury Types & Bleeding — Damage source -> injury profile routing table, data-driven [[features/injury-types-and-bleeding]]
 - [ ] Injury Types & Bleeding — Cut / puncture / blunt / burn / fall-sprain / internal wound types [[features/injury-types-and-bleeding]]
 - [ ] Injury Types & Bleeding — External bleeding: per-wound bleed rate, escalating severity [[features/injury-types-and-bleeding]]
@@ -60,17 +73,25 @@
 - [ ] Injury Types & Bleeding — Medical items: bandage, clotting agent, tourniquet (bleeding) + splint (fracture) [[features/injury-types-and-bleeding]]
 - [ ] Injury Types & Bleeding — Fracture from falls and explosions; sprain as a non-zero limb wound flag [[features/injury-types-and-bleeding]]
 - [ ] Injury Types & Bleeding — Fracture healing is slow and real-world shaped, not a timer [[features/injury-types-and-bleeding]]
-- [ ] Nutrition & Real Healing — Nutrition is a draining tank with its own capability, not a stateless read of vanilla `FoodData` [[features/nutrition-and-healing]]
+- [x] Nutrition & Real Healing — Nutrition is a draining tank with its own capability, not a stateless read of vanilla `FoodData` [[features/nutrition-and-healing]]
 - [ ] Nutrition & Real Healing — Protein / carbohydrate / fat tracked separately per food item [[features/nutrition-and-healing]]
 - [x] Nutrition & Real Healing — All vanilla healing neutralised via flat LivingHealEvent cancel (D-007) [[features/nutrition-and-healing]]
 - [ ] Nutrition & Real Healing — Healing is time-based and gated on available protein, applied to individual regions [[features/nutrition-and-healing]]
 - [ ] Nutrition & Real Healing — Nutrition values data-driven via datapack, with a config table as the default/fallback [[features/nutrition-and-healing]]
 - [ ] Nutrition & Real Healing — Vanilla `FoodData` no longer authoritative; decide and document whether it mirrors or is ignored [[features/nutrition-and-healing]]
-- [ ] Physical Development (Musculature, Skeleton, Age) — `Musculature` capability, per-group: `ARMS`, `LEGS`, `CORE` — conditioning + fatigue, not a scalar [[features/physical-development]]
+- [ ] Nutrition & Real Healing — Sodium is two-sided: a floor (hyponatraemia) and a toxicity ceiling (hypernatraemia), not the deficiency-only ramp (D-031) [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — Dietary fibre is a rolling intake average against a target, never a body store (D-032) [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — Fibre falls back to tag-derived category defaults for foods with no table row, marked estimated so D-026's contract holds [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — Every panel row maps onto a clinical 0-100 scale via a per-row safe floor and safe ceiling, so a full store never renders as excess (D-030) [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — The nutrition panel is two tabbed pages — bulk nutrition and trace elements — keeping the Health & Disease 1:1 layout [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — Radiation reads as tiers on the alienation gauge and muscle wasting on the protein row's tooltip; neither occupies a bar (D-033) [[features/nutrition-and-healing]]
+- [ ] Nutrition & Real Healing — A row's bar goes red above its ceiling only when that nutrient is genuinely toxic in excess, so water-soluble vitamins stay white when full [[features/nutrition-and-healing]]
+- [x] Physical Development (Musculature, Skeleton, Age) — `Musculature` capability, per-group: `CHEST`, `LEGS`, `CORE`, `ARMS` — **conditioning + [[features/physical-development]]
 - [ ] Physical Development (Musculature, Skeleton, Age) — `Skeleton` capability: bone density, matures with age, gates fracture chance [[features/physical-development]]
 - [ ] Physical Development (Musculature, Skeleton, Age) — Age is **config-driven, not a capability** (no in-game aging unless explicitly requested later) [[features/physical-development]]
 - [ ] Physical Development (Musculature, Skeleton, Age) — Exercising grows the muscle group actually used, and raises injury resistance [[features/physical-development]]
 - [ ] Physical Development (Musculature, Skeleton, Age) — Musculature feeds BOTH stamina drain efficiency and melee attack damage [[features/physical-development]]
+- [x] Physical Development (Musculature, Skeleton, Age) — Running endurance scales with `CHEST` + `LEGS` conditioning, per [[features/energy-and-fatigue]] [[features/physical-development]]
 - [ ] Physical Development (Musculature, Skeleton, Age) — `CombatEvents` coupling becomes bidirectional (currently it only ever reduces damage) [[features/physical-development]]
 - [ ] Psychological Trauma — `Trauma` capability with a bounded severity value [[features/psychological-trauma]]
 - [ ] Psychological Trauma — Severity increases on each death by a configurable amount [[features/psychological-trauma]]
@@ -94,11 +115,15 @@
 - [ ] Release packaging
 
 ## Notes
-- REPAIR: Steward `repo_path` is misspelled `ImmersiveHealtlh` in project metadata; that
-  directory does not exist. Harmless now that the daemon is the write target.
-- REPAIR: no phase-update endpoint exists (POST/GET only), so the stored `foundation` DoD
-  still reads "survives death/clone", which D-006 reversed. Corrected text lives in
-  `roadmap.md` until the endpoint exists.
+- RESOLVED (2026-10-09): Steward `repo_path`/`workspace_path` were misspelled `ImmersiveHeatlh`;
+  corrected to this repo, the partial daemon vault retired (moved to backup), and a disk→DB sync
+  run. The DB now carries all 11 specs across the canonical five phases (incl. `hardening`), which
+  a prior 4-phase todo sync had collapsed — it had renamed the `hardening` row to `ship` and
+  deleted the real `ship` (its DoD "deployable and backed up" was restored). `decisions.md`
+  (D-001…D-050) is intact.
+- RESOLVED: the phase DoD *is* patchable — `PATCH /pm/phases/{id}` accepts `definition_of_done`;
+  the earlier "POST/GET only" note was wrong. The stale `foundation` DoD ("survives death/clone",
+  reversed by D-006) can now be corrected in place.
 - DECISION NEEDED: confirm the "legs capped at 4/8" reading recorded in `features/injury-data-model`
 - DECISION NEEDED: does absorbed damage leave a visible contusion, or is absorption fully silent? (cheap either way — config toggle)
 - DECISION NEEDED: does golden-apple absorption buff survive? (it is not healing, so `LivingHealEvent` does not touch it)
@@ -170,3 +195,26 @@
 - **No GUI texture of our own.** The panel is drawn by hand pending art.
 - Healing subtask stays unchecked — the wound gate was deliberately declined, and ticking it
   is a user call.
+
+## Disease model — symptom applier, panel readout, water-borne pair (this session, D-048)
+
+- **1A — one symptom applier.** `DiseaseEvents` is now the only place a syndrome becomes a mob
+  effect. `DiseaseEngine.seededSyndromes` was added and `syndromes()` composes seeded + deficiency
+  through one sink; `NutritionEvents` lost its duplicate deficiency pass and helpers. Two enable
+  gates so `enableNutrition` and `enableDiseases` are independent. Config gained `ENABLE_DISEASES`
+  and `DISEASE_SYMPTOM_STRENGTH`. Seeded progression runs even at symptom strength 0.
+- **2B — panel derives from the model.** `BloodPanel` carries a `Map<String,Double>` of active
+  syndromes (keyed by id, not `Syndrome`, to avoid the `sim` <-> `sim.disease` package cycle) on
+  both NBT and buffer codec paths; `BloodTakingNeedleItem` reads it from the engine at draw time;
+  `ScanReading` maps SEPSIS / RESPIRATORY / MUSCULOSKELETAL to panel flags. Placeholder lie-mappings
+  (`atrophy -> Benigntumor`, `terminal -> upper-respiratory`) were deleted.
+- **Water-borne pair.** `Cholera` and `Dysentery` are `Cause.BACTERIAL` seeded diseases that accept
+  `Exposure.Kind.CONTAMINATED_DRINK`, are systemic (null region), and present different syndrome
+  signatures. `Exposure.contaminatedDrink(...)` added; `DiseaseEvents.exposeContaminatedDrink`
+  wired into both drink paths. Exposure emission is deliberately decoupled from the nausea roll —
+  the disease's own seed chance is the gate (see D-048 for why the coupled first cut was reverted).
+- Tests: **219 total, 0 failures** (+4 for the water-borne pair; `registryPartitions` updated 3 -> 5
+  seeded). `./gradlew compileJava test` green.
+- **Still open in this slice:** the panel does not yet surface GASTROINTESTINAL / HAEMORRHAGIC /
+  METABOLIC_DEPRESSION as flag rows; per-exposure seed chances are untested balance; a sip vs a full
+  charge both carry magnitude 1.0 (no dose); no amoebic/`PARASITIC` exemplar.

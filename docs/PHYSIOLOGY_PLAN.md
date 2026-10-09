@@ -1,17 +1,20 @@
-# Musculature & Metabolism — Design Plan
+# Musculature & Metabolism — Design Plan (SUPERSEDED IN PART)
 
-This plans the two systems that feed **stamina drain rate** and **endurance regen**.
-They plug in through **one seam**: `physiology/KinesisModifiers.java`. The Kinesis
-tick (`events/KinesisEvents.java`) already multiplies every drain/regen number by:
-
-- `staminaDrainMultiplier(player)`
-- `staminaRegenMultiplier(player)`
-- `enduranceRegenMultiplier(player)`
-
-Today those return `1.0`. Implementing the two systems below = filling those three
-methods in. **The tick loop never changes.**
-
----
+> **STATUS: pre-doctrine, NOT phase truth. Partially wrong.**
+>
+> Phase structure and task state are owned by the Steward daemon. Design detail
+> lives in the vault (`features/*`, `decisions.md`).
+>
+> **The central claim in this file is false.** It says: *"They plug in through one
+> seam: `KinesisModifiers`. The Kinesis tick never changes."* That holds for
+> musculature and metabolism, which really are rate multipliers. It does **not** hold
+> for the regional body model, nutrition as a tank, bleeding, age, or atmosphere —
+> those add new state and new damage/heal paths, not multipliers on an existing
+> tick. Do not design against this sentence.
+>
+> What is still accurate and worth keeping: the stamina/endurance rules in
+> "Endurance refill model (IMPLEMENTED)" and the "basic" sleep-quality model, both
+> of which are real and live in `KinesisEvents`.
 
 ## 1. Musculature — "how strong/conditioned are the muscles"
 

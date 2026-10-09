@@ -21,13 +21,14 @@ import net.minecraftforge.api.distmarker.OnlyIn;
  * depths, and so a config change to pool size cannot desynchronise the display from the model.
  *
  * @param hydrationFraction how full the reservoir is, 0..1
- * @param thirstFraction    how parched the player is, 0..1 — note this is the <em>need</em>, so
- *                          it runs opposite to the reservoir and 1 means worst
+ * @param driveFraction     the visible thirst, 0..1 (D-050) — the reservoir deficit tempered by
+ *                          the fast pool's relief, computed server-side. 1 means worst (parched
+ *                          and dry-mouthed), 0 means completely untroubled
  * @param symptom           the tier the body is currently expressing, derived server-side from
  *                          both fractions so the client cannot disagree with the model
  */
 @OnlyIn(Dist.CLIENT)
-public record ClientHydration(double hydrationFraction, double thirstFraction,
+public record ClientHydration(double hydrationFraction, double driveFraction,
                               Hydration.Symptom symptom) {
 
     /** What the HUD shows before the first packet lands: a full, satisfied, asymptomatic body. */
@@ -43,8 +44,8 @@ public record ClientHydration(double hydrationFraction, double thirstFraction,
      * decoded. Takes primitives rather than a {@code FriendlyByteBuf} because the payload record
      * holds them by the time a handler runs.
      */
-    public static void accept(double hydrationFraction, double thirstFraction, int symptom) {
-        latest = new ClientHydration(clamp01(hydrationFraction), clamp01(thirstFraction),
+    public static void accept(double hydrationFraction, double driveFraction, int symptom) {
+        latest = new ClientHydration(clamp01(hydrationFraction), clamp01(driveFraction),
                 readSymptom(symptom));
         received = true;
     }

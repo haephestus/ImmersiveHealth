@@ -10,207 +10,131 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The two-tier water model. These assertions are mostly about the <em>relationship</em> between
- * the tiers, because that relationship is the part that is easy to get wrong and hard to notice:
- * two numbers that each drain, uncoupled, would pass every individual test here and still be
- * the one-number system wearing two hats.
+ * The two-pool water model (D-050). These assertions are mostly about the
+ * <em>separation</em> between the pools, because that separation is the part that is easy
+ * to get wrong: two numbers that each refill on a timer would pass every individual test
+ * here and still be a rest-curable "thirst" wearing two hats. The load-bearing properties:
+ * rest moves neither pool, only drinking fills the fast pool, only percolation moves water
+ * into the reservoir, and symptoms are deficit tempered by pool relief.
  */
 class HydrationTest {
 
-    private static final double BASE_HYDRATION_DRAIN = 0.0025;
-    private static final Hydration.DriveTuning DRIVE = Hydration.DriveTuning.defaults();
+    private static final double BASE_DRAIN = 0.0025;
+    private static final Hydration.PercolationTuning PERC = Hydration.PercolationTuning.defaults();
 
     private static Thirst full() {
-        return new Thirst();
+        return new Thirst(); // starts with a full reservoir and an empty fast pool
     }
 
-    private static Thirst at(double hydration, double thirst) {
+    private static Thirst at(double hydration, double pool) {
         Thirst t = new Thirst();
         t.setHydration(hydration);
-        t.setThirst(thirst);
+        t.setThirst(pool);
         return t;
     }
 
     /** Runs {@code ticks} ticks of {@code activity} and returns the resulting state. */
     private static Thirst run(Thirst t, Hydration.Activity activity, int ticks) {
-        return run(t, activity, ticks, BASE_HYDRATION_DRAIN);
+        return run(t, activity, ticks, BASE_DRAIN);
     }
 
     /**
-     * Runs {@code ticks} ticks of {@code activity} with an explicit reservoir drain, so a test
-     * can hold the reservoir still and observe the drive alone. Pass 0 to freeze it.
+     * Runs {@code ticks} ticks with an explicit reservoir drain, so a test can hold the
+     * reservoir still and observe the pool alone. Pass 0 to freeze it.
      */
     private static Thirst run(Thirst t, Hydration.Activity activity, int ticks,
                               double hydrationDrain) {
         for (int i = 0; i < ticks; i++) {
-            Hydration.tick(t, activity, hydrationDrain, DRIVE);
+            Hydration.tick(t, activity, hydrationDrain, PERC);
         }
         return t;
     }
 
-    // ---- the drive is a signal, not a stopwatch ---------------------------------------------
+    // ---- rest moves neither pool ------------------------------------------------------------
 
     @Test
-    void aStillHydratedPlayerSettlesNearSatisfiedRatherThanClimbing() {
-        // The regression this rewrite exists for. Thirst used to be a monotonic per-tick rise
-        // with nothing ever subtracting, so standing still crossed the dry-throat threshold in
-        // ~2.9 minutes and then held nausea forever. A relaxation target must instead settle at
-        // the rest baseline and stay there, no matter how long the player waits.
-        //
-        // Hydration drain is off here on purpose: with it on, half an hour empties the reservoir
-        // outright, and then thirst *should* climb — that is the deficit term doing its job and
-        // is covered by the coupling tests below. This isolates the drive from the reservoir.
-        Thirst t = run(full(), Hydration.Activity.RESTING, 20 * 60 * 30, 0);
-
-        assertTrue(t.getThirstFraction() < Hydration.DRY_THROAT_THIRST,
-                "half an hour at rest must not make a player thirsty, was "
-                        + t.getThirstFraction());
-        assertEquals(DRIVE.restBaseline(), t.getThirstFraction(), 1e-3,
-                "the drive should settle exactly on the rest baseline");
-        assertEquals(Hydration.Symptom.NONE,
-                Hydration.symptomOf(0.0, t.getThirstFraction()),
-                "a still, hydrated player must express no symptom at all");
+    void restNeverRefillsTheFastPool() {
+        // The D-050 headline. The old model's drive relaxed downward at rest, so standing
+        // still cured thirst without drinking. The fast pool is a physical store, not a
+        // signal: only drinking fills it.
+        Thirst t = at(100, 0);
+        run(t, Hydration.Activity.RESTING, 20 * 60 * 20, 0);
+        assertEquals(0.0, t.getThirst(), 1e-9,
+                "rest must not create water in transit; only drinking does");
     }
 
     @Test
-    void restingClearsThirstRaisedByExertion() {
-        // The property the old model structurally could not have: the drive moves downward.
-        // Without this, thirst is a countdown and resting is not a cure.
-        Thirst t = run(full(), Hydration.Activity.PARKOUR, 400);
-        double afterSprint = t.getThirstFraction();
-        assertTrue(afterSprint > Hydration.DRY_THROAT_THIRST,
-                "parkouring should be thirsty, was " + afterSprint);
+    void restNeverRefillsTheReservoir() {
+        Thirst t = at(50, 0);
+        run(t, Hydration.Activity.RESTING, 20 * 60 * 20, 0);
+        assertEquals(50.0, t.getHydration(), 1e-9,
+                "rest must not refill total body water; only percolation from a drink does");
+    }
 
-        run(t, Hydration.Activity.RESTING, 600);
-        assertTrue(t.getThirstFraction() < Hydration.DRY_THROAT_THIRST,
-                "resting must clear sprint thirst without a drink, was " + t.getThirstFraction());
+    // ---- two pools --------------------------------------------------------------------------
+
+    @Test
+    void drinkFillsTheFastPoolWithoutTouchingTheReservoir() {
+        Thirst t = at(50, 0);
+        Hydration.drink(t, 8);
+        assertEquals(50.0, t.getHydration(), 1e-9,
+                "immediately after a drink the water is in transit, not in the body yet");
+        assertEquals(8.0, t.getThirst(), 1e-9);
     }
 
     @Test
-    void exertionAloneCanReachTheDryThroatThreshold() {
-        // What makes the bar mean something: it has to respond to what the player is doing.
-        // At the shipped gain a sprinter lands just under the threshold and a parkouring player
-        // past it, so the signal is reachable by sprinting rather than only by waiting.
-        assertTrue(Hydration.driveTarget(0.0, Hydration.Activity.WALKING, DRIVE)
-                        < Hydration.DRY_THROAT_THIRST,
-                "walking should not be enough on its own");
-        assertTrue(Hydration.driveTarget(0.0, Hydration.Activity.SPRINTING, DRIVE)
-                        < Hydration.DRY_THROAT_THIRST,
-                "sprinting sits just under the threshold");
-        assertTrue(Hydration.driveTarget(0.0, Hydration.Activity.PARKOUR, DRIVE)
-                        > Hydration.DRY_THROAT_THIRST,
-                "parkouring should cross the dry-throat threshold on exertion alone");
+    void drinkIsClampedToTheSmallPoolAndNeverSpillsIntoTheReservoir() {
+        Thirst t = full();
+        Hydration.drink(t, 1000);
+        assertEquals(t.getMaxThirst(), t.getThirst(), 1e-9,
+                "overflow is wasted, never pushed straight into hydration");
+        assertEquals(t.getMaxHydration(), t.getHydration(), 1e-9);
     }
 
     @Test
-    void relaxAlwaysMovesTowardTheTargetFromEitherSide() {
-        assertEquals(0.5, Hydration.relax(0.0, 1.0, 0.5), 1e-9);
-        assertEquals(0.5, Hydration.relax(1.0, 0.0, 0.5), 1e-9);
-        assertEquals(0.5, Hydration.relax(0.5, 0.5, 0.5), 1e-9,
-                "sitting on the target must be a fixed point, not drift");
+    void percolationMovesThePoolIntoTheReservoirOverTime() {
+        Thirst t = at(50, 20);
+        run(t, Hydration.Activity.RESTING, 400, 0); // drain frozen: only percolation can move water
+        assertTrue(t.getHydration() > 50.0, "pool water must reach the reservoir");
+        assertTrue(t.getThirst() < 20.0, "the pool must be emptier than it was");
+        assertEquals(50.0 + (20.0 - t.getThirst()), t.getHydration(), 1e-9,
+                "percolation is a transfer: with room in the reservoir nothing is created or lost");
     }
 
     @Test
-    void exertionIsNormalisedAcrossTheActivityLadder() {
-        assertEquals(0.0, Hydration.exertion(Hydration.Activity.RESTING), 1e-9);
-        assertEquals(1.0, Hydration.exertion(Hydration.Activity.PARKOUR), 1e-9);
-        for (Hydration.Activity a : Hydration.Activity.values()) {
-            double e = Hydration.exertion(a);
-            assertTrue(e >= 0.0 && e <= 1.0, a + " mapped outside 0..1: " + e);
-        }
+    void percolationStopsWhenTheReservoirIsFullButThePoolDrainsAnyway() {
+        // A full tank cannot absorb more, but the pool must still fall — otherwise a
+        // full-hydration player who drinks pins the pool at maximum forever: relief stuck
+        // on, drinking endlessly wasted. The excess is excreted.
+        Thirst t = full();
+        t.setThirst(20);
+        run(t, Hydration.Activity.RESTING, 200, 0);
+        assertEquals(t.getMaxHydration(), t.getHydration(), 1e-9,
+                "a full tank cannot absorb more water");
+        assertTrue(t.getThirst() < 20.0,
+                "the pool must still drain when there is no room");
     }
 
-    // ---- the two tiers are genuinely different clocks --------------------------------------
+    // ---- homeostatic reservoir --------------------------------------------------------------
 
     @Test
-    void thirstLeadsTheReservoirUnderExertion() {
-        // The relationship that makes two tiers worth having: sweat raises the drive long before
-        // the reservoir has moved. If the drive merely tracked the deficit, the split would be
-        // decorative and there would be one number pretending to be two.
-        Thirst t = run(full(), Hydration.Activity.PARKOUR, 400);
-
-        assertTrue(t.getThirstFraction() > Hydration.DRY_THROAT_THIRST,
-                "the drive should be complaining, was " + t.getThirstFraction());
-        assertTrue(t.getHydrationFraction() > 0.9,
-                "the reservoir should barely have moved while the drive is already complaining, was "
-                        + t.getHydrationFraction());
+    void theReservoirDefendsItselfAsItEmpties() {
+        double drainFull = Hydration.hydrationDrain(1.0, Hydration.Activity.SPRINTING, BASE_DRAIN);
+        double drainHalf = Hydration.hydrationDrain(0.5, Hydration.Activity.SPRINTING, BASE_DRAIN);
+        double drainEmpty = Hydration.hydrationDrain(0.0, Hydration.Activity.SPRINTING, BASE_DRAIN);
+        assertTrue(drainHalf < drainFull,
+                "a drier body sweats less (ADH), so drain must fall with the fraction");
+        assertTrue(drainEmpty < drainHalf, "the bleed must keep slowing as the body empties");
+        assertEquals(0.0, drainEmpty, 1e-9);
     }
-
-    // ---- the coupling ----------------------------------------------------------------------
-
-    @Test
-    void anEmptyReservoirFloorsTheDriveAboveARestingBaseline() {
-        double fullBody = Hydration.driveTarget(0.0, Hydration.Activity.RESTING, DRIVE);
-        double emptyBody = Hydration.driveTarget(1.0, Hydration.Activity.RESTING, DRIVE);
-
-        assertEquals(DRIVE.restBaseline(), fullBody, 1e-9);
-        assertTrue(emptyBody > fullBody,
-                "dehydration has to make thirst worse, or the two tiers are independent bars");
-        assertTrue(emptyBody >= Hydration.DRY_THROAT_THIRST,
-                "a fully empty body must be thirsty even while standing still, was " + emptyBody);
-    }
-
-    @Test
-    void zeroDeficitGainDecouplesTheReservoirFromTheDrive() {
-        Hydration.DriveTuning decoupled = new Hydration.DriveTuning(0.02, 0.55, 0.0, 0.01);
-        assertEquals(Hydration.driveTarget(0.0, Hydration.Activity.RESTING, decoupled),
-                Hydration.driveTarget(1.0, Hydration.Activity.RESTING, decoupled), 1e-9);
-    }
-
-    @Test
-    void zeroActivityGainDecouplesExertionFromTheDrive() {
-        Hydration.DriveTuning decoupled = new Hydration.DriveTuning(0.02, 0.0, 1.0, 0.01);
-        assertEquals(Hydration.driveTarget(0.0, Hydration.Activity.RESTING, decoupled),
-                Hydration.driveTarget(0.0, Hydration.Activity.PARKOUR, decoupled), 1e-9);
-    }
-
-    @Test
-    void driveTuningRejectsNonsenseRates() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Hydration.DriveTuning(0.02, 0.55, 1.0, 0.0));
-        assertThrows(IllegalArgumentException.class,
-                () -> new Hydration.DriveTuning(0.02, 0.55, 1.0, 1.5));
-        assertThrows(IllegalArgumentException.class,
-                () -> new Hydration.DriveTuning(-0.1, 0.55, 1.0, 0.01));
-    }
-
-    @Test
-    void onlyADehydratedBodyBecomesThirstyWhileAtRest() {
-        // This was the headline bug. The old model had a full reservoir at rest still cross the
-        // threshold, because thirst free-ran on a clock. Now a hydrated body at rest never becomes
-        // thirsty at all, while a dry one becomes thirsty within seconds — which is what makes
-        // the reservoir, not the clock, the thing that eventually makes you thirsty.
-        assertEquals(-1, ticksToNoticableThirst(100.0),
-                "a full reservoir at rest must never become thirsty on its own");
-
-        int dry = ticksToNoticableThirst(0.0);
-        assertTrue(dry > 0 && dry < 1000,
-                "an empty reservoir should be thirsty within seconds, took " + dry);
-    }
-
-    /**
-     * Ticks for a body starting at {@code startHydration} to first notice thirst at rest, with
-     * the reservoir frozen so only its starting level differs. Returns -1 if it never happens,
-     * which is a legitimate outcome rather than a failure.
-     */
-    private static int ticksToNoticableThirst(double startHydration) {
-        Thirst t = at(startHydration, 0);
-        for (int i = 1; i <= 100_000; i++) {
-            Hydration.tick(t, Hydration.Activity.RESTING, 0, DRIVE);
-            if (t.getThirstFraction() >= Hydration.DRY_THROAT_THIRST) return i;
-        }
-        return -1;
-    }
-
-    // ---- activity --------------------------------------------------------------------------
 
     @Test
     void activityCostsTheReservoirMoreThanResting() {
-        assertTrue(Hydration.hydrationDrain(Hydration.Activity.PARKOUR, BASE_HYDRATION_DRAIN)
-                        > Hydration.hydrationDrain(Hydration.Activity.SPRINTING, BASE_HYDRATION_DRAIN),
+        assertTrue(Hydration.hydrationDrain(1.0, Hydration.Activity.PARKOUR, BASE_DRAIN)
+                        > Hydration.hydrationDrain(1.0, Hydration.Activity.SPRINTING, BASE_DRAIN),
                 "parkour should out-cost a plain sprint");
-        assertTrue(Hydration.hydrationDrain(Hydration.Activity.SPRINTING, BASE_HYDRATION_DRAIN)
-                        > Hydration.hydrationDrain(Hydration.Activity.RESTING, BASE_HYDRATION_DRAIN),
+        assertTrue(Hydration.hydrationDrain(1.0, Hydration.Activity.SPRINTING, BASE_DRAIN)
+                        > Hydration.hydrationDrain(1.0, Hydration.Activity.RESTING, BASE_DRAIN),
                 "moving should cost more than standing still");
     }
 
@@ -238,113 +162,100 @@ class HydrationTest {
                 Hydration.Activity.of(false, false, false, false));
     }
 
-    @Test
-    void aSprintingPlayerDehydratesFasterThanARestingOne() {
-        Thirst sprinting = run(full(), Hydration.Activity.SPRINTING, 2000);
-        Thirst resting = run(full(), Hydration.Activity.RESTING, 2000);
+    // ---- the drive and symptoms -------------------------------------------------------------
 
-        assertTrue(sprinting.getHydration() < resting.getHydration(),
-                "activity must spend the reservoir");
+    @Test
+    void theDriveRisesWithTheDeficit() {
+        assertTrue(Hydration.driveFraction(0.0, 0.0) < Hydration.driveFraction(0.5, 0.0));
+        assertTrue(Hydration.driveFraction(0.5, 0.0) < Hydration.driveFraction(1.0, 0.0));
     }
 
-    // ---- symptoms ---------------------------------------------------------------------------
+    @Test
+    void theFastPoolTempersTheDrive() {
+        double parched = Hydration.driveFraction(0.9, 0.0);
+        double relieved = Hydration.driveFraction(0.9, 1.0);
+        assertTrue(relieved < parched,
+                "a full pool must ease the symptom even though the deficit persists");
+        assertEquals(0.45, relieved, 1e-9,
+                "RELIEF_TEMPER 0.5: a full pool halves the drive, it does not zero it");
+    }
+
+    @Test
+    void aFullPoolCannotFullyCureTheDrive() {
+        assertTrue(Hydration.driveFraction(1.0, 1.0) > 0.0,
+                "relief is not a cure: a full pool at an empty reservoir must still read unwell");
+        assertEquals(0.5, Hydration.driveFraction(1.0, 1.0), 1e-9);
+    }
+
+    @Test
+    void symptomsAreTemperedByThePool() {
+        assertEquals(Hydration.Symptom.EXHAUSTED, Hydration.symptomOf(1.0, 0.0));
+        assertNotEquals(Hydration.Symptom.EXHAUSTED, Hydration.symptomOf(1.0, 1.0));
+    }
+
+    @Test
+    void symptomsNeverComeFromThePoolAlone() {
+        // An empty pool is not a symptom; a full pool is not a symptom. The pool only ever
+        // tempers. If the pool alone could cause symptoms the tiers would be two bars with
+        // nothing between them.
+        for (double pool = 0.0; pool <= 1.0; pool += 0.05) {
+            assertEquals(Hydration.Symptom.NONE, Hydration.symptomOf(0.0, pool),
+                    "a full reservoir must not produce a symptom at any pool level");
+        }
+    }
+
+    @Test
+    void theLadderIsMonotonicInDeficitAtEveryPoolLevel() {
+        for (double pool = 0.0; pool <= 1.0; pool += 0.25) {
+            Hydration.Symptom previous = Hydration.Symptom.NONE;
+            for (double d = 0.0; d <= 1.0; d += 0.01) {
+                Hydration.Symptom current = Hydration.symptomOf(d, pool);
+                assertTrue(current.ordinal() >= previous.ordinal(),
+                        "symptoms must never improve as the reservoir empties (deficit " + d
+                                + ", pool " + pool + ")");
+                previous = current;
+            }
+        }
+    }
 
     @Test
     void aFullWellHydratedPlayerHasNoSymptoms() {
         assertEquals(Hydration.Symptom.NONE, Hydration.symptomOf(0.0, 0.0));
     }
 
-    @Test
-    void thirstAloneProducesADryThroatWhileTheReservoirIsStillFull() {
-        // This is the tier split showing up in the symptom ladder: thirsty but not dehydrated.
-        assertEquals(Hydration.Symptom.DRY_THROAT, Hydration.symptomOf(0.0, 0.40));
-    }
+    // ---- drinking + percolation together ----------------------------------------------------
 
     @Test
-    void aSevereDeficitOutranksMildThirst() {
-        // Evaluated most-severe-first: a player who is dizzy is told they are dizzy, not that
-        // their throat is dry.
-        assertEquals(Hydration.Symptom.EXHAUSTED, Hydration.symptomOf(0.70, 0.10));
-        assertEquals(Hydration.Symptom.DIZZY, Hydration.symptomOf(0.45, 0.10));
-        assertEquals(Hydration.Symptom.DRY_COUGH, Hydration.symptomOf(0.25, 0.10));
-    }
-
-    @Test
-    void dizzinessIsNotReachableOnThirstAlone() {
-        // Dizziness is a volume symptom. If thirst alone could cause it, the two tiers would be
-        // indistinguishable to a player and the split would buy nothing.
-        for (double thirst = 0; thirst <= 1.0; thirst += 0.05) {
-            assertTrue(Hydration.symptomOf(0.0, thirst) != Hydration.Symptom.DIZZY,
-                    "a full reservoir must never produce dizziness, at any thirst level");
-        }
-    }
-
-    @Test
-    void theLadderIsMonotonicInDeficit() {
-        Hydration.Symptom previous = Hydration.Symptom.NONE;
-        for (double d = 0.0; d <= 1.0; d += 0.01) {
-            Hydration.Symptom current = Hydration.symptomOf(d, 1.0);
-            assertTrue(current.ordinal() >= previous.ordinal(),
-                    "symptoms must never improve as the reservoir empties (deficit " + d + ")");
-            previous = current;
-        }
-    }
-
-    // ---- drinking ---------------------------------------------------------------------------
-
-    @Test
-    void drinkingRefillsTheReservoirAndSatisfiesTheDrive() {
-        Thirst t = at(20, 80);
-        Hydration.drink(t, 30);
-
-        assertEquals(50.0, t.getHydration(), 1e-9);
-        assertEquals(0.0, t.getThirst(), 1e-9);
-    }
-
-    @Test
-    void aFreshDrinkClearsEverySymptom() {
-        Thirst t = at(10, 90);
-        Hydration.drink(t, 30);
-        Hydration.Symptom after = Hydration.symptomOf(
-                Hydration.deficit(t.getHydration(), t.getMaxHydration()), t.getThirstFraction());
-
-        assertNotEquals(Hydration.Symptom.EXHAUSTED, after);
-    }
-
-    @Test
-    void drinkingNeverOverfillsTheReservoir() {
-        Thirst t = at(95, 50);
-        Hydration.drink(t, 30);
-
-        assertEquals(t.getMaxHydration(), t.getHydration(), 1e-9);
-        assertEquals(0.0, t.getThirst(), 1e-9);
+    void drinkThenPercolateRehydratesOverTime() {
+        Thirst t = at(50, 0);
+        Hydration.drink(t, 20); // a big drink: pool to max
+        double afterDrink = t.getHydration();
+        run(t, Hydration.Activity.RESTING, 400, 0);
+        assertTrue(t.getHydration() > afterDrink,
+                "the drink must reach the reservoir after a few seconds");
+        assertTrue(t.getThirst() < 20.0, "the pool drains as it delivers");
     }
 
     // ---- the tick ---------------------------------------------------------------------------
 
     @Test
-    void eachPoolStopsAtItsOwnLimitRatherThanOvershooting() {
-        // The two tiers clamp in opposite directions: the reservoir floors at 0 when spent, the
-        // need caps at maxThirst when ignored. Neither is allowed to run past its limit.
-        Thirst t = at(0.01, 0.01);
-        // At the shipped rates the coupled rise is 0.03/tick once the reservoir is empty, so
-        // ~3300 ticks to saturate the need; 20000 is comfortably past that and past the
-        // reservoir's own ~40000-tick life, so both limits are genuinely reached.
-        run(t, Hydration.Activity.PARKOUR, 20_000);
-
-        assertEquals(0.0, t.getHydration(), 1e-9);
-        assertEquals(0.0, t.getHydrationFraction(), 1e-9);
-        assertEquals(t.getMaxThirst(), t.getThirst(), 1e-9);
-        assertEquals(1.0, t.getThirstFraction(), 1e-9);
-        assertEquals(1.0, Hydration.deficit(t.getHydration(), t.getMaxHydration()), 1e-9);
+    void aDrainedPlayerReportsTheWorstSymptom() {
+        Thirst t = at(0, 0);
+        assertEquals(Hydration.Symptom.EXHAUSTED,
+                Hydration.tick(t, Hydration.Activity.RESTING, 0, PERC));
     }
 
     @Test
-    void aDrainedPlayerReportsTheWorstSymptom() {
-        Thirst t = at(0, 0);
-        Hydration.Symptom symptom = Hydration.tick(
-                t, Hydration.Activity.RESTING, 0, DRIVE);
+    void eachPoolRespectsItsOwnBoundsAcrossALongRun() {
+        Thirst t = at(0.01, 0.01);
+        run(t, Hydration.Activity.PARKOUR, 60_000);
+        assertTrue(t.getHydration() >= 0.0 && t.getHydration() <= t.getMaxHydration());
+        assertTrue(t.getThirst() >= 0.0 && t.getThirst() <= t.getMaxThirst());
+    }
 
-        assertEquals(Hydration.Symptom.EXHAUSTED, symptom);
+    @Test
+    void percolationTuningRejectsNonsenseRates() {
+        assertThrows(IllegalArgumentException.class, () -> new Hydration.PercolationTuning(0.0));
+        assertThrows(IllegalArgumentException.class, () -> new Hydration.PercolationTuning(1.5));
     }
 }

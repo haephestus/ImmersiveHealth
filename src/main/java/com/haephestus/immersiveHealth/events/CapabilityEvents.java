@@ -10,9 +10,12 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.BodyTemperatureProvider;
+import com.haephestus.immersiveHealth.capabilities.AilmentsProvider;
+import com.haephestus.immersiveHealth.capabilities.FatigueProvider;
 import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
 import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
+import com.haephestus.immersiveHealth.capabilities.MusculatureProvider;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
@@ -56,6 +59,18 @@ public class CapabilityEvents {
         event.addCapability(
                 new ResourceLocation(ImmersiveHealth.MOD_ID, "micronutrients"),
                 new MicronutrientProvider());
+        event.addCapability(
+                new ResourceLocation(ImmersiveHealth.MOD_ID, "ailments"),
+                new AilmentsProvider());
+        event.addCapability(
+                new ResourceLocation(ImmersiveHealth.MOD_ID, "musculature"),
+                new MusculatureProvider());
+        // Fatigue is attached like the rest but deliberately has NO clone handler:
+        // it is transient session state (D-049 -- standing still must not clear it; a
+        // respawn is a fresh session), so death and relog both reset it by construction.
+        event.addCapability(
+                new ResourceLocation(ImmersiveHealth.MOD_ID, "fatigue"),
+                new FatigueProvider());
     }
 
     @SubscribeEvent
@@ -117,6 +132,22 @@ public class CapabilityEvents {
                     newPlayer.getCapability(InjuryProvider.INJURY).ifPresent(newInjury ->
                             newInjury.copyFrom(oldInjury)));
         }
+
+        // Disease is copied through a filter, not a config flag: each disease decides whether it
+        // survives death (retainedOnDeath). Everything modelled so far says no, so a respawn is a
+        // fresh body — matching the default injury behaviour — and this line copies nothing today.
+        // It is here so a future chronic disease persists by flipping its own method rather than by
+        // editing this handler.
+        event.getOriginal().getCapability(AilmentsProvider.AILMENTS).ifPresent(oldAilments ->
+                newPlayer.getCapability(AilmentsProvider.AILMENTS).ifPresent(newAilments ->
+                        newAilments.copyFrom(oldAilments)));
+
+        // Musculature is a life-story stat, not a session wound: training is earned over game-days
+        // and must survive a respawn, otherwise death is a free reset of the one thing the player
+        // has to invest real time in. Mirrors Nutrition/Micronutrients, not Injury.
+        event.getOriginal().getCapability(MusculatureProvider.MUSCULATURE).ifPresent(oldMusculature ->
+                newPlayer.getCapability(MusculatureProvider.MUSCULATURE).ifPresent(newMusculature ->
+                        newMusculature.copyFrom(oldMusculature)));
 
         event.getOriginal().invalidateCaps();
     }

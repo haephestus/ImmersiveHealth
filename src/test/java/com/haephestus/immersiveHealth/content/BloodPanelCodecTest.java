@@ -4,14 +4,17 @@ import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.sim.BloodPanel;
 import com.haephestus.immersiveHealth.sim.Starvation;
+import com.haephestus.immersiveHealth.sim.disease.Syndromes;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -49,6 +52,17 @@ class BloodPanelCodecTest {
         nutrition.setAtrophy(0.37);
         Micronutrients micros = new Micronutrients();
         return BloodPanel.from(nutrition, micros);
+    }
+
+    private static BloodPanel syndromeSample() {
+        Nutrition nutrition = new Nutrition();
+        nutrition.setProtein(48.25);
+        nutrition.setMaxProtein(60.0);
+        nutrition.setCarbohydrate(12.0);
+        nutrition.setFat(88.5);
+        nutrition.setAtrophy(0.37);
+        return BloodPanel.from(nutrition, new Micronutrients(), null,
+                Map.of(Syndromes.SEPSIS.id(), 0.75, Syndromes.RESPIRATORY.id(), 0.4));
     }
 
     @Test
@@ -194,6 +208,37 @@ class BloodPanelCodecTest {
             assertEquals(a.deficiency(), b.deficiency(), 1e-9);
             assertEquals(a.note(), b.note());
         }
+    }
+
+    @Test
+    @DisplayName("the wire round trip preserves the syndrome map")
+    void preservesSyndromes() {
+        BloodPanel decoded = roundTrip(syndromeSample());
+
+        assertEquals(0.75, decoded.syndromes().get(Syndromes.SEPSIS.id()), 1e-9);
+        assertEquals(0.4, decoded.syndromes().get(Syndromes.RESPIRATORY.id()), 1e-9);
+    }
+
+    @Test
+    @DisplayName("the NBT round trip preserves the syndrome map")
+    void nbtPreservesSyndromes() {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        BloodPanelCodec.writeToTag(tag, syndromeSample());
+
+        BloodPanel decoded = BloodPanelCodec.readFromTag(tag);
+
+        assertNotNull(decoded);
+        assertEquals(0.75, decoded.syndromes().get(Syndromes.SEPSIS.id()), 1e-9);
+        assertEquals(0.4, decoded.syndromes().get(Syndromes.RESPIRATORY.id()), 1e-9);
+    }
+
+    @Test
+    @DisplayName("a panel with no syndromes round trips as empty, never null")
+    void emptySyndromesRoundTrip() {
+        BloodPanel decoded = roundTrip(sample());
+
+        assertNotNull(decoded.syndromes());
+        assertTrue(decoded.syndromes().isEmpty());
     }
 
     @Test

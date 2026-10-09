@@ -67,23 +67,42 @@ public class ThirstEvents {
             // within the attack cooldown. It over-counts a player who runs away and it misses a
             // fight that never lands a hit; both are cheaper here than threading a real combat
             // tracker through the water model for a multiplier between 3.0 and 3.4.
-            Hydration.Activity activity = Hydration.Activity.of(
-                    player.getLastHurtByMob() != null || player.getAttackStrengthScale(0f) > 0f,
-                    !player.onGround() && !player.isInWater(),
-                    player.isSprinting(),
-                    player.getDeltaMovement().horizontalDistanceSqr() > 0.001);
+            //
+            // The attack-strength read is the one that bites: getAttackStrengthScale runs 0
+            // (just swung) to 1 (fully recharged), so the recovery window after a swing is
+            // "< 1f", not "> 0f". "> 0f" is true on every tick a player is not literally mid-
+            // swing-reset — i.e. effectively always — which classifies everyone as FIGHTING,
+            // applies the 3.4x reservoir multiplier permanently, and drains the body dry.
+            boolean fighting = player.getLastHurtByMob() != null
+                    || player.getAttackStrengthScale(0f) < 1.0f;
 
-            // Cold Sweat only *modulates* the drain; returns 1.0 when absent, so the two-tier
-            // system is fully functional standalone.
-            double hydrationDrain = Hydration.hydrationDrain(activity, IHConfig.HYDRATION_BASE_DRAIN.get())
+            // Sleep is RESTING for the water model too. Vanilla leaves the sprint flag set when
+            // a player enters a bed, so without this a sleeping player would be classified
+            // SPRINTING and sweat at 3x the resting rate all night — the same stale-flag defect
+            // the kinesis tick guards against.
+            boolean sleeping = player.isSleeping();
+
+            Hydration.Activity activity = Hydration.Activity.of(
+                    !sleeping && fighting,
+                    !sleeping && !player.onGround() && !player.isInWater(),
+                    !sleeping && player.isSprinting(),
+                    !sleeping && player.getDeltaMovement().horizontalDistanceSqr() > 0.001);
+
+            // The *baseline* drain, before the activity multiplier. Hydration.tick applies the
+            // activity multiplier itself (see Hydration.hydrationDrain), so multiplying here as
+            // well would square it — a sprinter would pay 9x the resting rate instead of 3x,
+            // and parkour 20x instead of 4.5x, which empties the reservoir fast enough that the
+            // symptom ladder collapses to EXHAUSTED regardless of what the player is actually
+            // doing.
+            //
+            // Cold Sweat, by contrast, *is* applied here: it is an external modifier on top of
+            // the model rather than a term inside it, and returns 1.0 when absent.
+            double baseDrain = IHConfig.HYDRATION_BASE_DRAIN.get()
                     * ColdSweatCompat.thirstDrainMultiplier(player);
 
-            Hydration.Symptom symptom = Hydration.tick(thirst, activity, hydrationDrain,
-                    new Hydration.DriveTuning(
-                            IHConfig.THIRST_REST_BASELINE.get(),
-                            IHConfig.THIRST_ACTIVITY_GAIN.get(),
-                            IHConfig.THIRST_DEFICIT_GAIN.get(),
-                            IHConfig.THIRST_RELAX_RATE.get()));
+            Hydration.Symptom symptom = Hydration.tick(thirst, activity, baseDrain,
+                    new Hydration.PercolationTuning(
+                            IHConfig.HYDRATION_PERCOLATION_RATE.get()));
 
             express(symptom, player);
             syncToClient(player, thirst, symptom);
@@ -114,7 +133,12 @@ public class ThirstEvents {
 
         IHNetwork.sendHydration(serverPlayer,
                 thirst.getHydrationFraction(),
-                thirst.getThirstFraction(),
+                // The visible drive, not the raw fast pool (D-050): osmolality tempered by the
+                // pool's relief. Sending the pool alone would show the player "water in my
+                // mouth" and hide the deficit that is actually making them dizzy.
+                Hydration.driveFraction(
+                        Hydration.deficit(thirst.getHydration(), thirst.getMaxHydration()),
+                        thirst.getThirstFraction()),
                 symptom.ordinal());
     }
 
@@ -151,11 +175,17 @@ public class ThirstEvents {
      * <p><b>Reading {@link MobEffects#CONFUSION} as nausea.</b> Under this project's Parchment
      * mappings there is no {@code MobEffects.NAUSEA}: {@code CONFUSION} <em>is</em> the effect
      * registered as {@code minecraft:nausea} (packed colour {@code 0x553D80}), verified by
-     * disassembling {@code MobEffects}. So the same field is used for the queasiness of a dry
-     * throat and for the dizziness of falling blood volume, and "nausea" and "confusion" cannot
-     * be two different tiers of the same ladder. Dizziness therefore uses {@link
-     * MobEffects#BLINDNESS}, which is both the closest vanilla proxy for a spinning head and
-     * stronger, so the tiers stay visually distinct.
+     * disassembling {@code MobEffects}. So the same field is used for the queasiness of falling
+     * blood volume and for the sickness of collapse, and "nausea" and "confusion" cannot be two
+     * different tiers of the same ladder. Dizziness therefore uses {@link MobEffects#BLINDNESS},
+     * which is both the closest vanilla proxy for a spinning head and stronger, so the tiers stay
+     * visually distinct.
+     *
+     * <p><b>Nausea does not start until DIZZY.</b> The two mouth tiers are warnings, not
+     * punishments — they carry no queasiness at all. Nausea is the symptom players notice and
+     * blame on the mod, so it is held back until circulating volume has actually fallen
+     * ({@link Hydration#DIZZY_DRIVE}), which is the point at which "the room is spinning" is the
+     * physically honest reading. An earlier onset made a merely dry body feel seasick.
      *
      * <p><b>Strength is a threshold, not a scale — this is a real limitation, not a shortcut.</b>
      * {@link MobEffectInstance}'s amplitude is an {@code int} at whole levels: there is no such
@@ -178,19 +208,20 @@ public class ThirstEvents {
         switch (symptom) {
             case NONE -> { }
 
-            // Rising concentration. Queasiness is the weakest tier and nothing that stops play.
-            case DRY_THROAT -> nausea(player, nausea, 100, 0);
+            // Rising concentration, mouth only. Deliberately no effect: a dry throat is a warning
+            // on the panel, not a debuff, and it does NOT carry queasiness — see the class note
+            // on why nausea is held back to DIZZY.
+            case DRY_THROAT -> { }
 
             // A throat dry long enough to hurt. Appetite loss is the honest second signal: a
-            // cough and a dry mouth both put you off food.
-            case DRY_COUGH -> {
-                nausea(player, nausea, 120, 0);
-                scaled(player, MobEffects.HUNGER, ladder, 120, 0);
-            }
+            // cough and a dry mouth both put you off food. Still no nausea — the body is
+            // uncomfortable but the blood is not yet concentrated enough to make it sick.
+            case DRY_COUGH -> scaled(player, MobEffects.HUNGER, ladder, 120, 0);
 
-            // Falling circulating volume. The darkening/tunnelling of BLINDNESS reads as the
-            // room spinning far better than queasiness does, and confusion-level queasiness at
-            // a higher amplitude makes it something the player cannot simply ignore.
+            // Falling circulating volume. This is where queasiness starts, and it is finally
+            // justified: the darkening/tunnelling of BLINDNESS reads as the room spinning, and
+            // confusion-level queasiness at a higher amplitude makes it something the player
+            // cannot simply ignore.
             case DIZZY -> {
                 nausea(player, nausea, 200, 0);
                 scaled(player, MobEffects.BLINDNESS, ladder, 60, 0);
@@ -273,6 +304,14 @@ public class ThirstEvents {
 
         DrinkEffects.apply(player, def, IHConfig.DIRTY_WATER_SICKNESS_CHANCE.get());
 
+        // The water goes to the disease model on its own terms, not gated by the queasiness roll
+        // above: how dirty the drink is decides whether a water-borne disease can take hold, and
+        // that must not flicker on and off with the nausea slider. A purified drink is skipped
+        // outright rather than left to a zero seed chance.
+        if (!def.isClean()) {
+            DiseaseEvents.exposeContaminatedDrink(player, 1.0, 1.0 - def.purity);
+        }
+
         // Spend a charge last, and only after the effects landed: if shrinking throws we would
         // rather the player got their water than lose it.
         DrinkEffects.consume(stack, def, player);
@@ -324,6 +363,9 @@ public class ThirstEvents {
             // Shared with the item-drink path so one slider governs queasiness everywhere.
             DrinkEffects.applyIllness(player);
         }
+        // Offered to the disease model whether or not the queasiness fired: raw water is fully
+        // contaminated, and the disease's own seed chance decides if it takes hold.
+        DiseaseEvents.exposeContaminatedDrink(player, 1.0, 1.0);
         return true;
     }
 }
