@@ -135,9 +135,11 @@
   ConditionEvent for downstream ImmersiveZombies consumption.
 - **Stamina bridge**: `CoreApi.registerStaminaProvider` + the capability shim
   `declareProvider` (intent mapping only; full Core-token exposure is a later slice).
-- **16 Survival Instinct items** wired to their real classes (`content.instinct`);
-  the four food items carry real nutrition via `Foods.*`. 50 gameplay items remain
-  unported (staged, per D-020).
+- **16 Survival Instinct items** wired to their real classes (`content.instinct`) and
+  reachable in the creative tabs (D-046): the four food items in `hospital`, the twelve
+  medical shells in `staged`; tab drift is enforced at client setup. The four food items
+  carry vanilla `Foods.*` nutrition; IH-tabulated nutrient/hydration rows are a separate
+  slice. 50 gameplay items remain unported (staged, per D-020).
 
 ## Still open
 

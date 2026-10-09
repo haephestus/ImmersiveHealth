@@ -6,8 +6,10 @@ import com.haephestus.immersiveHealth.client.menu.BloodPanelMenu;
 import com.haephestus.immersiveHealth.client.menu.NutrientMenu;
 import com.haephestus.immersiveHealth.client.screens.NutrientScreen;
 import com.haephestus.immersiveHealth.content.ImmersiveHealthIds;
+import com.haephestus.immersiveHealth.content.IHContentChecks;
 import com.haephestus.immersiveHealth.content.MenuTypes;
 import com.haephestus.immersiveHealth.content.ModBlockEntities;
+import com.haephestus.immersiveHealth.content.ModTabs;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraftforge.api.distmarker.Dist;
@@ -30,6 +32,10 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            // The working/staged/hidden split is maintained by hand; fail loudly if it
+            // drifts (a registered item in no tab, or a tab entry that is not registered).
+            IHContentChecks.verifyTabs(ModTabs.workingItems(), ModTabs.stagedItems(),
+                    ModTabs.hiddenItems());
             BlockEntityRenderers.register(ModBlockEntities.IH_GEO.get(), IHGeoBlockRenderer::new);
             MenuScreens.<NutrientMenu, NutrientScreen>register(
                     MenuTypes.NUTRIENT_MENU.get(), NutrientScreen::new);

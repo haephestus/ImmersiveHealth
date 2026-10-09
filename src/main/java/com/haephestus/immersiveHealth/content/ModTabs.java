@@ -34,8 +34,8 @@ import net.minecraftforge.registries.RegistryObject;
  * working" content indistinguishable from working content in the first place.
  *
  * <p><b>Lang keys.</b> Both tabs need {@code itemGroup.immersivehealth.*} entries or they
- * render as raw keys — the missing-tab-icon and raw-key symptoms have the same root cause,
- * so both keys are asserted in {@link IHContentChecks}.
+ * render as raw keys — the missing-tab-icon and raw-key symptoms have the same root cause.
+ * IHContentChecks does not assert lang keys; it asserts tab membership only.
  *
  * <p>Client-only, hence {@code value = Dist.CLIENT}. The {@code REGISTRY} is still
  * registered from the common entry point: a tab's existence is a registry fact even though
@@ -80,7 +80,13 @@ public final class ModTabs {
             ModItems.PLUNGPURIFYING_BUCKET.get(),
             ModItems.PNEROUS_BUCKET.get(),
             ModItems.PROTOPLASMBLOCKER_BUCKET.get(),
-            ModItems.PTARGETPROTEIN_BUCKET.get());
+            ModItems.PTARGETPROTEIN_BUCKET.get(),
+            // Survival Instinct food — consumable with real nutrition (Foods.*), so it
+            // is working content and lives with the rest of the working tab.
+            ModItems.CHOCOLATE_BAR.get(),
+            ModItems.MILK.get(),
+            ModItems.TOMATO_SOUP.get(),
+            ModItems.ORANGE.get());
     }
 
     /** Registered-but-inert content. See the class comment for how to promote an item. */
@@ -148,7 +154,38 @@ public final class ModTabs {
             ModItems.RIBAVIRINSYRINGE.get(),
             ModItems.STATEDETECTOR.get(),
             ModItems.SURGICALINSTRUMENTS.get(),
-            ModItems.TARGETAGENT.get());
+            ModItems.TARGETAGENT.get(),
+            // --- 12 Survival Instinct medical items (real classes, effects not wired) ---
+            // Ported with their actual classes rather than plain Items, but still shells:
+            // bandages that do not heal and syringes that do not inject are exactly the
+            // "not yet working" content STAGED exists for. Promote individually as each
+            // gains behaviour.
+            ModItems.ANTIBIOTICS.get(),
+            ModItems.MORPHINE_SYRINGE.get(),
+            ModItems.MORPHINE_INJECTOR.get(),
+            ModItems.ADRENALINE_SYRINGE.get(),
+            ModItems.ADRENALINE_INJECTOR.get(),
+            ModItems.BANDAGE.get(),
+            ModItems.HOMEMADE_BANDAGE.get(),
+            ModItems.SURVIVAL_MEDKIT.get(),
+            ModItems.MEDKIT_BAG.get(),
+            ModItems.ANALGESIC.get(),
+            ModItems.ALCOHOL_WIPES.get(),
+            ModItems.BLOOD_SYRINGE.get());
+    }
+
+    /**
+     * Registered items that are never meant to be picked up.
+     *
+     * <p>Currently only the two tab icons, which exist so the tabs have a stable
+     * purpose-built icon instead of borrowing an item model. They are registered because a
+     * {@code CreativeModeTab} icon is an {@link ItemStack}, and the check must not flag them
+     * as "registered but in no tab".
+     */
+    public static List<Item> hiddenItems() {
+        return List.of(
+            ModItems.TAB_ICON_HOSPITAL.get(),
+            ModItems.TAB_ICON_STAGED.get());
     }
 
     /** Working content. Survives into the finished mod. */

@@ -24,7 +24,7 @@ import java.util.Set;
  * produces a wrong client with no crash, and that is worse than a loud failure in dev. The
  * check is cheap — one pass over the item registry at client setup.
  */
-final class IHContentChecks {
+public final class IHContentChecks {
 
     private IHContentChecks() {
     }
@@ -32,12 +32,15 @@ final class IHContentChecks {
     /**
      * @param working items listed in the {@code hospital} tab
      * @param staged  items listed in the {@code staged} tab
+     * @param hidden  registered items that exist only to be referenced (tab icons);
+     *                exempt from the reachability invariant, but must still be registered
      */
-    static void verifyTabs(List<Item> working, List<Item> staged) {
+    public static void verifyTabs(List<Item> working, List<Item> staged, List<Item> hidden) {
         List<String> problems = new ArrayList<>();
 
         Set<Item> inWorking = new LinkedHashSet<>(working);
         Set<Item> inStaged = new LinkedHashSet<>(staged);
+        Set<Item> inHidden = new LinkedHashSet<>(hidden);
 
         // An item in both tabs shows up twice in the creative screen.
         for (Item item : inWorking) {
@@ -47,8 +50,9 @@ final class IHContentChecks {
         }
 
         // Every registered mod item must be reachable, or it is invisible content.
+        // Tab icons are the deliberate exception: they exist to be referenced, not picked up.
         for (Item item : ModItems.all()) {
-            if (!inWorking.contains(item) && !inStaged.contains(item)) {
+            if (!inWorking.contains(item) && !inStaged.contains(item) && !inHidden.contains(item)) {
                 problems.add("registered but in no tab: " + name(item));
             }
         }
@@ -62,6 +66,11 @@ final class IHContentChecks {
         for (Item item : inStaged) {
             if (!ModItems.all().contains(item)) {
                 problems.add("listed in staged but not registered: " + name(item));
+            }
+        }
+        for (Item item : inHidden) {
+            if (!ModItems.all().contains(item)) {
+                problems.add("listed as hidden but not registered: " + name(item));
             }
         }
 

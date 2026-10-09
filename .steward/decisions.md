@@ -1280,3 +1280,39 @@ raw jar through a proper reobf userdev flow. The run/mods jar being dev-mapped m
 Core change requires `publishToMavenLocal` (raw) then re-staging (automatic via the task
 dependency) before dev runs pick it up — version bumps change nothing about this
 mechanics, they only force consumers to re-resolve.
+
+## D-046 — The 16 ported Survival Instinct items are reachable in the creative tabs; tab drift is now enforced at client setup
+
+**Symptom.** The D-043 port registered the 16 Survival Instinct items (12 medical shells,
+4 food) in the item registry, but no creative tab listed any of them. They existed only
+via `/give` — invisible until a player reported a missing icon, exactly the failure
+`IHContentChecks` was written to catch.
+
+**Root cause.** The items were added to `ModItems` (the registry) but never to either tab's
+`displayItems`. The working/staged split is maintained by hand — one line in ModItems, one
+line in a tab list — and the guardrail that was supposed to catch that drift,
+`IHContentChecks.verifyTabs`, had **no caller**. It was dead code from the start: nothing
+invoked it, so "registered but in no tab" was never asserted.
+
+**Decision.** Two parts, both on the client/display side — no registry changes:
+- The 16 items join the tabs by the same rule as everything else. The four food items
+  (chocolate_bar, milk, tomato_soup, orange) are consumable with real nutrition
+  (`Foods.*`), so they are working content and go in the `hospital` tab. The twelve
+  medical items carry real classes but no behaviour yet, so they are exactly the
+  "not yet working" content `staged` exists for — they go there, and promote one by one
+  as their effect wiring lands.
+- `verifyTabs` is wired into client setup (behind `enqueueWork`, with the block/screen
+  registrations), and its invariant now admits a `hidden` set: the two tab icons are
+  registered items that exist only to be referenced by the tab icon stacks, never picked
+  up, and the check must not flag them. The tab lists feed the check directly, so the
+  check verifies the actual display contents rather than a second copy.
+
+**Why hidden, not "just register fewer items".** A CreativeModeTab icon renders an
+ItemStack; the tabs already use purpose-built icon sprites (`tab_icon_hospital`,
+`tab_icon_staged`) and those must be registered items regardless of whether a player can
+obtain them. Explicitly listing them in the check is the honest version of an exclusion.
+
+**What this does not decide.** The four food items carry vanilla `Foods.*` nutrition; a
+row in IH's own nutrient/hydration tables (`NutritionValues.byKey`, default drink items)
+is a separate slice and deliberately out of scope here. The stale class comment claiming
+`IHContentChecks` asserts lang keys was corrected — it asserts tab membership only.
