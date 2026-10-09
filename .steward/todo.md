@@ -137,9 +137,11 @@
   `declareProvider` (intent mapping only; full Core-token exposure is a later slice).
 - **16 Survival Instinct items** wired to their real classes (`content.instinct`) and
   reachable in the creative tabs (D-046): the four food items in `hospital`, the twelve
-  medical shells in `staged`; tab drift is enforced at client setup. The four food items
-  carry vanilla `Foods.*` nutrition; IH-tabulated nutrient/hydration rows are a separate
-  slice. 50 gameplay items remain unported (staged, per D-020).
+  medical shells in `staged`; tab drift is enforced at client setup. They carry flat
+  `item/generated` assets and lang keys ported from upstream (D-047) — the MCreator
+  pseudo-3D `custom/*` models were not ported (GeckoLib would be the route if wanted). The
+  four food items carry vanilla `Foods.*` nutrition; IH-tabulated nutrient/hydration rows
+  are a separate slice. 50 gameplay items remain unported (staged, per D-020).
 
 ## Still open
 

@@ -1316,3 +1316,48 @@ obtain them. Explicitly listing them in the check is the honest version of an ex
 row in IH's own nutrient/hydration tables (`NutritionValues.byKey`, default drink items)
 is a separate slice and deliberately out of scope here. The stale class comment claiming
 `IHContentChecks` asserts lang keys was corrected — it asserts tab membership only.
+
+## D-047 — The 16 ported Survival Instinct items get flat upstream item assets and lang keys
+
+**Symptom.** After D-046 made the 16 ported items reachable, every one rendered as the
+red/purple missing-model checkerboard in the creative tabs.
+
+**Root cause.** The D-043 port registered the 16 items with **no item assets at all** — no
+`models/item/*.json`, no `textures/item/*.png` — and no `item.immersivehealth.*` lang keys.
+The items had real classes and (for the four food items) real `Foods.*` nutrition, but
+nothing that resolves a sprite. They were invisible before D-046, so the gap had never been
+visible; D-046 exposed it and the client's `ModelBakery` logged `Unable to load model:
+'immersivehealth:<name>#inventory'` for all sixteen.
+
+**Source of truth.** Upstream `survival_instinct-1.0.2-forge-1.20.1.jar`, present locally
+in the Day44 modpack and in `ImmersiveGear/sample mods/`. Its item names match IH's registry
+names (that was the point of the D-043 naming), so the assets port name-for-name.
+
+**What upstream actually ships.** Three of the sixteen are plain `item/generated` models
+(`orange`, `chocolate_bar`, `alcohol_wipes`). The other thirteen use MCreator
+`custom/<name>` element models — extruded pseudo-3D shelf models, 4–9 KB of elements each,
+built on `survival_instinct:block/*` textures. The sprite files also carry upstream naming
+quirks: `antibiotic.png` (singular) for `antibiotics`, `medkit.png`/`medkit_survival.png`
+for `medkit_bag`/`survival_medkit`, the `adrenaline_inyector.png` typo, and shared sprites
+for `morphine_injector` (uses the syringe sprite) and `homemade_bandage` (uses `bandage`).
+
+**Decision.** Port flat, house-consistent assets for all sixteen:
+- `models/item/<name>.json` = `item/generated` with `layer0` at IH's own registry name.
+  This is exactly the convention the 61 staged items already state ("all 61 use vanilla
+  item/generated, no geo"), so the 16 now render the same way as the rest of the port.
+- The sprite each model references is copied from upstream into
+  `textures/item/<name>.png` under the IH registry name, duplicating shared sprites where
+  upstream reused one (`morphine_injector`, `homemade_bandage`, `adrenaline_injector`).
+- Display names are mirrored from upstream `en_us` (including "Disinfected Bandages" for
+  `bandage` and "Painkiller" for `analgesic`) and added alphabetically to IH's `en_us.json`.
+
+**Not ported: the MCreator `custom/*` models.** They depend on MCreator's custom model
+loader classes shipped inside the upstream jar. Importing a mod's runtime model loader to
+reproduce a pseudo-3D look is not something IH does; if the 3D presentation is ever wanted,
+it belongs on IH's own GeckoLib pipeline (the same machinery the ported H&D blocks already
+use), not on borrowed MCreator plumbing.
+
+**What this does not decide.** 3D fidelity for these items (flat sprites for now); the
+upstream `block/*` textures are unused; `zh_cn.json` is not populated for these sixteen —
+a missing zh key falls back to `en_us` at runtime, matching the file's existing partial
+translation coverage.
