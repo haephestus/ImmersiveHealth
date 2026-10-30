@@ -274,8 +274,11 @@ public final class ModItems {
             medication("dextromethorphan", MedicationType.DEXTROMETHORPHAN, Form.ORAL_LIQUID);
     public static final RegistryObject<Item> FESTERBLOCKERINJECTION =
             medication("festerblockerinjection", null, Form.INJECTION);
-    public static final RegistryObject<Item> IBRU = medication("ibru", MedicationType.IBUPROFEN, Form.TABLET);
-    public static final RegistryObject<Item> IBUPROFEN = medication("ibuprofen", MedicationType.IBUPROFEN, Form.TABLET);
+    // Ibuprofen, one substance two roles (the LAMIVUDINE / LAMIVUDINEPOWDER pattern):
+    // ibru is the powder stock and ibuprofen the taken pill, so the pair is not
+    // two identical tablets. ibru's art is the amber powder heap (generator: ibru.png).
+    public static final RegistryObject<Item> IBRU = medication("ibru", MedicationType.IBUPROFEN, Form.POWDER);
+    public static final RegistryObject<Item> IBUPROFEN = medication("ibuprofen", MedicationType.IBUPROFEN, Form.CAPSULE);
     public static final RegistryObject<Item> LAMIVUDINE = medication("lamivudine", MedicationType.LAMIVUDINE, Form.CAPSULE);
     public static final RegistryObject<Item> LAMIVUDINEPOWDER =
             medication("lamivudinepowder", MedicationType.LAMIVUDINE, Form.POWDER);

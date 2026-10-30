@@ -29,6 +29,10 @@ Sprites produced into  src/main/resources/assets/immersivehealth/textures/item/:
   anticoagulant     the same empty bottle flat with a blue content window
   zombicideantiseruminjection the same empty bottle flat with a brown content
                      window: the antiserum injection bottle
+  ibru              the lamivudine powder mound recolored to ibuprofen's amber:
+                     ibru is the substance's powder role (the LAMIVUDINE /
+                     LAMIVUDINEPOWDER pattern), so its art loses the banded
+                     tablet look and reads as a powder heap
 
 Regeneration is safe: every sprite is derived deterministically (fixed pixel map,
 no RNG) and overwrites only its own file.
@@ -218,9 +222,30 @@ def draw_capsule_flat(ramp_a, ramp_b):
     return _recolor_ramp(px, lambda x, y: ramp_a if (x - y) > mid else ramp_b)
 
 
+def draw_ibru_powder_flat():
+    """ibru.png — the lamivudine powder mound recolored to ibuprofen's amber.
+
+    ibru is the substance's POWDER role (the lamivudine/lamivudinepowder pattern:
+    one powder stock, one capsule), so its art has to read as a powder heap, not
+    the banded tablet it shipped as. Source sprite: lamivudinepowder's mound —
+    the established powder silhouette in this set. Ramp: orange sampled straight
+    off ibuprofen's capsule bands so the pair stays one hue, and the outline
+    darkens through the ramp's shadow (the _recolor_ramp contract)."""
+    src, w, h = read_png(os.path.join(OUT, "lamivudinepowder.png"))
+    assert (w, h) == (16, 16)
+    px = [[tuple(p) for p in row] for row in src]
+    IBU = ((96, 57, 20), (182, 110, 45), (228, 178, 105))
+    return _recolor_ramp(px, lambda x, y: IBU)
+
+
 PURPLE = ((90, 40, 130), (150, 80, 190), (205, 150, 235))
 RED = ((90, 16, 28), (160, 30, 40), (225, 80, 80))
 WHITE = ((170, 172, 182), (225, 225, 230), (255, 255, 255))
+
+def draw_pill_flat(ramp):
+    src, w, h = read_png(os.path.join(OUT, "ibuprofen.png"))
+    px = [[tuple(p) for p in row] for row in src]
+    return _recolor_ramp(px, lambda x, y: ramp)
 
 
 def draw_medicine_bottle_flat(dark, light):
@@ -517,6 +542,7 @@ SPRITES = {
     "inject_adrenaline.png": (draw_adrenaline_syringe_sheet, 64),
     "pill.png": (draw_pill_flat_default, 16),
     "capsule.png": (draw_capsule_flat_default, 16),
+    "ibru.png": (draw_ibru_powder_flat, 16),
     "medicine_bottle.png": (draw_medicine_bottle_flat_default, 16),
     "oral_liquid_bottle.png": (draw_oral_liquid_bottle_flat_default, 16),
     "metronidazoleoralliquidbottle.png": (draw_pink_oral_liquid_bottle_flat, 16),
