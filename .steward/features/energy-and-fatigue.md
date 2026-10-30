@@ -6,24 +6,13 @@
 > Files: `sim/Kinesis.java`, `capabilities/Stamina.java`, `capabilities/Endurance.java`, `capabilities/Musculature.java`, `physiology/ConditionTracker.java`, `events/KinesisEvents.java`, `events/CombatEvents.java`, `compat/parcool/ParCoolActionHandler.java`, `config/IHConfig.java`
 
 ## Goals
-- [x] **Stamina** is the fast anaerobic pool (glucose-fed): explosive work only, and it is what
-      allows *true* sprint speed.
-- [x] **Endurance** is the slow aerobic reserve (fat-fed, beta-oxidation): carries sub-maximal
-      work. Its capacity scales with conditioning from ~10 min to ~one Better Days day of
-      continuous jog, with a **hard upper bound** no fitness can pass.
-- [x] **Speed is the readout of which fuel is active**, not a potion icon:
-      anaerobic → full sprint; aerobic → jog (≈ −15% at unfit, easing toward ≈ −3% at elite);
-      both empty → exhausted (0.70 speed modifier, replacing the old Slowness potion).
-- [x] **Recovery is additive, never gated.** Stamina regens from rest **+ water + glucose**;
-      endurance from rest **+ eating + sleeping well**. No single one is a blocker.
-- [x] **Central `Fatigue`** is its own body-wide system: a debuff that accumulates from sleep
-      debt, insufficient rest, dehydration and sustained exertion, and does not clear by simply
-      standing still.
-- [x] `Musculature` per-group conditioning trains by use and decays by disuse; **running reads
-      `CHEST` + `LEGS`**.
-- [x] One shared drain helper replaces the three `drainStaminaThenEndurance` copies
-      (`KinesisEvents`, `CombatEvents`, `ParCoolActionHandler`) — they currently disagree on the
-      spill ratio.
+- [x] **Stamina** is the fast anaerobic pool (glucose-fed): explosive work only, and it is what allows *true* sprint speed.
+- [x] **Endurance** is the slow aerobic reserve (fat-fed, beta-oxidation): carries sub-maximal work. Its capacity scales with conditioning from ~10 min to ~one Better Days day of continuous jog, with a **hard upper bound** no fitness can pass.
+- [x] **Speed is the readout of which fuel is active**, not a potion icon: anaerobic → full sprint; aerobic → jog (≈ −15% at unfit, easing toward ≈ −3% at elite); both empty → exhausted (0.70 speed modifier, replacing the old Slowness potion).
+- [x] **Recovery is additive, never gated.** Stamina regens from rest **+ water + glucose**; endurance from rest **+ eating + sleeping well**. No single one is a blocker.
+- [x] **Central `Fatigue`** is its own body-wide system: a debuff that accumulates from sleep debt, insufficient rest, dehydration and sustained exertion, and does not clear by simply standing still.
+- [x] `Musculature` per-group conditioning trains by use and decays by disuse; **running reads `CHEST` + `LEGS`**.
+- [x] One shared drain helper replaces the three `drainStaminaThenEndurance` copies (`KinesisEvents`, `CombatEvents`, `ParCoolActionHandler`), which disagreed on the spill ratio — now `sim.Kinesis.spend`.
 
 ## Scope
 - In: the two fuel pools, their recovery, conditioning/training, central fatigue, speed tiering,

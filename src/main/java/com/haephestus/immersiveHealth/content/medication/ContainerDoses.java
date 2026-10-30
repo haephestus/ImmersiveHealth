@@ -31,8 +31,12 @@ public final class ContainerDoses {
 
     /** The doses currently in the container; an absent tag reads as 0 (an empty container). */
     public static int read(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
-        return tag == null ? 0 : tag.getInt(TAG);
+        return read(stack.getTag());
+    }
+
+    /** Tag-level twin of {@link #read(ItemStack)} — the one place the absent-means-zero rule lives. */
+    public static int read(CompoundTag tag) {
+        return tag == null ? 0 : Math.max(0, tag.getInt(TAG));
     }
 
     /**
@@ -45,19 +49,37 @@ public final class ContainerDoses {
      * reads, the same one integer.
      */
     public static int readOrFull(ItemStack stack, int capacity) {
-        CompoundTag tag = stack.getTag();
+        return readOrFull(stack.getTag(), capacity);
+    }
+
+    /** Tag-level twin of {@link #readOrFull(ItemStack, int)} — the absent-means-full rule. */
+    public static int readOrFull(CompoundTag tag, int capacity) {
         return tag == null || !tag.contains(TAG) ? capacity : Math.max(0, tag.getInt(TAG));
     }
 
     /** Writes the dose count. Zero keeps the tag rather than stripping it — harmless either way. */
     public static void write(ItemStack stack, int doses) {
-        stack.getOrCreateTag().putInt(TAG, Math.max(0, doses));
+        write(stack.getOrCreateTag(), doses);
+    }
+
+    /** Tag-level twin of {@link #write(ItemStack, int)}: writes into an existing tag. */
+    public static void write(CompoundTag tag, int doses) {
+        tag.putInt(TAG, Math.max(0, doses));
     }
 
     /** Subtracts one dose, clamped at zero; returns the count left afterwards. */
     public static int decrement(ItemStack stack) {
         int left = Math.max(0, read(stack) - 1);
         write(stack, left);
+        return left;
+    }
+
+    /** Tag-level twin of {@link #decrement(ItemStack)}: reads through {@link #read(CompoundTag)}. */
+    public static int decrement(CompoundTag tag) {
+        int left = Math.max(0, read(tag) - 1);
+        if (tag != null) {
+            write(tag, left);
+        }
         return left;
     }
 
@@ -68,6 +90,15 @@ public final class ContainerDoses {
     public static int decrementOrFull(ItemStack stack, int capacity) {
         int left = Math.max(0, readOrFull(stack, capacity) - 1);
         write(stack, left);
+        return left;
+    }
+
+    /** Tag-level twin of {@link #decrementOrFull(ItemStack, int)} — the shelf-fresh drain rule. */
+    public static int decrementOrFull(CompoundTag tag, int capacity) {
+        int left = Math.max(0, readOrFull(tag, capacity) - 1);
+        if (tag != null) {
+            write(tag, left);
+        }
         return left;
     }
 }

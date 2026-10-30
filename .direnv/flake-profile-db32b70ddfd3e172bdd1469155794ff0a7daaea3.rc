@@ -41,7 +41,7 @@ NIX_CC='/nix/store/qd70v8g0561vm8m33kmnp79z00cgyi5n-gcc-wrapper-15.2.0'
 export NIX_CC
 NIX_CC_WRAPPER_TARGET_HOST_x86_64_unknown_linux_gnu='1'
 export NIX_CC_WRAPPER_TARGET_HOST_x86_64_unknown_linux_gnu
-NIX_CFLAGS_COMPILE=' -frandom-seed=nj6yijff5q -isystem /nix/store/mfg02prkjhwv8z6z36b953h8k34dcfwc-openjdk-17.0.18+8/include -isystem /nix/store/c3pl7bqrx3d2rc3dh98z6yaj0mv1p52g-openjdk-21.0.10+7/include -isystem /nix/store/mfg02prkjhwv8z6z36b953h8k34dcfwc-openjdk-17.0.18+8/include -isystem /nix/store/c3pl7bqrx3d2rc3dh98z6yaj0mv1p52g-openjdk-21.0.10+7/include'
+NIX_CFLAGS_COMPILE=' -frandom-seed=k3dqp2j85f -isystem /nix/store/mfg02prkjhwv8z6z36b953h8k34dcfwc-openjdk-17.0.18+8/include -isystem /nix/store/c3pl7bqrx3d2rc3dh98z6yaj0mv1p52g-openjdk-21.0.10+7/include -isystem /nix/store/mfg02prkjhwv8z6z36b953h8k34dcfwc-openjdk-17.0.18+8/include -isystem /nix/store/c3pl7bqrx3d2rc3dh98z6yaj0mv1p52g-openjdk-21.0.10+7/include'
 export NIX_CFLAGS_COMPILE
 NIX_ENFORCE_NO_NATIVE='1'
 export NIX_ENFORCE_NO_NATIVE
@@ -49,7 +49,7 @@ NIX_HARDENING_ENABLE='bindnow format fortify fortify3 libcxxhardeningfast pic re
 export NIX_HARDENING_ENABLE
 NIX_LD='/nix/store/fjkx1l5cnskzrqacf08z7i8z17256w0j-glibc-2.42-61/lib/ld-linux-x86-64.so.2'
 export NIX_LD
-NIX_LDFLAGS='-rpath /home/harbinger/IdeaProjects/ImmersiveHealth/outputs/out/lib '
+NIX_LDFLAGS='-rpath /mnt/nixfiles/projects/ImmersiveHealth/outputs/out/lib '
 export NIX_LDFLAGS
 NIX_LD_LIBRARY_PATH='/nix/store/si4q3zks5mn5jhzzyri9hhd3cv789vlm-gcc-15.2.0-lib/lib:/nix/store/wbyqkb1vpm41s4jb8pv0i9h4jv08xdrv-openssl-3.6.1/lib:/nix/store/ixhlv41i2wpl84xgjcks061dz4yssbg3-zlib-1.3.2/lib:/nix/store/fdqacryg2w9kiwb94c9rzfsyff4im8xj-libglvnd-1.7.0/lib:/nix/store/5ilqrggrwi88yvq9mn0n7m8r9z0pnx31-glu-9.0.3/lib:/nix/store/mf8hcjkpc4a28rqp1x00h213glmz0fpd-glfw-3.4/lib:/nix/store/ind838l07r4zgccwhl0vmg45z94vs0fj-mesa-26.0.5/lib:/nix/store/ysbyz6zabjcg078ssp4l58mhgbr57pbz-wayland-1.24.0/lib:/nix/store/5m91jqg1526jzsahrgmd37k4ml3nc5l4-libx11-1.8.13/lib:/nix/store/n1ykqk7ibmp4h5r4x5fng4cn9wjlgj9y-libxext-1.3.7/lib:/nix/store/917cm887c5gz2c56ihys80mf2g8fkjj0-libxcursor-1.2.3/lib:/nix/store/8crm1m4x7xqq7nsp9p1war9scj2pjry3-libxrandr-1.5.5/lib:/nix/store/wnl69g3p3cb415xxxz09hfvrj624fg18-libxi-1.8.2/lib:/nix/store/lf8zr1p4x09ws3kk9szzs48ixivw084s-libxinerama-1.1.6/lib:/nix/store/0nfx261ky9j34zx39p7mymiv5s2dznlk-libxxf86vm-1.1.7/lib:/nix/store/l00ir5q20dd0hjc7v9r7x86wwm8j3ans-libxtst-1.2.5/lib'
 export NIX_LD_LIBRARY_PATH
@@ -144,7 +144,7 @@ name='mc-mod-devshell-1.20.1-jdk17-env'
 export name
 nativeBuildInputs=''
 export nativeBuildInputs
-out='/home/harbinger/IdeaProjects/ImmersiveHealth/outputs/out'
+out='/mnt/nixfiles/projects/ImmersiveHealth/outputs/out'
 export out
 outputBin='out'
 outputDev='out'
@@ -175,7 +175,7 @@ preConfigurePhases=' updateAutotoolsGnuConfigScriptsPhase'
 declare -a preFixupHooks=('_moveToShare' '_multioutDocs' '_multioutDevs' )
 preferLocalBuild='1'
 export preferLocalBuild
-prefix='/home/harbinger/IdeaProjects/ImmersiveHealth/outputs/out'
+prefix='/mnt/nixfiles/projects/ImmersiveHealth/outputs/out'
 declare -a propagatedBuildDepFiles=('propagated-build-build-deps' 'propagated-native-build-inputs' 'propagated-build-target-deps' )
 propagatedBuildInputs=''
 export propagatedBuildInputs
@@ -204,6 +204,7 @@ echo "    jdt-language-server on PATH for Neovim (jdtls runs on JDK21)"
 echo "    LOMBOK_JAR=$LOMBOK_JAR"
 echo "    JDTLS_BUNDLES_DIR=$JDTLS_BUNDLES_DIR  (nvim-dap/java-debug bundles)"
 echo "    Launch the IDE from here with: idea-oss   (inherits this env)"
+echo "    IntelliJ SDKs: ~/.jdks/jdk17 (1.20.1) | ~/.jdks/jdk21 (1.21+) — Project SDK + Gradle JVM"
 '
 export shellHook
 stdenv='/nix/store/w708nqm6lvvikrq8d3x45g96hzfij0r8-stdenv-linux'

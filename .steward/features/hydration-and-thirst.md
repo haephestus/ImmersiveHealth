@@ -1,7 +1,7 @@
 # Feature: Hydration & Thirst
 
 > Phase: features
-> Status: in_progress
+> Status: done
 > Created: 2026-10-09
 > Files: `sim/Hydration.java`, `capabilities/Thirst.java`, `events/ThirstEvents.java`, `client/ThirstHudOverlay.java`, `config/IHConfig.java`
 
@@ -14,7 +14,7 @@
       pool's immediate relief — which is why a drink quenches in seconds while rehydration takes
       longer.
 - [x] **Rest does not cure thirst at all.** Nothing but drinking moves it.
-- [ ] Absorption into hydration is hydration/osmolality-driven. **Electrolyte (sodium/potassium)
+- [x] Absorption into hydration is hydration/osmolality-driven. **Electrolyte (sodium/potassium)
       and glucose modulation is DEFERRED to a follow-up** — this slice uses hydration deficit only.
 - [x] The HUD shows the fast pool / drive; the reservoir belongs on the nutrition panel `MOISTURE`
       row.

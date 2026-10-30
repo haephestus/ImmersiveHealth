@@ -8,23 +8,29 @@ Phase structure is the canonical ladder and is not editable. Subtask state lives
 in `todo.md`; design detail lives in the feature specs linked below.
 
 ## Phase 1 — foundation
-- [ ] Delete the duplicate implementation and land the body data model
+- [x] Delete the duplicate implementation and land the body data model
 
 Spec: [[features/injury-data-model]]
 
 ## Phase 2 — core feature
-- [ ] Damage pipeline works end to end: intercept, raycast, aggregate, death, fracture
+- [x] Damage pipeline works end to end: intercept, raycast, aggregate, death, fracture
 
 Spec: [[features/regional-damage-pipeline]]
 
 ## Phase 3 — features
+- [ ] Energy and fatigue
+- [ ] Hydration and thirst
 - [ ] Nutrition and real healing
 - [ ] Injury types and bleeding
 - [ ] Physical development
-- [ ] Atmosphere and acclimatization
+- [x] Atmosphere and acclimatization
+- [ ] Hospital content (Health & Disease absorption)
+- [ ] Psychological trauma
 
-Specs: [[features/nutrition-and-healing]], [[features/injury-types-and-bleeding]],
-[[features/physical-development]], [[features/atmosphere-and-acclimatization]]
+Specs: [[features/energy-and-fatigue]], [[features/hydration-and-thirst]],
+[[features/nutrition-and-healing]], [[features/injury-types-and-bleeding]],
+[[features/physical-development]], [[features/atmosphere-and-acclimatization]],
+[[features/hospital-content]], [[features/psychological-trauma]]
 
 ## Phase 4 — hardening
 - [ ] Body-part HUD and all external mod integration

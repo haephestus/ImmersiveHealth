@@ -28,16 +28,18 @@
 
 ## Notes
 ### Health partition (6 regions, 20 total)
-| region | share | HP | vital |
+| region | HP | hearts | vital |
 |---|---|---|---|
-| HEAD | 5.0 | 10 | yes |
-| CHEST | 5.0 | 10 | yes |
-| LEFT_ARM | 2.5 | 5 | no |
-| RIGHT_ARM | 2.5 | 5 | no |
-| LEFT_LEG | 2.5 | 5 | no |
-| RIGHT_LEG | 2.5 | 5 | no |
+| HEAD | 4.0 | 2.0 | yes |
+| CHEST | 6.0 | 3.0 | yes |
+| LEFT_ARM | 2.5 | 1.25 | no |
+| RIGHT_ARM | 2.5 | 1.25 | no |
+| LEFT_LEG | 2.5 | 1.25 | no |
+| RIGHT_LEG | 2.5 | 1.25 | no |
 
-1 heart = 2 HP, so the shares are expressed in hearts and converted.
+`BodyRegion` carries HP directly (4/6/2.5 x4 = 20, D-016). 1 heart = 2 HP, so the hearts
+column is the display conversion, not a stored value. (This table previously read 10/10/5,
+the pre-D-013 40-HP shares; corrected 2026-10-10 to match the code.)
 
 ### Resolution of the open "legs capped at 4/8" question
 Reading: a limb at 0 contributes 0 to the vanilla aggregate, so one destroyed limb puts vanilla at a 17.5 cap (20 - 2.5). A fracture is that state. A *sprain* is a separate, non-zero wound flag on the leg that does not zero the limb — it gates recovery rate and movement. Flagged to user for confirmation.

@@ -7,31 +7,201 @@
 	#Endurance deep-reserve (drains after stamina, refills via rest).
 	#If false, stamina is used alone with no reserve.
 	enableEndurance = true
+	#Physical development: per-group conditioning and strength that train
+	#with use and decay with disuse. Conditioning raises endurance capacity and the
+	#jog speed ceiling; strength feeds melee damage. While false, musculature neither
+	#trains nor is read — endurance behaves as if conditioning were at its unfit floor.
+	#See features/energy-and-fatigue in the Steward vault.
+	enableMusculature = true
 	#Thirst / hydration.
 	enableHydration = true
 	#Body temperature & fever effects.
 	enableBodyTemperature = true
+	#Regional body health: per-region hit points, fractures and wounds.
+	#While this is false the Injury capability still exists and persists, but nothing
+	#writes to it — the damage pipeline is inert and vanilla health is left alone.
+	enableInjuries = true
+	#Whether fractures and wounds survive death.
+	#false (default) = a respawn heals every region, clears fractures and closes wounds,
+	#                         so dying is a real reset.
+	#true            = injuries carry to the respawned body. A broken leg follows you
+	#                         through the respawn screen until it heals out.
+	injuriesPersistOnDeath = false
+	#Nutrition & real healing: macronutrient pools, time-based healing
+	#gated on protein intake, drains over time, replaced or supplemented vanilla food values.
+	enableNutrition = true
+	#The disease model: seeded infections from wounds and other exposures,
+	#case progression, treatment and the symptoms they present. Off stops exposure
+	#seeding, case progression and seeded-disease symptom effects. The nutritional
+	#deficiency syndromes are gated by enableNutrition instead (they are that system's
+	#readout), so the two can be toggled independently.
+	enableDiseases = true
+	#Allow sleeping in a bed at any time of day (naps).
+	#Vanilla only permits sleep at night or during a thunderstorm. While this is
+	#true the time check is bypassed, so a player can lie down whenever they like.
+	#The same endurance recovery applies as night sleep; use it to rest between
+	#expeditions when no night is available. Off restores the vanilla night gate.
+	allowDaytimeSleep = true
+	#Minimum actual ticks asleep for a sleep to count as a
+	#FULL night (threshold recovery, 20 = 1s). A sleep that ends below this — a
+	#nap, or hopping out of bed mid-night — gets only the per-tick accrual: no
+	#fatigue reset, no wake bonus. Going to bed at night and completing it counts
+	#regardless of this number, because the wake-immediately flag is false when
+	#the night finishes (this is how vanilla's instant night-skip still counts).
+	#Better Days long nights accrue actual ticks and cross the threshold on their
+	#own.
+	#Range: 1 ~ 192000
+	sleepThresholdTicks = 6000
+	#Endurance units granted on waking from a full
+	#night of sleep, on top of the per-tick accrual. Vanilla's instant night-skip
+	#gives almost no accrual ticks, so this bonus is what a vanilla night is
+	#actually worth; Better Days nights earn most of their value per-tick instead.
+	#Small next to the regen rates: it is a completion payment, not the main source.
+	#Range: 0.0 ~ 1000.0
+	sleepWakeEnduranceBonus = 10.0
+	#Psychological trauma: accumulates on death, decays while you live well.
+	#See features/psychological-trauma in the Steward vault for the full model.
+	enableTrauma = true
+	#Atmosphere: the body's response to thin air at altitude and toxic gas
+	#at depth. Reads the air column ImmersiveCore publishes and the mask/tank
+	#protection ImmersiveGear publishes (both optional — with neither installed
+	#the column still reads, the body just has no apparatus to help it). While
+	#false the Respiration capability still exists and persists, but nothing
+	#writes to it and no hypoxia, lung damage or decompression effects apply.
+	#See features/atmosphere-and-acclimatization in the Steward vault.
+	enableAtmosphere = true
+
+#Damage routing: which wound a given damage source leaves behind.
+#Normally classified automatically by attacking item class, then damage
+#type tag, then damage message id. The map below OVERRIDES all of that
+#for the named damage types, e.g.
+[damageRouting]
+	#Damage message id -> wound type, as "id=WOUND" lines.
+	#Example: tacz:bullet=PUNCTURE
+	#Valid wounds: CUT, PUNCTURE, BLUNT, BURN, SPRAIN, INTERNAL, NONE
+	#NONE means the damage costs health but leaves no lasting injury.
+	#This OVERRIDES automatic classification entirely for that damage type.
+	damageTypeWoundOverrides = []
 
 #Kinesis: stamina & endurance
 [kinesis]
-	#Stamina drained per tick while sprinting
+	#Stamina drained per tick while sprinting.
+	#At the default a full 100-unit pool lasts about 20 s of continuous
+	#sprint (before fatigue scaling; a fully fatigued body drains up to
+	#2.5x, so about 8 s). Lower it to make sprint a longer gait, raise it
+	#to make the aerobic reserve the only way to keep moving.
 	#Range: 0.0 ~ 1000.0
-	sprintDrainPerTick = 0.5
-	#Stamina drained per tick while walking
+	sprintDrainPerTick = 0.16
+	#Stamina drained per tick while walking, BEFORE fatigue scaling.
+	#This is only half the walk rate -- walking is computed as a NET of
+	#this cost minus walkRegenPerTick. See that option for the other half.
+	#Should sit BELOW walkRegenPerTick, so a fresh, un-winded walk is
+	#NET-POSITIVE. Walking is a recovery gait, not an exertion; it only
+	#becomes a cost when accumulated fatigue raises this above the regen.
 	#Range: 0.0 ~ 1000.0
-	walkDrainPerTick = 0.02
+	walkBaseCostPerTick = 0.002
+	#Stamina recovered per tick while walking, BEFORE breath/fatigue
+	#suppression. Suppressed by breath debt (winded walkers can't recover)
+	#and by fatigue (exhausted walkers recover less). When suppressed enough
+	#that this drops below walkBaseCostPerTick, the walk goes net-negative.
+	#The two are independent so you can make walking a strong recovery
+	#for a fresh body and a net drain for a tired one without a threshold.
+	#At the default the net walk rate for a fresh body is +0.008/tick
+	#(0.012 regen - 0.004 cost), so a walk refills an empty pool in about
+	#10 minutes of continuous walking, before fatigue suppression.
+	#Range: 0.0 ~ 1000.0
+	walkRegenPerTick = 0.1
 	#Stamina spent per jump
 	#Range: 0.0 ~ 1000.0
-	jumpCost = 2.0
-	#Stamina recovered per tick while not moving
+	jumpCost = 1.0
+	#Stamina recovered per tick while standing still, before
+	#breath/fatigue suppression.
 	#Range: 0.0 ~ 1000.0
 	staminaRegenPerTick = 0.25
+	#Stamina recovered per tick while resting, scaled by the
+	#hydration fraction. Additive with staminaRegenPerTick and
+	#staminaGlucoseRegenPerTick -- water is not a gate, it is one input.
+	#Range: 0.0 ~ 1000.0
+	staminaWaterRegenPerTick = 0.05
+	#Stamina recovered per tick while resting, scaled by the
+	#carbohydrate fraction. Additive with staminaRegenPerTick and
+	#staminaWaterRegenPerTick -- glucose is not a gate, it is one input.
+	#Range: 0.0 ~ 1000.0
+	staminaGlucoseRegenPerTick = 0.05
 
-	#Endurance is a DEEP RESERVE. It recovers mainly via sleep, eating and
-	#rest (no strenuous activity for restDelayTicks), plus a slow passive
-	#trickle whenever stamina is full. All of it scales with fitness.
+	#Accumulated condition. Two buckets with very different timescales:
+	#
+	#breathDebt is FAST (seconds) acute oxygen debt. It suppresses REGEN (a
+	#winded body can't recover at full rate), decays constantly, and never
+	#adds drain. Walking is still the recovery gait.
+	#
+	#fatigue is SLOW (minutes-to-a-day) and CENTRAL (D-049): body-wide, owned
+	#by its own capability, feeding drain penalty and regen suppression. It
+	#rises with sustained exertion and with dehydration, does NOT clear by
+	#standing still, and only sleeps clear it fast. The old per-tick
+	#fatigueRecoverPerTick knob is gone; rest/sleep rates are below.
+	#
+	#Transient session state, not persisted to NBT.
+	[kinesis.condition]
+		#Master switch for the central fatigue system. Off, fatigue
+		#stays at zero regardless of exertion and the debuff reads zero.
+		enableFatigue = true
+		#Breath debt added per tick at sprint intensity. Walking counts
+		#as 0.15 of sprint intensity, so walking adds almost nothing to breath.
+		#At the default a continuous sprint fills the bucket in ~10 s.
+		#Range: 0.0 ~ 1.0
+		breathGainPerTick = 0.005
+		#Breath debt decayed per tick, always applied (whether
+		#idle, walking or sprinting). At the default a fully winded body clears
+		#in ~15 s of any non-sprinting activity.
+		#Range: 0.0 ~ 1.0
+		breathRecoverPerTick = 0.0033
+		#Fatigue added per tick at sprint intensity (0..100 scale).
+		#Walking counts as 0.15 of sprint intensity, so at the default a
+		#continuous walk reaches full fatigue in ~18 min and a full sprint in
+		#~2.7 min. Together with fatigueDrainGain this knob is 'how long is
+		#a long walk'.
+		#Range: 0.0 ~ 1.0
+		fatigueGainPerTick = 0.015
+		#Fatigue lost per tick while resting but NOT
+		#sleeping. Deliberately tiny: D-049 says standing still does not clear
+		#fatigue, so an afk player gets almost nothing. At the default a fully
+		#fatigued player needs ~2.7 h of pure idling to clear -- it is
+		#technically rest, practically not a cheat.
+		#Range: 0.0 ~ 1.0
+		fatigueRestRecoverPerTick = 5.0E-4
+		#Fatigue lost per tick while actually
+		#sleeping. Sleep is the real reset: at the default one full vanilla
+		#night of sleep clears the bucket, and a Better Days night has margin
+		#to spare. The Better Days-aware 'did you actually sleep enough'
+		#threshold is a later item; this is the recovery rate once sleeping.
+		#Range: 0.0 ~ 1.0
+		fatigueSleepRecoverPerTick = 0.02
+		#Fatigue added per tick scaled by
+		#(1 - hydrationFraction). A completely dehydrated body gains this much
+		#fatigue even standing still -- dehydration tires you whether or not
+		#you move. At the default, total dehydration pushes a fresh body to
+		#full fatigue in ~42 min.
+		#Range: 0.0 ~ 1.0
+		fatigueDehydrationGainPerTick = 0.002
+		#How much fatigue multiplies DRAIN. fatigue = 1 =>
+		#all movement costs (1 + fatigueDrainGain)x. This is the knob that
+		#decides how punishing a long walk is: raise it and the walk goes
+		#net-negative sooner.
+		#Range: 0.0 ~ 100.0
+		fatigueDrainGain = 1.5
+
+	#Endurance is a DEEP RESERVE. It recovers via sleep, eating and rest
+	#(no strenuous activity for restDelayTicks), plus a slow passive
+	#trickle whenever stamina is full. WALKING also recovers the reserve,
+	#at enduranceWalkRecoveryFactor of the resting rate: an easy walk
+	#promotes circulation, so it is active recovery rather than a block.
+	#All of it scales with fitness.
 	[kinesis.endurance]
-		#Ticks of no strenuous activity before rest/sleep/eat recovery kicks in (20 = 1s)
+		#Ticks of no strenuous activity before rest/sleep/eat recovery kicks in (20 = 1s).
+		#Sprinting, jumping and combat reset this timer; walking does NOT, so a
+		#long easy walk lets the timer expire and the reserve starts rebuilding
+		#in motion.
 		#Range: 0 ~ 100000
 		restDelayTicks = 100
 		#Endurance/tick while sleeping (x sleep quality)
@@ -46,22 +216,722 @@
 		#Passive endurance/tick whenever stamina is full (slow trickle)
 		#Range: 0.0 ~ 1000.0
 		fullStaminaTricklePerTick = 0.02
+		#Fraction of stamina overflow paid out of endurance.
+		#1.0 makes endurance just 'stamina bar #2' -- it empties at the same rate
+		#as stamina once stamina hits 0. Endurance is physiologically a much
+		#larger reserve, so 0.3-0.5 makes that real: when stamina is empty,
+		#endurance covers only a fraction of the shortfall per tick.
+		#Range: 0.0 ~ 1.0
+		enduranceSpillRatio = 0.4
+		#Fraction of the resting endurance-recovery rate that a WALKING
+		#player still receives. Walking is ACTIVE recovery: an easy walk promotes
+		#circulation and metabolite clearance, so it should not block the deep
+		#reserve from rebuilding -- but it is less restful than standing still, so
+		#it rebuilds slower.
+		#
+		#1.0 makes walking indistinguishable from standing still for endurance;
+		#0.0 makes walking block recovery entirely (the old behaviour, when the
+		#recovery block was inside the standing-still branch only).
+		#
+		#Scales the rest / sleep / eat rate only. The passive full-stamina trickle
+		#is NOT scaled: it is a floor that applies whenever stamina has reached
+		#its ceiling, regardless of what the body is doing.
+		#Range: 0.0 ~ 1.0
+		enduranceWalkRecoveryFactor = 0.5
+		#Endurance duration (continuous jog) at conditioning 0, in seconds.
+		#600 = 10 minutes. Fitness ramps the duration toward eliteSeconds; the two
+		#endpoints are the whole 'how long can this body run' curve.
+		#Range: 1.0 ~ 1000000.0
+		unfitSeconds = 600.0
+		#Endurance duration at conditioning 1, in seconds.
+		#1440 = one Better Days day (24 min), the realistic 'elite' ceiling for this
+		#mod. This is NOT a real 24 hours — that is unplayable — but it is many times
+		#the unfit value, which is what training buys.
+		#Range: 1.0 ~ 1000000.0
+		eliteSeconds = 1440.0
+		#Absolute endurance-duration ceiling, in seconds. No amount of
+		#training passes this; glycogen depletion, joint/tendon stress and mental
+		#fatigue limit a run regardless of fitness. Fitness moves the body between
+		#unfitSeconds and eliteSeconds and is clamped here.
+		#Range: 1.0 ~ 1000000.0
+		maxSeconds = 1440.0
+
+#Physical development: musculature trains with use and decays with disuse.
+#Conditioning is raised by sustained sub-maximal work (jogging exercises CHEST
+#and LEGS); it raises endurance duration and the aerobic (jog) speed ceiling.
+#Strength feeds melee damage. Rates are per-tick and deliberately tiny --
+#growth is a game-days timescale, not a session.
+[physicalDevelopment]
+	#Conditioning gained per tick, per exercised group.
+	#Per-tick, so the number is small. At the default, sustained jogging raises
+	#running conditioning to 1.0 over roughly a day of continuous running.
+	#Range: 0.0 ~ 1.0
+	conditioningGainPerTick = 7.0E-4
+	#Conditioning lost per tick of disuse, per group.
+	#Should be far below the gain rate: adaptation is slow to earn and slow to
+	#lose, so a fit body stays fit across a short idle stretch.
+	#Range: 0.0 ~ 1.0
+	conditioningDecayPerTick = 2.0E-5
+	#Arm strength gained per landed melee hit.
+	#Strength feeds melee damage; it is earned in combat, not by jogging.
+	#Range: 0.0 ~ 1.0
+	strengthGainPerHit = 0.01
+	#Outgoing melee damage bonus at FULL arm strength, as a
+	#fraction of the base hit (0.5 = a fully trained body swings for 150%).
+	#Zero strength is deliberately baseline, not penalised: an untrained body is
+	#the vanilla-damage reference and training is a reward, never a debt.
+	#Applies to MELEE only (sim.CombatForce); an arrow is not the shooter's arm.
+	#Gated by enableMusculature — with musculature off nothing is trained and
+	#nothing is read back, so the swing is vanilla.
+	#Range: 0.0 ~ 1.0
+	strengthDamageBonus = 0.5
+
+	#Absorption: a trained region soaks impact before its health is touched (D-010).
+	#Capacity is capacityBase + perToughness x the region's own group
+	#development, clamped to the CAP. The cap is the point of the feature —
+	#uncapped, a trained limb trivialises damage and the mod's premise that
+	#damage means something is gone. It is a separate knob on purpose: raising
+	#the per-toughness rate cannot lift a limb past the ceiling. Set the cap to
+	#0 to disable absorption entirely without touching anything else.
+	#The pool is spent before health and trickles back at regenPerSecond;
+	#absorbed damage does not remove health. CHEST reads CHEST, limbs read
+	#ARMS/LEGS, and the HEAD reads nothing — there is no muscle group for a
+	#skull, so a head takes what it takes. Gated by enableMusculature.
+	[physicalDevelopment.absorption]
+		#Capacity for a body that has trained nothing.
+		#Default 0: zero training is zero absorption, so a fresh body's damage is
+		#exactly vanilla and every point of absorption is earned. Raise it to give
+		#everyone a floor, which is a legitimate world setting and a different
+		#design — it makes the mod about surviving rather than about adapting.
+		#Range: 0.0 ~ 100.0
+		capacityBase = 0.0
+		#Capacity added at FULL regional toughness.
+		#Toughness is the better of a group's conditioning and strength, because
+		#only one axis is ever trained per group today (running trains CHEST/LEGS
+		#conditioning, melee trains ARMS strength). At the default a fully trained
+		#limb banks 1.5 HP of absorption — most of one solid hit against that limb's
+		#2.5 HP, and never immunity: the second hit in quick succession lands on bone.
+		#Range: 0.0 ~ 100.0
+		capacityPerToughness = 1.5
+		#The hard ceiling, independent of the per-toughness rate.
+		#A mistuned capacityPerToughness cannot make damage meaningless as long as
+		#this holds: the result is min(base + rate x toughness, cap). Read it against
+		#region sizes (CHEST 6, HEAD 4, each limb 2.5) — a cap at or above a limb's
+		#own health is a full negation and defeats the feature.
+		#Range: 0.0 ~ 100.0
+		capacityCap = 1.5
+		#Absorption restored per second, as a trickle.
+		#At the default a fully spent pool takes about two and a half minutes to
+		#refill — long enough that absorbing a hit is a decision and a spent arm is
+		#soft for a fight, short enough that it is not a session-level resource.
+		#Zero freezes refills (but still clamps to a fallen capacity).
+		#Range: 0.0 ~ 100.0
+		regenPerSecond = 0.01
+
+	#Age: a static scalar, not a capability and not a clock -- the body does not age
+	#during play (see features/physical-development). It gates two things: the
+	#musculature a body can still build (a ceiling), and how fast its absorption
+	#pool refills. Both are computed by sim.Age and are deliberately anchored at
+	#1.0 across the default peak window, so the default config changes nothing:
+	#aging is a switch you turn on, never a penalty applied to everyone.
+	#The ceiling is a CAP ON POTENTIAL, not a starting grant -- training still
+	#begins at zero; a young body is only allowed to earn more, never given more.
+	[physicalDevelopment.age]
+		#Master switch for age gating.
+		#When false every age-derived factor reads 1.0 and the mod behaves exactly
+		#as though age did not exist. Set false to remove the concept entirely; set
+		#ageYears together with this to model a specific body instead.
+		enableAge = true
+		#The body's age in years.
+		#Default 30 is inside the peak window (18-40), so at the default the
+		#musculature ceiling and the absorption-regen factor are both exactly 1.0.
+		#Below 18 the ceiling ramps up from half of an adult's (a developing body
+		#builds less); above 40 potential declines 1% a year to a floor of 0.4, and
+		#the absorption refill slows at half that rate to a floor of 0.7. Both floors
+		#are reached at the top of this range. Read the curve in sim.Age, not here.
+		#Range: 0 ~ 100
+		ageYears = 30
 
 #Thirst / hydration
 [thirst]
-	#Hydration lost per tick just from being alive
+	#Body-water units per sip from open water (sneak +
+	#right-click). 100 units is a full nominal body (~42 L), so a default sip is
+	#a small top-up rather than a meal.
 	#Range: 0.0 ~ 1000.0
-	baseDrainPerTick = 0.01
-	#Hydration restored by drinking a water bottle
-	#Range: 0.0 ~ 1000.0
-	waterBottleHydration = 30.0
-	#Hydration per sip from open water (sneak + right-click)
-	#Range: 0.0 ~ 1000.0
-	openWaterHydration = 15.0
+	openWaterHydration = 8.0
+	#How strongly dehydration symptoms express themselves.
+	#0.0 disables the symptom effects entirely — the body still dehydrates and
+	#still reads 'SEVERELY DEHYDRATED' on the panel, you just stop feeling sick.
+	#1.0 is the full ladder as originally balanced.
+	#Scales EVERY tier together (see ThirstEvents#express), so the ladder stays
+	#internally consistent: turning this down gives you the same four severity
+	#levels, just less unpleasant.
+	#Range: 0.0 ~ 1.0
+	symptomStrength = 1.0
+	#Separate multiplier for the nausea/confusion effect alone.
+	#This is the queasiness that reads as 'minecraft:nausea' — under Parchment
+	#mappings MobEffects.CONFUSION *is* that effect. It is split out from the
+	#ladder because it is the one most likely to be found too strong: nausea is
+	#the tier players notice and blame on the mod, while the dizziness and
+	#weakness that come with it read as 'I need water'.
+	#1.0 = as strong as the ladder sets it. 0.0 = no nausea at any severity.
+	#Applied on top of symptomStrength, so the two multiply.
+	#Range: 0.0 ~ 1.0
+	confusionStrength = 1.0
+	#How strongly deficiency syndromes express themselves.
+	#0.0 disables the syndrome effects entirely — the stores still drain and the
+	#deficiency rows still read on the panel, the body just stops feeling it.
+	#1.0 is the full ladder: muscle weakness (WEAKNESS) from empty salts and from
+	#protein starvation, anaemia + metabolic depression (SLOWNESS) from the
+	#B-group, iron and glycogen, and a failing skin barrier + hormonal
+	#disturbance from fat starvation (D-062).
+	#The macro fuel penalty on stamina is NOT muted here, and neither is the
+	#absorption gate below (macroAbsorptionDrag) — both are physiology, not
+	#presented symptoms (D-062, D-063).
+	#Same threshold semantics as symptomStrength: the amplifier-1 tier needs
+	#strength >= 1.0 (see SymptomScaling).
+	#Range: 0.0 ~ 1.0
+	micronutrientSymptomStrength = 1.0
+	#How much of a meal a deficient body fails to take up (D-063).
+	#The silent hunger: the macro pools still refill from food, but a body whose
+	#worst store is empty only absorbs (1 - drag) of the protein/carbs/fat in a
+	#meal. At the default 0.3 a fully depleted store costs 30% of every meal;
+	#0.0 disables the gate and restores the pre-D-063 behaviour exactly.
+	#This is PHYSIOLOGY, not a presented symptom, so micronutrientSymptomStrength
+	#does NOT mute it: turning the symptoms down must not feed the body better
+	#(D-063). Micronutrient credit is never scaled — a vitamin deficiency is
+	#fixed by eating the vitamin, even while the macros land short.
+	#Range: 0.0 ~ 1.0
+	macroAbsorptionDrag = 0.3
+	#Every item that restores hydration, and what is in it.
+	#Format, one drink per line:  id;key=value;key=value
+	#The id needs a namespace, otherwise it silently resolves to 'minecraft:'.
+	#
+	#  hydration   = body water restored, 0..100 units (default 0), where
+	#               100 units is a full nominal body (~42 L).
+	#  thirst      = DEPRECATED and ignored. It fed the old fast-pool relief
+	#               (D-050); D-051 folded that into the vascular space. Accepted
+	#               so existing configs still parse, but it has no effect.
+	#  purity      = 0 untreated .. 1 fully purified (default 0)
+	#  capacity    = drinks in the container. Default 1 = a normal one-shot
+	#               consumable. Values above 1 make the stack a CONTAINER: each
+	#               drink decrements a charge counter saved on the item, so a
+	#               12-charge canteen gives twelve sips and no more.
+	#  protein/carbs/fat/fibre = grams per drink (default 0)
+	#  iron/folate/b12/thiamin = per drink. Units differ per nutrient, matching
+	#               the store: mg for iron/folate/thiamin, ug for b12.
+	#  sodium      = grams per drink (default 0). Watch the toxicity ceiling:
+	#               0.6 of the 60 g pool is 36 g.
+	#  emptiesInto = item id to become when the last charge is drunk
+	#               (e.g. minecraft:glass_bottle). Omit to just stop working.
+	#  potion      = REQUIRED for minecraft:potion / splash_potion /
+	#               lingering_potion, e.g. potion=water. All of them are a single
+	#               item id with the variant hidden in NBT, so without this an
+	#               entry would silently match every potion in the game.
+	#
+	#purity drives the illness roll as baseChance * (1 - purity), so a
+	#purity=1.0 drink is always safe. This is the hook water purification will
+	#write to per-stack; for now it is config-only, which is enough for a pack
+	#author to ship a 'boiled water' item without the mechanic existing.
+	#
+	#A malformed line is skipped with the reason logged and the rest of the
+	#list still loads — one typo cannot delete every drink in the pack.
+	drinkItems = ["minecraft:potion;hydration=30;capacity=1;purity=0.0;potion=water", "minecraft:honey_bottle;hydration=8;carbs=2.0;sodium=0.01;purity=0.0", "minecraft:milk_bucket;hydration=15;protein=1.4;fat=1.2;purity=1.0"]
 	#Chance a water bottle makes you ill (0..1)
 	#Range: 0.0 ~ 1.0
 	dirtyWaterSicknessChance = 0.3
 	#Chance open water makes you ill (0..1)
 	#Range: 0.0 ~ 1.0
 	openWaterSicknessChance = 0.55
+	#Draw the thirst bar and symptom line above the food bar.
+	#The body's water level is deliberately NOT shown here — that is the
+	#MOISTURE row on the nutrition panel, because it is a body-composition
+	#reading rather than a drive. Turning this off does not disable the water
+	#system; the body keeps draining and the symptoms keep applying.
+	showThirstHud = true
+	#Days from the zombie infection packet to full
+	#transformation. ImmersiveCore's own incubation is set to the same number so
+	#the sickness curve and the zombify event agree to the tick. The default of 3
+	#matches this condition's three-day course.
+	#Range: 0.25 ~ 14.0
+	zombificationIncubationDays = 3.0
+	#Pathogen ids (ResourceLocation strings) that map to the
+	#zombification condition when ImmersiveCore delivers an infection packet.
+	#Core's own default pathogen id is 'immersivehealth:infection'.
+	#A pathogen id not on this list is left to whoever owns it.
+	zombificationPathogens = ["immersivehealth:infection"]
+
+	#Two compartments and a solute load (D-051). The vascular space (blood) and the
+	#tissue reservoir are tracked separately, with osmolality derived from the
+	#solute. HYDRATION_BASE_DRAIN is water lost from the body: it drains
+	#homeostatically — the lower the body's water, the slower it falls, because a
+	#dehydrated body defends itself — down to a floor, so the body empties in
+	#finite time rather than approaching empty forever.
+	#
+	#The visible drive/symptom is the worse of dehydration (total water below
+	#nominal) and hypovolemia (blood below its setpoint). A drink lands in the
+	#vascular space first, so a wound is felt immediately — there is no separate
+	#fast pool any more. Over-drinking shows as an overload signal, not waste.
+	#
+	#Rest moves nothing: there is no recovery term. Electrolyte/glucose absorption
+	#modulation is a follow-up slice.
+	[thirst.tiers]
+		#Water lost per tick at rest, before the activity
+		#multiplier (walking, sprinting, jumping, fighting, parkour). Scales with
+		#the current body-water fraction, so an empty body defends itself against
+		#further loss — down to a floor of 0.3x the baseline, not to zero, so the
+		#body can actually empty and the thirst bar does not stall.
+		#Range: 0.0 ~ 1000.0
+		hydrationDrainPerTick = 0.0025
+		#Litres of fluid exchanged between the compartments per
+		#tick toward the vascular setpoint (transcapillary refill and its reverse).
+		#Rate-limited on purpose: instantaneous refill would erase the hypovolemia
+		#a wound causes in the same tick, so a bleed would never be an emergency.
+		#0.01 L/tick closes a 1 L vascular deficit in ~5 s.
+		#Range: 0.0 ~ 1000.0
+		bodyShiftRatePerTick = 0.01
+		#Litres of water the kidney can excrete per tick to
+		#correct a water load (dilute diuresis, and isotonic overflow clearance).
+		#Slow on purpose: a drink's dilution is a transient error, not an instant
+		#one. 0.003 L/tick clears a 1 L water load over ~17 s.
+		#Range: 0.0 ~ 1000.0
+		bodyDiuresisRatePerTick = 0.003
+
+#Injury: what wounds cost while they bleed, and what mending a bone takes.
+#Soft-tissue repair's own rates (healHpPerPass, proteinPerHp) are under
+#[nutrition], because that is the pass they belong to; this table is the
+#injury half.
+[injury]
+	#Litres of blood lost per tick per unit of wound
+	#bleeding severity (0..1), summed across regions. The severity on a region
+	#is set by BodyDamage from the hit and cleared when the region heals.
+	#
+	#CALIBRATION — this must be read against thirst/bodyShiftRatePerTick, not on
+	#its own. The body refills the vascular space from the tissue reservoir at that
+	#rate every tick (0.2 litres per second), so this default (0.0012 per tick =
+	#0.024 l/s at severity 1.0) is never uncompensated: the vascular space stays near
+	#setpoint and blood loss shows only as falling total body water. That is by
+	#design — bleeding here is a marathon, not a sprint. Untreated, a full-severity
+	#wound reaches Class II (~0.75 l) near 30 s, Class III (~1.5 l) near 60 s and
+	#Class IV (~2 l) near 83 s, and from there the hemorrhage ladder charges organ
+	#failure damage every tick (Hemorrhage#damagePerSecond, wired in BleedingEvents#shockSpend).
+	#Dressings and fluids are the counter-play, as they should be. Lower this and
+	#wounds stop mattering; raise it past the refill rate and a serious bleed jumps
+	#straight to hypovolemic shock — the thirst ladder's territory, not this one's.
+	#Range: 0.0 ~ 1000.0
+	bleedRateLitresPerTick = 0.03
+	#HP a tourniqueted limb loses each second it stays on.
+	#A tourniquet stops the bleeding by cutting the limb off from the body, so the
+	#limb dies while it is on — the cost that makes it the emergency option and not
+	#the default one. A 2.5 HP limb at the default 0.02 takes a little over two
+	#minutes to fail, after which it fractures by the ordinary rule (BodyDamage at
+	#zero). Set to 0 to make tourniquets free and permanent, which is a legitimate
+	#world setting but removes the reason to ever take one off.
+	#Range: 0.0 ~ 1000.0
+	tourniquetDamagePerSecond = 0.02
+	#How strongly the injury's own presentations express themselves.
+	#0.0 disables the effects entirely — an occult internal bleed still drains the
+	#body (that is bleedRateLitresPerTick's job) and still shows on the panel,
+	#the body just stops feeling the haemorrhage. Same threshold semantics as
+	#symptomStrength: the amplifier-1 tier needs strength >= 1.0 (see
+	#SymptomScaling). Gated by enableInjuries: with the regional pipeline off no
+	#wound can exist to present.
+	#Range: 0.0 ~ 1.0
+	injurySymptomStrength = 1.0
+	#Fraction of a fracture's union gained per repair pass,
+	#on a SPLINTED limb. Bone mends in two phases and this is the fast one:
+	#once half the union is reached the rate drops by the consolidation factor
+	#(BoneHealing.CONSOLIDATION_SLOWDOWN) for the remainder, so the slow
+	#consolidation that dominates real fracture healing dominates this too.
+	#At 0.001 against the one-second pass and the 4x slowdown a splinted,
+	#nourished fracture takes about 2 game-days to unite — deliberately far slower
+	#than the 0.05/pass soft-tissue repair, and stalled entirely by either an
+	#unsplinted limb or an empty material store below. 0.0 disables fracture
+	#healing (a break that never mends except by respawn).
+	#Range: 0.0 ~ 1.0
+	fractureProgressPerPass = 0.001
+	#Milligrams of CALCIUM charged per unit of fracture union.
+	#The mineral that actually goes into the bone: bone is collagen first and
+	#mineralised second, and the mineral is calcium phosphate. A full union is one
+	#unit, so this is the whole calcium cost of mending one bone. Set against the
+	#1000 mg [nutrition] maxCalcium: 200 mg is a fifth of the store, so a lone
+	#fracture is affordable but a run of them is not — the same economy the
+	#soft-tissue proteinPerHp reads. BALANCE, first pass; it does not scale with
+	#the bone's size, so a hand and a femur cost the same. 0.0 makes calcium free
+	#and unrequired.
+	#Range: 0.0 ~ 10000.0
+	fractureCalciumPerProgress = 200.0
+	#Milligrams of VITAMIN D charged per unit of fracture union.
+	#The cofactor: without D, dietary calcium is barely absorbed at all, which is
+	#why rickets is a disease of sunlight deprivation rather than of missing milk.
+	#D is charged as a cost here rather than modelled as the regulator it physically
+	#is, which is the same game-timescale compromise every mineral store makes.
+	#Set against the 0.015 mg store: 0.005 mg is a third of it, so a fracture is
+	#roughly three days' reserve — and since D's only vanilla source is daylight
+	#(sunlight reaches you in day, under open sky, out of the rain), this is what
+	#makes an expedition in a cave unable to mend bones at all. 0.0 makes D free
+	#and unrequired.
+	#Range: 0.0 ~ 1000.0
+	fractureVitaminDPerProgress = 0.005
+	#Speed cost of a BROKEN LEG, as a fraction of normal walking
+	#speed charged per fractured, UNSPLINTED leg — a broken femur is not a leg
+	#that pushes. Both legs broken tops out at twice this. The penalty is applied
+	#via a MOVEMENT_SPEED attribute modifier (FracturePenalties), so it stacks
+	#additively with the fuel/sprint modifiers rather than fighting their slot. 0.0
+	#disables the penalty (a break is then only an HP and healing cost).
+	#Range: 0.0 ~ 0.9
+	fractureSpeedPenalty = 0.45
+	#Speed cost of a broken leg while SPLINTED, same scale as
+	#fractureSpeedPenalty. A splint holds the bone in line and turns the leg back
+	#into a stiff prop: it works, at a fraction of the cost — smaller than the
+	#unsplinted penalty by design, because that is the splint's whole point. Arms
+	#carry no leg-style penalty: what a broken arm costs (attacking, mining) is a
+	#different attribute pass, not this dial.
+	#Range: 0.0 ~ 0.9
+	fractureSpeedPenaltySplinted = 0.15
+	#Whether blood loss beyond the Class I band kills.
+	#Bleeding above ~15% of blood volume enters the compensated/decompensated
+	#classes and spends regional health faster the worse it is: 0.4 HP/s in Class
+	#II, 1.0 HP/s in Class III, 3.0 HP/s in Class IV (default knobs below). Death
+	#comes from the region pools the same way starvation does, so the bar reads
+	#honestly and the last seconds are vital-organ failure rather than a flatline.
+	#A stabilised body stops spending the moment the bleeding stops; the ladder
+	#reads the deficit that remains, so resuscitating with water and a bandage
+	#actually reverses the class instead of just postponing it.
+	hemorrhageMortality = true
+	#HP spent per second while the body is in Class II shock (15-30% of blood volume lost).
+	#The compensation window: kidney stress and tachycardia over hours.
+	#0.4 at default means a Class II body that is not resuscitated fails in well over
+	#two minutes — real time is compressed; this knob is the compression.
+	#Range: 0.0 ~ 1000.0
+	hemorrhageClassIIdamagePerSecond = 0.4
+	#HP spent per second while the body is in Class III shock (30-40% of blood volume lost).
+	#Critical hypoperfusion: kidneys and liver failing quickly; this is where the
+	#majority of bleeding deaths happen.
+	#Range: 0.0 ~ 1000.0
+	hemorrhageClassIIIdamagePerSecond = 1.0
+	#HP spent per second while the body is in Class IV shock (over 40% of blood volume lost).
+	#Pre-terminal: oxygen starvation of brain, heart and kidneys; cardiovascular
+	#collapse in minutes.
+	#Range: 0.0 ~ 1000.0
+	hemorrhageClassIVdamagePerSecond = 3.0
+	#Chance per use event that a cracked bone deepens toward a fracture.
+	#A use event is one landed swing for the arm that swung, or one second of
+	#sprinting for each leg. 0.02 means a cracked bone usually takes the load,
+	#and roughly one swing in fifty goes wrong — extended use is the gamble,
+	#not a certainty. 0 disables worsening entirely.
+	#Range: 0.0 ~ 1.0
+	boneStressCrackChance = 0.02
+	#Chance per use event that a fracture being used compounds: the break
+	#opens, bleeds, and loses half its healing progress. Higher than the crack
+	#chance because a fractured bone grinding on itself is worse than a hairline
+	#crack taking another load.
+	#Range: 0.0 ~ 1.0
+	boneStressCompoundChance = 0.05
+
+#Nutrition: macronutrient pools in GRAMS, and protein-gated tissue repair.
+#The pools drain over time; eating refills them; repair spends protein.
+#
+#healHpPerPass and proteinPerHp are NOT independent — only their product
+#matters, and it has to stay in proportion to the pool depths above or the
+#economy stops working. At the defaults a full 20 HP body costs 16 g against
+#a 120 g pool (7.5 full repairs), and repairing burns 2.4 g/min against a
+#0.18 g/min idle drain. Raise the heal rate without rechecking the pool
+#depths and repair becomes unsustainable; that trade is the balance pass.
+[nutrition]
+	#Protein reserve capacity, in grams. Gates all tissue repair.
+	#Range: 0.0 ~ 5000.0
+	maxProtein = 120.0
+	#Carbohydrate reserve capacity, in grams. Quick energy.
+	#Range: 0.0 ~ 5000.0
+	maxCarbohydrate = 200.0
+	#Fat reserve capacity, in grams. Long-term reserve.
+	#Range: 0.0 ~ 5000.0
+	maxFat = 300.0
+	#Protein lost per tick just from being alive
+	#Range: 0.0 ~ 1000.0
+	proteinDrainPerTick = 1.5E-4
+	#Carbohydrate lost per tick just from being alive
+	#Range: 0.0 ~ 1000.0
+	carbohydrateDrainPerTick = 4.0E-4
+	#Fat lost per tick just from being alive
+	#Range: 0.0 ~ 1000.0
+	fatDrainPerTick = 5.0E-5
+	#Ticks between repair passes (20 = once per second)
+	#Range: 1 ~ 100000
+	healIntervalTicks = 20
+	#HP restored per repair pass, per damaged region
+	#Range: 0.0 ~ 1000.0
+	healHpPerPass = 0.05
+	#Grams of protein charged per HP restored
+	#Range: 0.0 ~ 1000.0
+	proteinPerHp = 0.8
+	#Atrophy recovered per tick once muscle is no longer being catabolised
+	#Deliberately slower than atrophy accumulation: rebuilding muscle takes far longer
+	#than losing it, and equal rates would let a player oscillate across the lethal
+	#threshold forever and never die from a bad week of eating.
+	#Range: 0.0 ~ 1.0
+	atrophyRecoveryPerTick = 5.0E-5
+	#Fractional HP per tick from starvation at full atrophy. Zero below the
+	#lethal threshold, so this alone cannot kill a player who is merely hungry.
+	#Range: 0.0 ~ 1000.0
+	lethalDamagePerTick = 0.005
+	#Micronutrient store capacity, in milligrams
+	#Range: 0.0 ~ 10000.0
+	maxIron = 18.0
+	#Folate store capacity, in milligrams (400mcg DFE expressed in mg)
+	#Range: 0.0 ~ 1000.0
+	maxFolate = 0.4
+	#Vitamin B12 store capacity, in milligrams (2.4mcg expressed in mg)
+	#Range: 0.0 ~ 1000.0
+	maxB12 = 0.0024
+	#Vitamin B1 store capacity, in milligrams
+	#Range: 0.0 ~ 1000.0
+	maxThiamin = 1.2
+	#Vitamin C store capacity, in milligrams (adult RDA is 90 mg).
+	#Like the other micronutrient pools this is sized for a game timescale: at the
+	#default drain a full store empties in three Minecraft days without intake.
+	#Range: 0.0 ~ 1000.0
+	maxVitaminC = 90.0
+	#Vitamin A store capacity, in milligrams of RAE (adult RDA is 0.9 mg).
+	#Stored in mg of RAE rather than ug so the panel reads like the other vitamins.
+	#Fat-soluble storage and the lack of a toxicity ceiling are documented on
+	#Micronutrients.DEFAULT_MAX_VITAMIN_A.
+	#Range: 0.0 ~ 1000.0
+	maxVitaminA = 0.9
+	#Vitamin D store capacity, in milligrams (adult RDA is 0.015 mg).
+	#Source is daylight, not food — see vitaminDSunlightPerTick. Sized by the
+	#same three-day drain convention as every other pool, although real D is
+	#fat-soluble and stored for weeks; documented on
+	#Micronutrients.DEFAULT_MAX_VITAMIN_D.
+	#Range: 0.0 ~ 1000.0
+	maxVitaminD = 0.015
+	#Vitamin E store capacity, in milligrams (adult RDA is 15 mg).
+	#FLAG: vanilla food carries E on sweet/glow berries only; every other row
+	#is unmodelled. A diet without berries reads deficient in E by design,
+	#pending Farmer's Delight / butchery datapack food (D-041).
+	#Range: 0.0 ~ 1000.0
+	maxVitaminE = 15.0
+	#Magnesium store capacity, in milligrams (adult RDA is 400 mg).
+	#Wheat anchors its food column; meat, fish, beetroot and berries all
+	#carry real figures (D-042).
+	#Range: 0.0 ~ 10000.0
+	maxMagnesium = 400.0
+	#Potassium store capacity, in milligrams (adult male RDA is
+	#3400 mg; 2600 is the female figure). Biggest store in the set; potato
+	#anchors its food column (D-042).
+	#Range: 0.0 ~ 10000.0
+	maxPotassium = 3400.0
+	#Calcium store capacity, in milligrams (adult RDA is 1000 mg).
+	#No dairy in vanilla: egg, cake and bread are the real sources; the full
+	#calcium story is modded dairy food via datapack (D-042).
+	#Range: 0.0 ~ 10000.0
+	maxCalcium = 1000.0
+	#Phosphorus store capacity, in milligrams (adult RDA is 700 mg).
+	#Food column is protein itself: meat, egg and fish carry real figures.
+	#Range: 0.0 ~ 10000.0
+	maxPhosphorus = 700.0
+	#Zinc store capacity, in milligrams (adult RDA is 11 mg).
+	#Range: 0.0 ~ 1000.0
+	maxZinc = 11.0
+	#Iodine store capacity, in milligrams (adult RDA is 0.15 mg).
+	#FLAG: vanilla food carries iodine on sea fish and egg only; everything
+	#else is unmodelled. A no-fish diet reads deficient by design (D-042),
+	#same trade E made in D-041.
+	#Range: 0.0 ~ 1000.0
+	maxIodine = 0.15
+	#Sodium store capacity, in GRAMS. The exchangeable pool, not total-body
+	#sodium — see Micronutrients.DEFAULT_MAX_SODIUM. Bad at both ends: too little is
+	#hyponatraemia, too much drives blood pressure up, so this is the one store whose
+	#full value is worse than its middle (D-031).
+	#Range: 0.0 ~ 1000.0
+	maxSodium = 60.0
+	#Dietary fibre daily target, in grams. Fibre is not a store
+	#but a three-day rolling intake average (D-032), so this target is the display
+	#reference: the panel's safe band sits at 10-70% of this value.
+	#Range: 0.0 ~ 1000.0
+	fibreTargetGrams = 25.0
+	#Iron lost per tick. Defaults are pool/72000 ticks = a 3-day store.
+	#Range: 0.0 ~ 1000.0
+	ironDrainPerTick = 2.5E-4
+	#Folate lost per tick
+	#Range: 0.0 ~ 1000.0
+	folateDrainPerTick = 5.555555E-6
+	#Vitamin B12 lost per tick
+	#Range: 0.0 ~ 1000.0
+	b12DrainPerTick = 3.3333333E-8
+	#Vitamin B1 lost per tick
+	#Range: 0.0 ~ 1000.0
+	thiaminDrainPerTick = 1.6666666E-5
+	#Vitamin C lost per tick
+	#Range: 0.0 ~ 1000.0
+	vitaminCDrainPerTick = 0.00125
+	#Vitamin A lost per tick (mg RAE)
+	#Range: 0.0 ~ 1000.0
+	vitaminADrainPerTick = 1.25E-5
+	#Vitamin D lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	vitaminDDrainPerTick = 2.08333333E-7
+	#Vitamin D gained per tick while in real daylight. Day, open
+	#sky and no rain — clouds block the UV dose. Default is three times the
+	#drain: half a day outdoors balances a full day, a full day tops the store.
+	#See Micronutrients.BASE_VITAMIN_D_SUNLIGHT.
+	#Range: 0.0 ~ 1000.0
+	vitaminDSunlightPerTick = 6.24999999E-7
+	#Vitamin E lost per tick (mg). No sunlight component: E is dietary.
+	#Range: 0.0 ~ 1000.0
+	vitaminEDrainPerTick = 2.08333333E-4
+	#Magnesium lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	magnesiumDrainPerTick = 0.005555555556
+	#Potassium lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	potassiumDrainPerTick = 0.047222222222
+	#Calcium lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	calciumDrainPerTick = 0.013888888889
+	#Phosphorus lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	phosphorusDrainPerTick = 0.009722222222
+	#Zinc lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	zincDrainPerTick = 1.52777778E-4
+	#Iodine lost per tick (mg)
+	#Range: 0.0 ~ 1000.0
+	iodineDrainPerTick = 2.08333333E-6
+	#Sodium lost per tick, in grams. Excretion continues regardless of
+	#intake, which is why a salt-free diet produces hyponatraemia over days.
+	#Range: 0.0 ~ 1000.0
+	sodiumDrainPerTick = 8.33333333E-4
+	#Fraction of the sodium store above which the store is harmful
+	#rather than healthy. 1.0 disables the excess side entirely, making sodium
+	#deficiency-only like the other four. A BALANCE number, not a physiological one.
+	#Range: 0.0 ~ 1.0
+	sodiumToxicityCeiling = 0.6
+
+#Disease: seeded infections (bacterial, viral, traumatic) and the syndromes they
+#present. Deficiency syndromes run through the same framework but belong to the
+#nutrition system; their symptoms are scaled by micronutrientSymptomStrength in
+#the thirst block, not here.
+[disease]
+	#How strongly seeded-disease syndromes express themselves.
+	#0.0 disables the syndrome effects entirely — a case still incubates,
+	#progresses, is treated and reads on the blood panel, the body just stops
+	#feeling it. Same threshold semantics as symptomStrength: the amplifier-1
+	#tier needs strength >= 1.0 (see SymptomScaling).
+	#Range: 0.0 ~ 1.0
+	diseaseSymptomStrength = 1.0
+	#Draw the felt-symptom icons (fever, pain, fatigue)
+	#at the bottom-left of the screen in Survival and Adventure.
+	#The icons are the body's live read: which of the three symptoms it feels
+	#right now, sent from the server's disease model. They are the same three
+	#icons the disease board draws for a disease's presentations, applied to
+	#the player's own state. Turning this off only hides the display — the
+	#body keeps draining, incubating and symptomising.
+	showSymptomHudSurvival = true
+	#Draw the felt-symptom icons in Creative.
+	#Same display as showSymptomHudSurvival; independent switch so a builder
+	#who wants an undisturbed screen can hide it while survival play keeps it.
+	showSymptomHudCreative = true
+
+#Atmosphere: what altitude and depth do to a body.
+#The air column itself (where it is thin, where it is toxic, how quickly)
+#lives in ImmersiveCore's own config — this block only decides the body's
+#RESPONSE to it. The mask and tank that blunt that response are
+#ImmersiveGear's; when it is absent the protection fractions are simply 0
+#and the body takes the column unprotected.
+[atmosphere]
+	#How strongly the atmosphere expresses itself in effects.
+	#0.0 disables the effects entirely — acclimatization still accrues, lungs
+	#still take damage and off-gas nitrogen, the body just stops feeling any
+	#of it. Same threshold semantics as symptomStrength: the amplifier-1
+	#tier needs strength >= 1.0 (see SymptomScaling). This one slider gates
+	#hypoxia, the respiratory presentation of lung damage and the bends.
+	#Range: 0.0 ~ 1.0
+	atmosphereSymptomStrength = 1.0
+	#Slowness amplifier at zero oxygen (0 = Slowness I).
+	#Scaled linearly by the oxygen deficit, so half the deficit is about half
+	#this amplifier, rounded to the nearest whole level.
+	#Range: 0 ~ 4
+	hypoxiaSlownessMaxAmplifier = 2
+	#Mining-fatigue amplifier at zero oxygen (0 = Mining Fatigue I).
+	#The laboured-breathing read, scaled like the slowness amplifier above.
+	#Range: 0 ~ 4
+	hypoxiaMiningFatigueMaxAmplifier = 2
+	#Lung damage gained per tick in fully toxic air (0..1 scale).
+	#At the default this reaches 1.0 in about four minutes of unmasked exposure,
+	#scaled by how toxic the air actually is and by the mask's filtration.
+	#Range: 0.0 ~ 1.0
+	toxicLungDamagePerTick = 4.0E-4
+	#Lung damage healed per tick in clean air (0..1 scale).
+	#Deliberately slower than the damage: lungs take longer to clear than to
+	#insult. Set equal to the damage rate if you want a symmetric recovery.
+	#Range: 0.0 ~ 1.0
+	lungRecoveryPerTick = 1.0E-4
+	#Lung damage above which a body counts as 'lungs aren't healthy'
+	#for acclimatization, which then takes the slow rate below.
+	#Range: 0.0 ~ 1.0
+	lungUnhealthyThreshold = 0.15
+	#Game-days of thin-air exposure to fully acclimatize while healthy.
+	#Acclimatization eases the hypoxia penalty: at 1.0 the body feels no thin
+	#air at all. Only accrues while actually breathing thin air — a tank that
+	#tops the oxygen up means the body never adapts, by design.
+	#Range: 0.01 ~ 365.0
+	acclimatizeDaysHealthy = 3.0
+	#Game-days to fully acclimatize when the lungs are damaged
+	#(lungDamage > lungUnhealthyThreshold).
+	#Range: 0.01 ~ 365.0
+	acclimatizeDaysUnhealthy = 7.0
+	#Acclimatization lost per tick back in breathable air.
+	#0.0 (default) keeps it once earned; a positive value makes time spent low
+	#a slow reset, so an expedition's adaptation is not permanent.
+	#Range: 0.0 ~ 1.0
+	acclimatizationDecayPerTick = 0.0
+	#Nitrogen load gained per tick, per block below sea level.
+	#Diving/descending loads the tissues; the deeper, the faster. Off-gases
+	#steadily (below), so only a sustained stay at depth loads it meaningfully.
+	#Range: 0.0 ~ 1.0
+	nitrogenGainPerBlockTick = 2.0E-5
+	#Nitrogen load off-gassed per tick, at any depth.
+	#The constant that makes shallow water harmless: gain only beats it below
+	#a depth where blocks * gainPerBlockTick exceeds this.
+	#Range: 0.0 ~ 1.0
+	nitrogenDecayPerTick = 2.0E-4
+	#Upward speed (blocks/tick) that provokes the bends.
+	#0.5 is 10 blocks/s — an elevator, a water column, elytra. A jump (~0.4)
+	#and walking upstairs stay under it; a normal descent does not trigger it.
+	#Range: 0.0 ~ 10.0
+	dcsAscentThresholdBlocksPerTick = 0.5
+	#Nitrogen load required before a fast ascent can provoke the bends.
+	#Range: 0.0 ~ 1.0
+	dcsNitrogenThreshold = 0.5
+	#How long the bends last once provoked (20 = 1s). Reset on each
+	#provocation; the nitrogen load is spent (halved) by the episode.
+	#Range: 1 ~ 24000
+	dcsDurationTicks = 1200
+	#Heart of damage per second during the bends. 0 = effects only
+	#(nausea and slowness) with no health loss.
+	#Range: 0.0 ~ 20.0
+	dcsDamagePerSecond = 0.0
+	#How much local pollution (from Pollution of the Realms / adpother)
+	#adds to inhaled toxicity, on the same 0..1 scale as the column's own
+	#toxicity. 1.0 means pollution at its critical level is a fully toxic
+	#breath. Has no effect when adpother is not installed.
+	#Range: 0.0 ~ 10.0
+	pollutionToxicityScale = 1.0
+
+#Food tooltips: what a food item shows on hover.
+#Nutrient data comes from the datapack; these only control presentation.
+#A nutrient with no data is omitted, never shown as 0 (see D-026 / D-028).
+[tooltips]
+	#Show a nutrient block on food tooltips at all.
+	showNutritionTooltips = true
+	#Show protein, carbohydrate and fat.
+	tooltipShowMacros = true
+	#Show iron, folate, B12 and thiamin in mg.
+	tooltipShowMicros = true
+	#Show a grey 'not analysed' line for nutrients a food has no
+	#data for. Off means unmodelled nutrients are omitted entirely.
+	#Either is honest; 'not analysed' is clearer, omission is quieter.
+	tooltipShowUnanalysed = false
 

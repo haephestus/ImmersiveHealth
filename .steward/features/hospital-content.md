@@ -1,12 +1,12 @@
 # Feature: Hospital Content (Health & Disease absorption)
 
 > Phase: features
-> Status: todo
+> Status: in_progress
 > Created: 2026-09-29
 
 ## Goals
-- [ ] Absorb the static + animated Health and Disease block/item assets with an MIT credit line
-- [ ] Reimplement its nutrition, disease and treatment mechanics against the six-region body
+- [x] Absorb the static + animated Health and Disease block/item assets with an MIT credit line
+- [x] Reimplement its nutrition, disease and treatment mechanics against the six-region body — mechanics landed (see status note); open: the surgical-treatment path
 - [ ] Wire the surgery/examination blocks to the new sim instead of vanilla health
 - [ ] Every content block and item is individually removable — see Modularity
 - [ ] GeckoLib adopted as a dependency (approved) for the animated assets
@@ -67,3 +67,36 @@ backwards and extraction becomes a rewrite instead of a file move.
 
 This is checkable: grep the sim package for `Block`/`Item`/screen references should come
 back empty. Add it to the DoD so it cannot rot.
+
+### Absorption audit — 2026-10-16 (G1, closed)
+
+The block/item assets were absorbed from **Health & Disease 1.4.2 (Forge 1.20.1)**,
+not 1.2.x. Audited against the extracted 1.4.2 jar: 19/19 `blockstates`, 15/15
+`geo`, every `models/**` and `textures/**` file, and all 20 `animations/**` are
+present; zero files unique to 1.2.6 are carried. The 1.2.x inventory quoted in the
+Notes above (36 blockstates / 18 geo / 183 models / 18 geo) is **that** version's,
+not the absorbed one.
+
+`NOTICE` had cited `1.20.1-1.2.6` and omitted `animations/**` — both corrected. The
+deliberately-skipped upstream assets (Patchouli guide book, sounds, custom
+particles, `de_de` lang, legacy nutrient-HUD item models `h_1`..`h_7`/`diseaseicon`)
+are recorded in `NOTICE`; the mod draws its own panel natively and has no Patchouli
+dependency, so they carry no weight here.
+
+### G2 status — disease/treatment mechanics
+
+The three mechanics are reimplemented against the six-region body: nutrition
+([[features/nutrition-and-healing]]), the disease model (`sim/disease`, D-048+), and
+treatment (wound care + medications, D-072/D-074). Two things remain before the goal
+is closed:
+
+- **Roster is intentionally short.** `DiseaseRegistry.predefined()`'s own comment
+  reads "not the full roster, which is a later commit" — it ships one exemplar per
+  cause plus the nutritional/mechanical set (flu, cholera, dysentery, wound
+  infection, bone dislocation).
+- **The surgical-treatment path is declared but unbuilt.** `DiseaseMedicine.BY_CLASS`
+  routes `SURGICAL` to `surgicalinstruments`, and `bone_dislocation` is cured by
+  `SURGICAL` — but `surgicalinstruments` is an inert staged item (D-072), so a
+  fall/sprain seeds a dislocation that cannot be treated in game. Either wire a real
+  treatment (the working splint is the canonical vehicle) or stop advertising it, as
+  D-074 did for `ANTISEPTIC`.

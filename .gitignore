@@ -1,0 +1,21 @@
+# Gradle
+build/
+.gradle/
+
+# Minecraft dev runtime
+run/
+logs/
+crash-reports/
+reference/
+LivingEntity.java
+"sample mods"/
+/resourcepacks
+
+# Python byte-code
+__pycache__/
+*.pyc
+
+# Local environments
+.direnv/
+.opencode/
+.steward/

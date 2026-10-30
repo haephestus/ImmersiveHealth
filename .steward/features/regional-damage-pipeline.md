@@ -1,13 +1,13 @@
 # Feature: Regional Damage Pipeline
 
 > Phase: core feature
-> Status: in_progress
+> Status: done
 > Created: 2026-09-29
 
 ## Goals
 - [x] All damage to a player is intercepted at `LivingDamageEvent` (**not** `LivingHurtEvent` — D-014), routed into a `BodyRegion`, and vanilla is neutralised
 - [x] Hit location resolved by raycast from attacker to victim, with a fallback for non-positional sources
-- [ ] `setHealth`/`heal` write-back produces the aggregate so the vanilla bar reads `sum(region health)` — damage path done via `syncAggregate`; the *heal* half needs a tick loop that does not exist yet
+- [x] `setHealth`/`heal` write-back produces the aggregate so the vanilla bar reads `sum(region health)` — both directions are live: damage via `syncAggregate`, healing via the nutrition tick (`TissueRepair.healPass` → `BodyMirror.syncAggregate`)
 - [x] Vital region at 0 -> death; non-vital at 0 -> fracture, not death
 - [x] Projectile and indirect sources raycast from the projectile, not the shooter
 - [x] `IS_FREEZING` stacks into `FROSTBITE` through a persisted per-region cold accumulator

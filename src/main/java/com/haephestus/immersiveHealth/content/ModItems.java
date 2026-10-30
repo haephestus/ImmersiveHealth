@@ -296,25 +296,55 @@ public final class ModItems {
     public static final RegistryObject<Item> ZOMBIEDFLESHPOWDER =
             medication("zombifiedfleshpowder", null, Form.POWDER);
 
+    // ------------------------------------------------------------------
+    // IN-GAME: pre-filled syringes (one dose, then an empty syringe).
+    //
+    // Every entry below is a single-use dose: right-click injects one treatment of the
+    // substance's class (MedicationBehaviour.deliver routes it through the disease engine),
+    // and the empty container that replaces it is EMPTYHIGHDOSESYRINGE (see
+    // MedicationBehaviour.emptyVariant for the one Form -> empty mapping).
+    //
+    // All of them share the inject geo shape; what distinguishes one syringe from
+    // another is the texture and the MedicationType.
+    //
+    // ABOUT THE CONTAMINATED PAIRS: a contaminated variant carries the same substance
+    // and the same delivery as its clean twin — the difference is the art (dirty
+    // bench leftover). Nothing in the current wiring makes an injection from a
+    // contaminated syringe riskier than a clean one; the typed substances still work.
+    // Fester Blocker is the exception: no MedicationType is defined for it yet, so
+    // its syringes are null-type (no pharmacology — the honest no-op) until that
+    // substance exists.
+    // ------------------------------------------------------------------
     // Geo-model medications (GeckoLib icons).
+    // ANTIBIOTIC syringe (single-dose): full-strength broad-spectrum antibiotic, as
+    // the injection-bottle form below is by the dose. One use, then an empty syringe.
     public static final RegistryObject<Item> BROADSPECTRUMANTIBIOTICSSYRINGE =
             geoMedication("broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics", "inject",
                     MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.SYRINGE);
     public static final RegistryObject<Item> COLDRESIST =
             geoMedication("coldresist", "bottle", "bottle7", null, MedicationType.COLDRESIST, Form.BOTTLE);
+    // CONTAMINATED antibiotic syringe: same substance, same answer, dirty art.
     public static final RegistryObject<Item> CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE =
             geoMedication("contaminated_broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics_2", null,
                     MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.SYRINGE);
+    // (See the block comment above: no MedicationType yet, so this delivers nothing.)
     public static final RegistryObject<Item> CONTAMINATEDFESTERBLOCKERSPRINGE =
             geoMedication("contaminatedfesterblockerspringe", "inject", "radiation2", null, null, Form.SYRINGE);
+    // CONTAMINATED antiviral syringe (ribavirin) — one dose, same as the clean twin.
     public static final RegistryObject<Item> CONTAMINATEDRIBAVIRINSYRINGES =
             geoMedication("contaminatedribavirinsyringes", "inject", "inject2.5", null, MedicationType.RIBAVIRIN, Form.SYRINGE);
     // The zombification cure: derived antiserum in a syringe. Shares the ribavirin inject geo
     // with its own brown recolour (inject_zombicide); the contaminated variant is what a
     // dirty bench leaves behind — same pattern as the ribavirin pair.
+    //
+    // IN-GAME ROLE: the ANTIDOTE arm — the only substance that reaches the Core-side
+    // zombification clock (MedicationBehaviour.deliver routes it through cureZombification);
+    // a bare engine treat would not stop the turn. Crafted from zombified flesh powder +
+    // an EMPTYHIGHDOSESYRINGE + a glass bottle (recipe zombicideantiserumsyringe.json).
     public static final RegistryObject<Item> ZOMBICIDEANTISERUMSYRINGE =
             geoMedication("zombicideantiserumsyringe", "inject", "inject_zombicide", null,
                     MedicationType.ZOMBICIDE_ANTISERUM, Form.SYRINGE);
+    // CONTAMINATED antiserum: same substance, same answer, dirty art.
     public static final RegistryObject<Item> CONTAMINATEDZOMBICIDESYRINGES =
             geoMedication("contaminatedzombicidesyringes", "inject", "inject_zombicide2", null,
                     MedicationType.ZOMBICIDE_ANTISERUM, Form.SYRINGE);
@@ -325,6 +355,15 @@ public final class ModItems {
             geoMedication("dextromethorphanbottle", "bottle", "bottle2", null, MedicationType.DEXTROMETHORPHAN, Form.BOTTLE);
     public static final RegistryObject<Item> FESTERBLOCKERSPRINGE =
             geoMedication("festerblockerspringe", "inject", "radiation", null, null, Form.SYRINGE);
+    // THE DRAIN HUB: the empty variant every spent syringe/injection leaves behind
+    // (see MedicationBehaviour.emptyVariant). Three consumers feed it or feed FROM it:
+    // 1. sterile-refill — smelting `contaminatedsyringes` yields this (recipe
+    //    highdosesyringe_from_contaminatedsyringes.json);
+    // 2. antiserum craft — zombified flesh powder + this + a glass bottle = the cure
+    //    (recipe zombicideantiserumsyringe.json);
+    // 3. the coagulant draw — holding this with a filled coagulant bottle in the off
+    //    hand pulls one bottle dose into the syringe (DrawHighDoseSyringeItem).
+    // Nothing consumes it silently: every path out of it returns a filled item in your hands.
     public static final RegistryObject<Item> EMPTYHIGHDOSESYRINGE =
             instinct("emptyhighdosesyringe", () -> new DrawHighDoseSyringeItem(
                     new Item.Properties().stacksTo(1), "inject", "einject", "inject", null));
@@ -334,12 +373,16 @@ public final class ModItems {
             geoMedication("lamivudinebottles", "bottle", "bottle4", null, MedicationType.LAMIVUDINE, Form.BOTTLE);
     public static final RegistryObject<Item> LMAOBINHIBITORBOTTLE =
             geoMedication("lmaobinhibitorbottle", "bottle", "bottle5", null, MedicationType.MAO_B_INHIBITOR, Form.BOTTLE);
+    // The two generic empty containers are INERT items, not medications: a drained bottle has
+    // no pharmacology and must not route through MedicationBehaviour — an empty form mapped to
+    // itself would shrink-and-restock forever. They exist to be produced by the drain swap, to
+    // accept a refill, and to sit in a machine slot; nothing more.
     public static final RegistryObject<Item> EMPTYMEDICINEBOTTLE =
-            geoMedication("emptymedicinebottle", "bottle", "bottle", "bottle", null, Form.BOTTLE);
+            geoItem("emptymedicinebottle", "bottle", "bottle", "bottle");
     public static final RegistryObject<Item> NEROUSSEDATIVE =
             geoMedication("neroussedative", "oral", "oralnerous", null, null, Form.ORAL_LIQUID);
     public static final RegistryObject<Item> EMPTYORALLIQUIDBOTTLE =
-            geoMedication("emptyoralliquidbottle", "oral", "eoral", null, null, Form.ORAL_LIQUID);
+            geoItem("emptyoralliquidbottle", "oral", "eoral", null);
     public static final RegistryObject<Item> REFRESHINGCANDYBOTTLE =
             geoMedication("refreshingcandybottle", "bottle", "bottle6", null, MedicationType.REFRESHING_CANDY, Form.BOTTLE);
     public static final RegistryObject<Item> RIBAVIRINSYRINGE =
@@ -349,29 +392,47 @@ public final class ModItems {
     // Asset-complete medications (previously unregistered)
     public static final RegistryObject<Item> ANALGESIC =
             medication("analgesic", MedicationType.PARACETAMOL, Form.TABLET);
-    // Albendazole antiparasitic.
+    // Albendazole antiparasitic: the ORAL liquid bottle. Four doses in the bottle (NBT),
+    // then it drains into EMPTYMEDICINEBOTTLE — a bottle worth refilling, not trash.
     public static final RegistryObject<Item> METRONIDAZOLE_ORALLIQUIDBOTTLE =
             geoMedication("metronidazole_oralliquidbottle", "oral", "metronidazoleeoral", null,
                     MedicationType.METRONIDAZOLE, Form.ORAL_LIQUID);
+    // Metronidazole, HIGH-DOSE syringe form: the parasite course in one big hit.
     public static final RegistryObject<Item> METRONIDAZOLE_HIGHDOSESYRINGE =
             geoMedication("metronidazole_highdosesyringe", "inject", "inject_metronidazole", null,
                     MedicationType.METRONIDAZOLE, Form.HIGH_DOSE_INJECTION);
+    // Dirty-bench counterpart of the metronidazole high-dose syringe: same substance,
+    // same delivery, different art (see the syringe block comment above).
     public static final RegistryObject<Item> CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE =
             geoMedication("contaminated_metronidazole_highdosesyringe", "inject", "inject_metronidazole", null,
                     MedicationType.METRONIDAZOLE, Form.HIGH_DOSE_INJECTION);
     public static final RegistryObject<Item> ANTIBIOTICS =
             medication("antibiotics", MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.TABLET);
 
-    // High-dose syringe geo items
+    // High-dose syringe geo items: the emergency/opioid sub-family. Registered as
+    // Form.SYRINGE (single-dose strings) even though the ids say "highdosesyringe";
+    // either form drains into EMPTYHIGHDOSESYRINGE, so the drained container is the
+    // same item the metronidazole high-dose family and the coagulant pipeline share.
+    //
+    // NOTE the naming tension this section carries: "highdosesyringe" is upstream's
+    // id vocabulary, Form.HIGH_DOSE_INJECTION exists as a form, and only the
+    // metronidazole entries actually use that form today. The drain behaviour does
+    // not care — both forms map to the same empty — so the two vocabularies coexist
+    // until a reason to merge them shows up.
+    // OPIOID pain relief: morphine, one dose, symptomatic class (relieves the
+    // presentation; cannot cure — see MedicationType.treatmentClass()).
     public static final RegistryObject<Item> MORPHINE_HIGHDOSESYRINGE =
             geoMedication("morphine_highdosesyringe", "inject", "inject_morphine", null,
                     MedicationType.MORPHINE, Form.SYRINGE);
+    // Dirty-bench morphine: same substance, same answer, different art.
     public static final RegistryObject<Item> CONTAMINATED_MORPHINE_HIGHDOSESYRINGE =
             geoMedication("contaminated_morphine_highdosesyringe", "inject", "inject_morphine", null,
                     MedicationType.MORPHINE, Form.SYRINGE);
+    // EMERGENCY stimulant: adrenaline, one dose — the cardiac-arrest shot.
     public static final RegistryObject<Item> ADRENALINE_HIGHDOSESYRINGE =
             geoMedication("adrenaline_highdosesyringe", "inject", "inject_adrenaline", null,
                     MedicationType.ADRENALINE, Form.SYRINGE);
+    // Dirty-bench adrenaline: same substance, same answer, different art.
     public static final RegistryObject<Item> CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE =
             geoMedication("contaminated_adrenaline_highdosesyringe", "inject", "inject_adrenaline", null,
                     MedicationType.ADRENALINE, Form.SYRINGE);
@@ -410,7 +471,13 @@ public final class ModItems {
     public static final RegistryObject<Item> CONTAMINATEDSYRINGES =
             geoItem("contaminatedsyringes", "inject", "broken", null);
     public static final RegistryObject<Item> DP = staged("dp");
+    // The empty injection bottle: what an INJECTION-form medication leaves behind
+    // (MedicationBehaviour.emptyVariant), and what the coagulant bottles drain into
+    // when their last dose is drawn (DrawHighDoseSyringeItem / FilledCoagulantBottleItem).
+    // Still staged-inert: no refill behaviour of its own yet.
     public static final RegistryObject<Item> EMPTYINJECTIONBOTTLE = staged("emptyinjectionbottle");
+    // The empty tube: drains from TUB/TUBE-form medications when those substances exist.
+    // Still staged-inert for the same reason.
     public static final RegistryObject<Item> EMPTYTUBE = staged("emptytube");
     public static final RegistryObject<Item> ENERGYCAN = staged("energycan");
     public static final RegistryObject<Item> LARGETOOLKIT = staged("largetoolkit");

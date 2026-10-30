@@ -79,22 +79,12 @@ final class MedicationBehaviour {
                         .withStyle(ChatFormatting.AQUA), false);
                 if (left <= 0) {
                     stack.shrink(1);
-                    ItemStack empty = new ItemStack(ModItems.EMPTYMEDICINEBOTTLE.get());
-                    if (!player.getInventory().add(empty)) {
-                        player.drop(empty, false);
-                    }
+                    give(player, emptyVariant(form));
                 }
             }
         } else {
-            ItemStack empty = getEmptyVariant(medication, stack);
-            if (empty != null) {
-                stack.shrink(1);
-                if (!player.getInventory().add(empty)) {
-                    player.drop(empty, false);
-                }
-            } else {
-                stack.shrink(1);
-            }
+            stack.shrink(1);
+            give(player, emptyVariant(form));
         }
 
         Component name = stack.getHoverName();
@@ -104,6 +94,37 @@ final class MedicationBehaviour {
                         : Component.translatable("medication.taken", name).withStyle(ChatFormatting.GOLD),
                 false);
         return InteractionResultHolder.success(stack);
+    }
+
+    /**
+     * Places the spent container in the stack's owner's inventory, dropping it when full.
+     * {@code null} (a non-container form — a tablet, a powder) is a no-op: nothing is left over.
+     */
+    private static void give(Player player, ItemStack empty) {
+        if (empty != null && !player.getInventory().add(empty)) {
+            player.drop(empty, false);
+        }
+    }
+
+    /**
+     * The container a spent item leaves behind, keyed by form — the drain model's one mapping.
+     *
+     * <p>Solid forms ({@code TABLET}, {@code CAPSULE}, {@code POWDER}) leave nothing: they are
+     * consumed outright. Every liquid container leaves its empty counterpart: the high-dose
+     * syringe (clean or contaminated, syringe or high-dose form), the injection bottle, the
+     * oral liquid bottle, and — for the refillable bottles — the empty medicine bottle they
+     * are refilled at. A {@code null} return means "no container", the only
+     * form-dependent "vanishes entirely" answer, so a tablet never spawns phantom glass.
+     */
+    private static ItemStack emptyVariant(Form form) {
+        return switch (form) {
+            case SYRINGE, HIGH_DOSE_INJECTION -> new ItemStack(ModItems.EMPTYHIGHDOSESYRINGE.get());
+            case INJECTION -> new ItemStack(ModItems.EMPTYINJECTIONBOTTLE.get());
+            case ORAL_LIQUID -> new ItemStack(ModItems.EMPTYORALLIQUIDBOTTLE.get());
+            case BOTTLE -> new ItemStack(ModItems.EMPTYMEDICINEBOTTLE.get());
+            case TUB, TUBE -> new ItemStack(ModItems.EMPTYTUBE.get());
+            default -> null;
+        };
     }
 
     /**
@@ -127,16 +148,6 @@ final class MedicationBehaviour {
             return DiseaseFramework.cureZombification(player);
         }
         return DiseaseFramework.treat(player, type.treatmentClass());
-    }
-
-    private static ItemStack getEmptyVariant(Medication medication, ItemStack stack) {
-        Form form = medication.form();
-        return switch (form) {
-            case SYRINGE, HIGH_DOSE_INJECTION -> new ItemStack(ModItems.EMPTYHIGHDOSESYRINGE.get());
-            case INJECTION -> new ItemStack(ModItems.EMPTYINJECTIONBOTTLE.get());
-            case ORAL_LIQUID -> new ItemStack(ModItems.EMPTYORALLIQUIDBOTTLE.get());
-            default -> null;
-        };
     }
 
     /** Substance name and physical form, plus the dose count a refillable container holds. */

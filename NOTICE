@@ -8,11 +8,19 @@ This product includes assets derived from:
   Copyright (c) 2019-2024 JEDIGD
   Licensed under the MIT License.
 
-  Specifically, the following are derived from Health & Disease 1.20.1-1.2.6:
+  Specifically, the following are derived from Health & Disease 1.4.2 (Forge 1.20.1):
+    - src/main/resources/assets/immersivehealth/animations/**
     - src/main/resources/assets/immersivehealth/blockstates/**
     - src/main/resources/assets/immersivehealth/geo/**
     - src/main/resources/assets/immersivehealth/models/**
     - src/main/resources/assets/immersivehealth/textures/**
+    - display names in src/main/resources/assets/immersivehealth/lang/en_us.json
+
+  Not absorbed from upstream (deliberately): the Patchouli guide book, the sound
+  files and sounds.json, the custom particle definitions, the de_de translation,
+  and the legacy nutrient-HUD item models (h_1..h_7, diseaseicon). This mod draws
+  its own nutrient panel natively and does not depend on Patchouli, so those carry
+  no runtime weight here.
 
   The only change made to those files was a mechanical namespace rewrite
   ("health_and_disease" -> "immersivehealth") so that the assets load under this
