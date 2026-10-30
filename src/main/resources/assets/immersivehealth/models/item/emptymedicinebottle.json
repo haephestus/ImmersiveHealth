@@ -1,1 +1,6 @@
-{"parent":"item/generated","textures":{"layer0":"immersivehealth:item/bottle"}}
+{
+  "parent": "immersivehealth:displaysettings/bottle.item",
+  "textures": {
+    "layer0": "immersivehealth:item/bottle"
+  }
+}
