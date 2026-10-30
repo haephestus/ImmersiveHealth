@@ -1,21 +1,16 @@
 package com.haephestus.immersiveHealth.client;
 
 import com.haephestus.immersiveHealth.config.IHConfig;
-import com.haephestus.immersiveHealth.sim.Hydration;
 
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
-import java.util.Locale;
-
 /**
- * The thirst readout: one bar for the drive, one line for whatever the body is complaining about.
+ * The thirst readout: a single bar for the drive, and nothing else.
  *
  * <p><b>Only the drive is on the HUD.</b> The reservoir — hydration — belongs on the nutrition
  * panel's {@code MOISTURE} row, which is a body-composition reading and stays a faithful port of
@@ -28,6 +23,12 @@ import java.util.Locale;
  * emptying as the player gets thirstier — so the fill is {@code 1 - thirstFraction}. Colour is
  * keyed to the drive fraction directly (green when low, red when high), which is why the two
  * cannot both be inverted: the fill inverts, the colour does not.
+ *
+ * <p><b>No symptom caption.</b> The bar used to print the current symptom — "Dry throat",
+ * "Dizzy", "Severely dehydrated" — underneath itself. That line is gone: the fill length already
+ * carries the severity, and a caption that rewrites itself as the drive crosses four thresholds
+ * reads as churn on a HUD element the player is not meant to be staring at. The sim still
+ * computes the symptom and still applies its body effects; only the on-screen text is removed.
  *
  * <p><b>Everything is read from {@link ClientHydration}, never from the capability.</b> See that
  * class for why a client-side capability read would render a permanently satisfied player.
@@ -43,27 +44,6 @@ public final class ThirstHudOverlay implements IGuiOverlay {
     private static final int BAR_H = 5;
     private static final int TRACK = 0x40000000;
     private static final int BORDER = 0x80000000;
-    private static final int TEXT_COLOUR = 0xFFFFFFFF;
-
-    /**
-     * Translation key per symptom.
-     *
-     * <p>Present as a table rather than a {@code switch} on the enum's own name because the keys
-     * are a localisation concern and the enum has no business owning them. A missing key degrades
-     * to the raw key string, which is ugly but legible and cannot crash the render thread.
-     *
-     * <p><b>{@code DRY_COUGH is a placeholder.</b> Its slot in the ladder, its threshold and its
-     * appearance here are all real and final; what it does not have yet is an identity of its
-     * own. Its body effect in {@code ThirstEvents} is still borrowed from the tiers either side
-     * of it — queasiness from {@code DRY_THROAT} and appetite loss standing in for a chest that
-     * hurts — because vanilla has nothing that reads as a cough. So today it is distinguishable by
-     * its name and by its position on the bar, and nothing else. It wants a sound and a particle,
-     * and until then this line and that borrowed pair are the whole of it.
-     */
-    private static String symptomKey(Hydration.Symptom symptom) {
-        return "hud.immersivehealth.thirst.symptom_"
-                + symptom.name().toLowerCase(Locale.ROOT);
-    }
 
     @Override
     public void render(ForgeGui gui, GuiGraphics g, float partialTick, int mouseX, int mouseY) {
@@ -80,7 +60,6 @@ public final class ThirstHudOverlay implements IGuiOverlay {
         int barY = g.guiHeight() - 50; // directly above the vanilla food bar
 
         drawBar(g, barX, barY, state.driveFraction());
-        drawSymptom(g, gui.getFont(), barX, barY, state.symptom());
     }
 
     /**
@@ -110,27 +89,13 @@ public final class ThirstHudOverlay implements IGuiOverlay {
 
     /**
      * Bar colour by how thirsty it is. Green when satisfied, warming to red as the drive rises,
-     * so the bar reads as urgency without a number on it — and without relying on colour alone,
-     * because the symptom line underneath names the state in words for anyone who cannot see the
-     * hue.
+     * so the bar reads as urgency without a number on it. Severity is not conveyed by colour
+     * alone: the fill length already shrinks as the drive rises, which is the primary cue.
      */
     private static int colourFor(double thirstFraction) {
         if (thirstFraction < 0.35) return 0xFF3FA34D; // cool: not thirsty
         if (thirstFraction < 0.6) return 0xFFE0A030;  // warming
         if (thirstFraction < 0.9) return 0xFFD2691E;  // thirsty
         return 0xFFB00020;                            // parched
-    }
-
-    /**
-     * The symptom line, or nothing when the body is fine.
-     *
-     * <p>Left-aligned under the bar so it reads as a caption rather than as a second indicator.
-     */
-    private void drawSymptom(GuiGraphics g, Font font, int barX, int barY, Hydration.Symptom symptom) {
-        if (symptom == Hydration.Symptom.NONE) return;
-
-        Component line = Component.translatable(symptomKey(symptom));
-        g.drawString(font, line, barX, barY + BAR_H + 3,
-                symptom == Hydration.Symptom.EXHAUSTED ? 0xFFFF5555 : TEXT_COLOUR, true);
     }
 }

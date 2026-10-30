@@ -1,0 +1,4 @@
+{
+  "parent": "immersivehealth:displaysettings/inject_zombicide.item",
+  "textures": {"layer0": "immersivehealth:item/inject_zombicide"}
+}

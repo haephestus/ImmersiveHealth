@@ -37,12 +37,14 @@ public class DebugHudEvents {
         player.getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(e ->
                 line.append(String.format("End %.0f/%.0f  ", e.getEndurance(), e.getMaxEndurance())));
 
-        // Both tiers, because they disagree and the disagreement is the interesting part:
-        // a high Thirst with a full Hydr is a sprint that has not been paid back yet, and
-        // a low Hydr with a low Thirst is a slow bleed the player has not noticed yet.
+        // Three readings now, because volume and concentration are independent (D-051): total
+        // body water (the slow dehydration axis), the vascular compartment (the fast shock axis),
+        // and osmolality (concentration — normal during an isotonic bleed, rising in dehydration).
         player.getCapability(ThirstProvider.THIRST).ifPresent(t ->
-                line.append(String.format("Hydr %.0f/%.0f  Thirst %.0f  ",
-                        t.getHydration(), t.getMaxHydration(), t.getThirst())));
+                line.append(String.format("Water %.0f%%  Vasc %.1f  Osm %.2f  ",
+                        t.getHydrationFraction() * 100.0,
+                        t.getVascular(),
+                        t.signals().osmolality())));
 
         // Effective body temp: Cold Sweat's when installed, our fallback otherwise.
         TemperatureEvents.getEffectiveBodyTemperature(player).ifPresent(temp -> {

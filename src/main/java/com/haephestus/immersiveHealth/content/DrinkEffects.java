@@ -2,11 +2,13 @@ package com.haephestus.immersiveHealth.content;
 
 import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
+import com.haephestus.immersiveHealth.capabilities.BodyCompositionProvider;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.capabilities.Thirst;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.sim.Digestion;
 import com.haephestus.immersiveHealth.sim.DrinkDefinition;
 import com.haephestus.immersiveHealth.sim.DrinkParser;
 import com.haephestus.immersiveHealth.sim.Hydration;
@@ -184,14 +186,27 @@ public final class DrinkEffects {
      * short-circuiting, so losing the nutrition capability does not also cost you the water.
      */
     public static void apply(Player player, DrinkDefinition def, double baseSicknessChance) {
-        player.getCapability(ThirstProvider.THIRST).ifPresent(thirst -> {
-            Hydration.drink(thirst, def.hydration);
-            if (def.thirst > 0) thirst.setThirst(Math.min(thirst.getMaxThirst(), thirst.getThirst() + def.thirst));
-        });
+        // Water plus its osmotic load. The drink's electrolytes decide whether the water is held or
+        // excreted (Electrolytes); a drink with none passes 0.0 and dilutes as before.
+        player.getCapability(ThirstProvider.THIRST).ifPresent(thirst ->
+                Hydration.drink(thirst, def.hydration, def.soluteUnits()));
 
         if (def.protein != 0 || def.carbohydrate != 0 || def.fat != 0 || def.fibre != 0) {
-            player.getCapability(NutritionProvider.NUTRITION).ifPresent(n ->
-                    n.addNutrition(def.protein, def.carbohydrate, def.fat, def.fibre));
+            // Through the same gate a meal goes through (D-063): a drink with macros in it is food,
+            // and an ungated path here would let a protein shake feed a body that bread could not.
+            // Overflow becomes adipose for the same reason it does when eating (D-065) — energy
+            // past the pools is never discarded, and a drink is not exempt from that.
+            Nutrition nutrition = player.getCapability(NutritionProvider.NUTRITION).orElse(null);
+            if (nutrition != null) {
+                Micronutrients micros = player.getCapability(MicronutrientProvider.MICRONUTRIENTS)
+                        .orElse(null);
+                double surplus = Digestion.absorb(nutrition, micros, def.protein, def.carbohydrate,
+                        def.fat, def.fibre, IHConfig.MACRO_ABSORPTION_DRAG.get());
+                if (surplus > 0) {
+                    player.getCapability(BodyCompositionProvider.BODY_COMPOSITION)
+                            .ifPresent(composition -> composition.gainAdiposeFromKcal(surplus));
+                }
+            }
         }
 
         if (!def.micronutrients.isEmpty()) {

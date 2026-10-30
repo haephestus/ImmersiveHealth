@@ -85,7 +85,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/emptyinject"
+		  "layer0": "immersivehealth:item/emptyhighdosesyringe"
 		},
 		"gui_light": "front"
 	  }

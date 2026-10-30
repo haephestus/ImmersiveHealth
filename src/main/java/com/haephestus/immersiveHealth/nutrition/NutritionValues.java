@@ -5,10 +5,12 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.haephestus.immersiveHealth.ImmersiveHealth;
+import com.haephestus.immersiveHealth.content.ModTags;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
@@ -25,10 +27,10 @@ import net.minecraft.world.item.Items;
  * this mod's pools. They are deliberately not exhaustive: an item absent from the table
  * contributes nothing, which is a visible omission rather than a silent mis-nutrition.
  *
- * <p><b>Datapack seam.</b> The roadmap calls for these values to be overridable via
- * datapack with this table as the default/fallback. That loader is NOT built yet — see
- * the phase notes. Until it exists, {@link #lookup} is the single authoritative source,
- * so adding the datapack layer means changing this one method rather than every caller.
+ * <p><b>Datapack seam.</b> These values are overridable from a datapack — see
+ * {@link NutritionDataLoader}, which reads {@code data/<ns>/nutrition/<item>.json} and is the
+ * authoritative source (D-028); this Java table is the fallback. Both are reached through
+ * {@link #byKey}, so a caller neither knows nor cares which one supplied a row.
  */
 public final class NutritionValues {
 
@@ -49,9 +51,12 @@ public final class NutritionValues {
                          double magnesium, double potassium, double calcium,
                          double phosphorus, double zinc, double iodine,
                          double sodiumMilligrams, double fiberGrams,
-                         boolean fiberEstimated) {
+                         boolean fiberEstimated,
+                         boolean derived) {
 
-        /** "No data", as distinct from "known to contain none". */
+        /**
+         * "No data", as distinct from "known to contain none".
+         */
         public static final double NOT_MODELLED = Double.NaN;
 
         /**
@@ -63,19 +68,23 @@ public final class NutritionValues {
          * "Protein: 0.0 g" — precisely the D-026 confusion this class exists to prevent. A
          * food that genuinely has no protein is a real measurement and gets a real row with a
          * zero; an item nobody has measured gets this, and says nothing.
+         *
+         * <p>It doubles as the negative cache marker for recipe-derived rows: an item for
+         * which no recipe could produce a derivation is recorded as this, so the derivation
+         * attempt is not repeated.
          */
         public static final Values NONE = new Values(NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                 NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                 NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                 NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
-                NOT_MODELLED, false);
+                NOT_MODELLED, false, false);
 
         public Values(double protein, double carbohydrate, double fat) {
             this(protein, carbohydrate, fat,
                     NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                     NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
                     NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED, NOT_MODELLED,
-                    NOT_MODELLED, false);
+                    NOT_MODELLED, false, false);
         }
 
         public boolean modelsIron() { return !Double.isNaN(iron); }
@@ -139,6 +148,16 @@ public final class NutritionValues {
      */
     private static final double NM = Values.NOT_MODELLED;
 
+    /**
+     * Estimated fibre, grams per serving, for a food that carries one of the category tags but no
+     * measured row. Blessed balance values — the mean of the measured rows in each category — not
+     * invented (D-032). Legume has no figure: its tag ships empty, so a guessed number would be a
+     * measurement nobody made. See {@link #estimateFiber}.
+     */
+    private static final double ESTIMATED_FIBRE_VEGETABLE = 2.0;
+    private static final double ESTIMATED_FIBRE_FRUIT = 2.0;
+    private static final double ESTIMATED_FIBRE_GRAIN = 2.5;
+
     private NutritionValues() {}
 
     /**
@@ -197,7 +216,12 @@ public final class NutritionValues {
         put("minecraft:rotten_flesh", 0, 0, 0);
         put("minecraft:spider_eye", 0, 0, 0);
         put("minecraft:poisonous_potato", 1, 8, 0);
-        put("minecraft:honey_bottle", 0, 64, 0);
+        put("minecraft:pumpkin_pie", 3, 45, 17, NM, NM, NM, NM, NM, 0.4, NM, NM,
+                12, 168, 76, 103, 0.7, NM, 340, 1.6);
+        // Honey: measured per bottle. Macro-only before, which voided every micronutrient
+        // column of any recipe that sweetens with it — an omission a real entry defends.
+        put("minecraft:honey_bottle", 0.3, 64, 0, 0.4, NM, NM, NM, 0.5, NM, NM, NM,
+                2, 50, 6, 8, 0.2, NM, 4, 0.0);
 
         // --- measured content: macros g, iron/folate/B1 mg, B12 mg, vitamin C mg, vitamin A mg RAE,
         //     vitamin D mg, vitamin E mg, sodium mg, fibre g ---
@@ -360,6 +384,222 @@ public final class NutritionValues {
                 12, 397, 4, 225, 1.4, NM, NM, NM);
         put("minecraft:baked_potato", 3, 26, 0, NM, NM, NM, NM, 10.0, 0.0, NM, NM,
                 23, 391, 10, 70, 0.3, NM, NM, NM);
+
+        // --- D-075 SUBSTRATE: Farmer's Delight raw ingredients ---
+        //
+        // These exist to give the recipe deriver (D-075) measured inputs, so a cooked FD meal is
+        // the sum of measured parts instead of a table cosmetics. Every column is filled where a
+        // published figure exists, because a macro-only row voids every micronutrient column of
+        // any meal it goes into — which would gut FD's stews exactly where they look strongest.
+        //
+        // Serving basis is "one item as the mod serves it": FD's chicken_cuts is treated as one
+        // raw chicken-sized portion (the two compose identically), a cabbage is one head-scale
+        // serving, an onion is a whole onion. Numbers are USDA-matched to the real analogue of
+        // each item, scaled to that serving; FD has no measured composition of its own to cite.
+        // Cooked FD variants (cooked_bacon, cooked_chicken_cuts, beef_patty, fried_egg...)
+        // deliberately have NO row here — they derive from their smoking/crafting recipes, and a
+        // hand row for them would be a fifth place the same grams were written.
+        put("farmersdelight:bacon", 5, 0, 17, 0.4, 0.001, 0.0003, 0.17, 0.0, 0.0, NM, NM,
+                2, 68, 2, 42, 1.0, NM, 20, 0.0);
+        put("farmersdelight:chicken_cuts", 12, 0, 3, 0.2, 0.002, 0.0001, 0.03, 0.0, 0.0, NM, NM,
+                15, 190, 2, 60, 0.2, NM, 30, 0.0);
+        put("farmersdelight:minced_beef", 26, 0, 15, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, NM, NM,
+                21, 318, 12, 194, 4.5, NM, 70, 0.0);
+        put("farmersdelight:mutton_chops", 25, 0, 14, 1.7, 0.003, 0.0025, 0.14, 0.0, 0.0, NM, NM,
+                22, 246, 11, 184, 3.4, NM, 80, 0.0);
+        // The two fish slices inherit their whole fish's composition: cutting does not change it.
+        put("farmersdelight:cod_slice", 23, 0, 3, 0.5, 0.007, 0.0021, 0.08, 0.0, 0.01, NM, NM,
+                32, 356, 11, 178, 0.5, 0.1, 70, 0.0);
+        put("farmersdelight:salmon_slice", 23, 0, 8, 0.3, 0.034, 0.0035, 0.22, 0.0, 0.02, 0.01, NM,
+                27, 363, 9, 226, 0.4, 0.03, 60, 0.0);
+        put("farmersdelight:cabbage", 1.3, 5.8, 0.1, 0.5, 0.043, 0.0, 0.06, 36.6, NM, NM, NM,
+                12, 170, 40, 26, 0.2, NM, 18, 2.5);
+        put("farmersdelight:cabbage_leaf", 0.4, 1.7, 0.0, 0.15, 0.013, 0.0, 0.02, 11.0, NM, NM, NM,
+                4, 55, 12, 8, 0.06, NM, 6, 0.8);
+        put("farmersdelight:tomato", 1.0, 3.9, 0.2, 0.3, 0.015, 0.0, 0.03, 13.7, 0.04, NM, NM,
+                11, 237, 10, 24, 0.2, NM, 5, 1.2);
+        put("farmersdelight:onion", 1.1, 8.6, 0.1, 0.2, 0.019, 0.0, 0.05, 7.4, NM, NM, NM,
+                10, 146, 23, 29, 0.2, NM, 4, 1.4);
+        put("farmersdelight:rice", 5, 60, 0.5, 0.6, 0.015, 0.0, 0.05, 0.0, 0.0, NM, NM,
+                19, 65, 7, 86, 0.5, NM, 2, 1.0);
+        put("farmersdelight:wheat_dough", 10, 74, 1.7, 1.2, 0.02, 0.0, 0.07, 0.0, 0.0, NM, NM,
+                26, 107, 15, 117, 0.9, NM, 2, 2.3);
+        put("farmersdelight:raw_pasta", 11, 74, 1.6, 1.2, 0.007, 0.0, 0.1, 0.0, 0.0, NM, NM,
+                32, 88, 15, 115, 0.7, NM, 3, 2.3);
+        put("farmersdelight:pumpkin_slice", 1, 6, 0, 0.8, 0.016, 0.0, 0.05, 9.0, 0.42, NM, NM,
+                12, 340, 21, 36, 0.3, NM, 1, 0.5);
+        // Crust is millied flour and milk by hand, not derivable cleanly (the milk tag also
+        // matches a bucket of a different serving size), so it stands as its own row.
+        put("farmersdelight:pie_crust", 8, 38, 9, 1.4, 0.03, 0.0002, 0.1, 0.0, 0.02, NM, NM,
+                15, 90, 60, 95, 0.7, NM, 280, 1.5);
+        // Milk bottle: a bottle of straight milk, measured like the dairy it is.
+        put("farmersdelight:milk_bottle", 8, 12, 9, 0.1, 0.012, 0.0009, 0.11, 1.0, 0.04, 0.002, NM,
+                27, 340, 300, 230, 1.0, 0.05, 100, 0.0);
+        // Broth cannot derive: bones are not food, so the recipe would lose every ingredient's
+        // contribution to the void rule. Collagen-rich, scant everything else.
+        put("farmersdelight:bone_broth", 6, 0, 1, 0.3, NM, 0.0002, NM, NM, NM, NM, NM,
+                2, 20, 10, 60, 0.3, NM, 40, 0.0);
+        // Nowhere-derivable assembled foods: the pie and cake SLICES are cut from placed blocks,
+        // which no recipe produces, so they stand hand-written per slice (a quarter-pie
+        // serving's macros; micros stay NOT_MODELLED — a dessert row nobody has measured is a
+        // macro row and nothing more).
+        put("farmersdelight:apple_pie_slice", 2, 25, 10);
+        put("farmersdelight:chocolate_pie_slice", 4, 30, 14);
+        put("farmersdelight:sweet_berry_cheesecake_slice", 4, 26, 13);
+        put("farmersdelight:cake_slice", 3, 30, 10);
+        put("farmersdelight:pumpkin_pie_slice", 1.5, 22, 9);
+        put("farmersdelight:honey_cookie", 4, 40, 12);
+
+        // --- D-075 SUBSTRATE: Butchery cuts and offal ---
+        //
+        // Butchery cleaves its raw cuts in code (the cleaver is a procedure, not a recipe), so
+        // raw cuts cannot derive from parents and need rows of their own; the cooked variants DO
+        // derive, from the raw→cooked smelting/smoking/campfire recipes the mod ships in JSON.
+        // Macro-only exotic rows are honest analogues: composition guessed from the real animal
+        // they stand in for, micros unmodelled — a guess about a monster's zinc would be a
+        // measurement nobody made. Offal gets full rows because it is precisely where the real
+        // micronutrients of an animal (liver A, B12, iron) live and Butchery's point is to
+        // serve it.
+        put("butchery:heart", 21, 0, 4, 5.2, 0.02, 0.0025, 0.13, 1.0, 0.0, NM, NM,
+                22, 230, 6, 180, 4.0, NM, 80, 0.0);
+        put("butchery:liver", 20, 4, 3.6, 8.5, 0.25, 0.015, 0.25, 1.4, 3.8, NM, NM,
+                18, 320, 6, 330, 4.0, NM, 80, 0.0);
+        put("butchery:kidney", 16, 1, 2.6, 5.5, 0.06, 0.035, 0.3, 2.0, 0.05, NM, NM,
+                17, 230, 14, 210, 2.0, NM, 100, 0.0);
+        put("butchery:intestines", 15, 0, 5, 0.6, NM, 0.0008, NM, 0.0, 0.0, NM, NM,
+                12, 180, 7, 120, 1.6, NM, 80, 0.0);
+        put("butchery:lungs", 14, 0, 4, 3.0, 0.03, 0.005, 0.05, 1.0, 0.0, NM, NM,
+                14, 190, 6, 170, 2.4, NM, 70, 0.0);
+        put("butchery:stomach", 11, 0, 5, 0.5, NM, 0.0005, NM, 0.0, 0.0, NM, NM,
+                10, 120, 10, 70, 1.1, NM, 60, 0.0);
+        put("butchery:tongue", 19, 0, 12, 3.0, 0.005, 0.005, 0.1, 0.0, 0.0, NM, NM,
+                12, 190, 7, 160, 3.0, NM, 65, 0.0);
+        // Familiar meats: the minces and sausages are real foods with real analogues; the
+        // sausage's sodium is the cure, and blood sausage's iron is the blood.
+        put("butchery:raw_beef_mince", 26, 0, 15, 2.6, 0.008, 0.0026, 0.05, 0.0, 0.0, NM, NM,
+                21, 318, 12, 194, 4.5, NM, 70, 0.0);
+        put("butchery:raw_lamb_mince", 25, 0, 14, 1.7, 0.003, 0.0025, 0.14, 0.0, 0.0, NM, NM,
+                22, 246, 11, 184, 3.4, NM, 80, 0.0);
+        put("butchery:raw_sausage", 13, 1, 18, 1.2, 0.002, 0.0007, 0.3, 0.0, 0.0, NM, NM,
+                14, 180, 8, 140, 1.8, NM, 650, 0.0);
+        put("butchery:raw_ham", 23, 0, 14);
+        put("butchery:cooked_ham", 26, 0, 10);
+        put("butchery:raw_blood_sausage", 14, 2, 10, 9.0, 0.005, 0.004, 0.05, 0.0, 0.0, NM, NM,
+                10, 80, 4, 60, 1.0, NM, 500, 0.0);
+        put("butchery:meat_scraps", 18, 0, 12, 1.0, NM, NM, NM, 0.0, 0.0, NM, NM,
+                14, 180, 6, 140, 2.0, NM, 60, 0.0);
+        put("butchery:flesh", 3, 0, 2, 1.0, NM, NM, NM, 0.0, 0.0, NM, NM,
+                8, 120, 4, 60, 1.0, NM, 40, 0.0);
+        put("butchery:themightymeatball", 15, 6, 12, 1.4, NM, NM, NM, 0.0, 0.0, NM, NM,
+                20, 190, 10, 150, 2.5, NM, 400, 0.5);
+        put("butchery:calamari", 18, 1, 3, 1.2, 0.005, 0.0011, 0.014, 1.5, NM, NM, NM,
+                30, 250, 15, 180, 1.4, NM, 150, 0.0);
+        put("butchery:tentacles", 16, 1, 2, 1.1, 0.005, 0.0011, 0.014, 1.4, NM, NM, NM,
+                28, 240, 14, 170, 1.4, NM, 140, 0.0);
+        put("butchery:crackling", 20, 0, 30);
+        // Fat: energy-only, in grams as an ingredient scale.
+        put("butchery:animal_fat", 0, 0, 95, 0.1, NM, NM, NM, NM, NM, NM, NM,
+                1, 5, 1, 8, 0.2, NM, 2, 0.0);
+        // Seasoning: sodium only, macros 0 (none of it is a macronutrient), everything else
+        // unmodelled. Gives sausage-adjacent recipes a real salt column.
+        put("butchery:salt", 0, 0, 0, NM, NM, NM, NM, NM, NM, NM, NM,
+                NM, NM, NM, NM, NM, NM, 380, 0.0);
+        // --- domestic cut families, macro rows only ---
+        put("butchery:raw_chuck_steak", 25, 0, 15);
+        put("butchery:raw_ribeye_steak", 25, 0, 15);
+        put("butchery:raw_rump_steak", 25, 0, 15);
+        put("butchery:raw_sirloin_steak", 25, 0, 15);
+        put("butchery:raw_tbone_steak", 25, 0, 15);
+        put("butchery:raw_pork_leg", 24, 0, 14);
+        put("butchery:raw_pork_loin", 24, 0, 14);
+        put("butchery:raw_pork_shoulder", 24, 0, 14);
+        put("butchery:raw_pork_belly", 14, 0, 45);
+        put("butchery:raw_lamb_loin", 25, 0, 14);
+        put("butchery:raw_lamb_rib", 25, 0, 14);
+        put("butchery:raw_lamb_shoulder", 25, 0, 14);
+        put("butchery:raw_lamb_sirloin", 25, 0, 14);
+        put("butchery:raw_leg_of_lamb", 25, 0, 14);
+        put("butchery:raw_chicken_leg", 19, 0, 12);
+        put("butchery:raw_chicken_wing", 22, 0, 17);
+        // --- exotic meats, macro rows only; analogue given in the family comment ---
+        // Marine: fish-whites, squid-whites.
+        put("butchery:raw_blue_axolotl_fillet", 18, 0, 3);
+        put("butchery:raw_brown_axolotl_fillet", 18, 0, 3);
+        put("butchery:raw_cyan_axolotl_fillet", 18, 0, 3);
+        put("butchery:raw_gold_axolotl_fillet", 18, 0, 3);
+        put("butchery:raw_pink_axolotl_fillet", 18, 0, 3);
+        put("butchery:raw_gray_frog_leg", 20, 0, 2);
+        put("butchery:raw_green_frog_leg", 20, 0, 2);
+        put("butchery:raw_orange_frog_leg", 20, 0, 2);
+        put("butchery:raw_dolphin_meat", 24, 0, 4);
+        put("butchery:raw_cod_fillet", 23, 0, 3);
+        put("butchery:raw_salmon", 23, 0, 8);
+        // Feral predator/small game: rabbit-family.
+        put("butchery:raw_bat_meat", 22, 0, 8);
+        put("butchery:raw_cat_meat", 23, 0, 9);
+        put("butchery:raw_ocelot_meat", 23, 0, 9);
+        put("butchery:raw_fox_meat", 23, 0, 10);
+        put("butchery:raw_wolf_meat", 24, 0, 11);
+        put("butchery:raw_spider_leg", 19, 0, 2);
+        put("butchery:raw_cave_spider_leg", 19, 0, 2);
+        // Draft and beast of burden: lean beef-family.
+        put("butchery:raw_camel_meat", 22, 0, 9);
+        put("butchery:raw_horse_meat", 24, 0, 7);
+        put("butchery:raw_donkey_steak", 24, 0, 7);
+        put("butchery:raw_mule_steak", 24, 0, 7);
+        put("butchery:raw_llama_steak", 23, 0, 9);
+        // Bruisers: pork/mutton-family.
+        put("butchery:raw_hoglin_chunk", 26, 0, 14);
+        put("butchery:raw_ravager_meat", 24, 0, 15);
+        put("butchery:raw_polar_bear_meat", 25, 0, 15);
+        put("butchery:raw_panda_steak", 22, 0, 10);
+        // The ones without an honest analogue at all: monster and humanoid bodies —
+        // composition stands in for the mod's implied "it's meat", micros stay unmodelled.
+        put("butchery:raw_bee_back_meat", 22, 0, 8);
+        put("butchery:raw_creeper_leg", 21, 0, 7);
+        put("butchery:raw_creeper_steak", 21, 0, 7);
+        put("butchery:raw_dragon_meat", 27, 0, 12);
+        put("butchery:raw_elder_guardian_meat", 22, 0, 3);
+        put("butchery:raw_guardian_meat", 22, 0, 3);
+        put("butchery:raw_enderman_steak", 25, 0, 9);
+        put("butchery:raw_endermite_chunks", 18, 0, 2);
+        put("butchery:raw_silverfish_chunks", 18, 0, 2);
+        put("butchery:raw_shulker_meat", 14, 0, 2);
+        put("butchery:raw_sniffer_steak", 23, 0, 8);
+        put("butchery:raw_strider_meat", 22, 0, 6);
+        put("butchery:raw_turtle_meat", 21, 0, 2);
+        put("butchery:raw_warden_meat", 26, 0, 9);
+        put("butchery:raw_evoker_meat", 24, 0, 12);
+        put("butchery:raw_vindicator_meat", 24, 0, 12);
+        put("butchery:raw_pillager_meat", 24, 0, 12);
+        put("butchery:raw_villager_steak", 24, 0, 12);
+        put("butchery:raw_witch_meat", 24, 0, 12);
+        put("butchery:raw_human_meat", 25, 0, 13);
+        // --- vanilla additions the recipes reach but no vanilla-composition row covered ---
+        put("minecraft:brown_mushroom", 2.5, 3.5, 0.2, 0.5, 0.02, 0.0, 0.06, 2.1, NM, NM, NM,
+                10, 150, 2, 90, 0.7, NM, 5, 1.0);
+        put("minecraft:red_mushroom", 2.5, 3.5, 0.2, 0.5, 0.02, 0.0, 0.06, 2.1, NM, NM, NM,
+                10, 150, 2, 90, 0.7, NM, 5, 1.0);
+        put("minecraft:pufferfish", 16, 0, 2);
+        put("minecraft:cooked_pufferfish", 20, 0, 1);
+        // Kelp of both states: raw kelp and dried kelp are BOTH vanilla edibles, and FD's rolls
+        // and noodles wrap dishes in dried kelp — an edible with no row voids every meal it
+        // touches, so omission here is not a modelling gap, it is a bug source.
+        put("minecraft:kelp", 0.4, 2.5, 0.1, 0.15, NM, NM, NM, NM, NM, NM, NM,
+                5, 30, 8, 5, 0.1, 0.1, 20, 0.5);
+        put("minecraft:dried_kelp", 0.5, 3.5, 0.05, 0.15, NM, 0.0002, NM, NM, NM, NM, NM,
+                7, 50, 8, 5, 0.1, 0.15, 40, 0.5);
+        // Raw chicken was the one vanilla meat with no row; every cut recipe (FD cutting board,
+        // Butchery) that slices a chicken needs the parent, not just the cooked version.
+        put("minecraft:chicken", 20, 0, 11, 0.7, 0.006, 0.0005, 0.08, 0.0, 0.0, NM, NM,
+                20, 190, 10, 130, 1.4, NM, 75, 0.0);
+        // Cooked mutton: same story as chicken — FD's shepherd's pie demands it, unclaimed.
+        put("minecraft:cooked_mutton", 28, 0, 13, 1.7, 0.003, 0.0025, 0.14, 0.0, 0.0, NM, NM,
+                22, 285, 13, 225, 3.4, NM, 80, 0.0);
+        // FD's ham is carved (cleaver looting of pigs and hoglins), never a recipe — the whole
+        // smoked-ham → glazed-ham chain hangs off this row because derivation cannot see
+        // looting tables.
+        put("farmersdelight:ham", 23, 0, 14);
     }
 
     private static void put(String registryPath, double protein, double carbohydrate, double fat) {
@@ -394,7 +634,7 @@ public final class NutritionValues {
                             double sodiumMilligrams, double fiberGrams) {
         BY_ID.put(normalise(registryPath), new Values(protein, carbohydrate, fat, iron, folate, b12,
                 thiamin, vitaminC, vitaminA, vitaminD, vitaminE, magnesium, potassium, calcium,
-                phosphorus, zinc, iodine, sodiumMilligrams, fiberGrams, false));
+                phosphorus, zinc, iodine, sodiumMilligrams, fiberGrams, false, false));
     }
 
     /**
@@ -428,7 +668,16 @@ public final class NutritionValues {
 
     /** Values for an item, or {@link Values#NONE} if it is not in the table. */
     public static Values lookup(Item item) {
-        Values v = byKey(key(item));
+        String itemKey = key(item);
+        Values v = byKey(itemKey);
+        // Row is one thing, derivation is two still-shorter: a food with no row anywhere may
+        // still be derivable from the recipes that produce it (D-075). Order is deliberate —
+        // datapack and built-in rows beat derivation, so an author's hand value is never
+        // second-guessed by a recipe sum.
+        if (!v.knowsAnything()) {
+            Values derived = DerivedNutrition.lookup(item);
+            if (derived != null) return derived;
+        }
         if (!v.modelsFiber()) {
             Values withEstimate = withEstimatedFiber(item, v);
             if (withEstimate != null) return withEstimate;
@@ -455,12 +704,7 @@ public final class NutritionValues {
      * for a food with no category — {@code rotten_flesh} stays unmodelled rather than becoming
      * "probably some fibre".
      *
-     * <p><b>Not unit testable, and honestly so.</b> Reading item tags needs bootstrapped Minecraft
-     * registries, which is the same wall D-026 documents for {@link #Items}. The arithmetic and
-     * the NOT_MODELLED contract are covered by tests; the tag membership is registry data and is
-     * not asserted here. Grain and legume are absent from 1.20.1's tag set and come from tags this
-     * mod ships — so those two categories are inert until that datapack lands, which is recorded
-     * rather than hidden.
+     * <p>The tag reads, and so the coverage caveat for this path, live in {@link #estimateFiber}.
      */
     private static Values withEstimatedFiber(Item item, Values v) {
         double estimate = estimateFiber(item);
@@ -469,40 +713,41 @@ public final class NutritionValues {
                 v.iron(), v.folate(), v.b12(), v.thiamin(), v.vitaminC(), v.vitaminA(),
                 v.vitaminD(), v.vitaminE(), v.magnesium(), v.potassium(), v.calcium(),
                 v.phosphorus(), v.zinc(), v.iodine(),
-                v.sodiumMilligrams(), estimate, true);
+                v.sodiumMilligrams(), estimate, true, v.derived());
     }
 
     /**
      * Grams of fibre for a food category, or -1 when no category applies.
      *
-     * <p>Per-serving figures at the midpoint of each category rather than per-100 g, because every
-     * macro column in this table is per serving and a fibre figure on a different basis would not
-     * be comparable to the carbohydrate sitting next to it.
+     * <p>Per-serving figures rather than per-100 g, because every macro column in this table is per
+     * serving and a fibre figure on a different basis would not be comparable to the carbohydrate
+     * sitting next to it. Each is the mean of the measured rows already carrying that tag, so the
+     * estimate agrees with the table it stands in for rather than being plucked from nowhere:
+     * vegetable 2.0 (measured members 0.8–2.8), fruit 2.0 (0.8–2.4), grain 2.5 (1.0–6.0).
      *
-     * <p><b>All four tags are this mod's own.</b> Verified against 1.20.1-47.3.0: {@code ItemTags}
-     * has no {@code VEGETABLES}, {@code FRUITS}, {@code BERRIES} or {@code CROPS} — its only
-     * food-adjacent entries are mob-diet tags ({@code FOX_FOOD}, {@code PIGLIN_FOOD},
-     * {@code SNIFFER_FOOD}), which say what a fox will eat, not what a food contains. So this
-     * ships {@code data/immersivehealth/tags/items/*.json} and reads those. A pack can extend them
-     * for its own foods, which is the same overridability the nutrition datapack already has.
-     */
-    /**
-     * Estimated fibre value for a food item, in grams per serving.
+     * <p><b>All four tags are this mod's own</b> — see {@link ModTags}. {@code fibre_legume} ships
+     * empty and has no agreed figure, so it is deliberately not consulted here rather than given a
+     * guessed number; a pack that populates the tag can also ask for a figure.
      *
-     * <p>Per D-026, this method is used only when the measured sodium/fibre table does not
-     * contain an entry for the food, and the food happens to be tagged with one of the four
-     * fibre categories. In 1.20.1 vanilla has no food-category item tags ({@code ItemTags}
-     * has {@code FOX_FOOD}, {@code PIGLIN_FOOD}, {@code SNIFFER_FOOD} but no {@code VEGETABLES},
-     * {@code FRUITS}, {@code BERRIES} or {@code CROPS}), so this method is currently a no-op
-     * that returns {@code -1}. Pack authors who wish to provide category-based estimates can
-     * override this method or add the missing tags to their datapack.
+     * <p>The order is vegetable, fruit, grain. A food in two categories reads as the first that
+     * matches: {@code chorus_fruit} and {@code melon_slice} are in both fruit and vegetable tags,
+     * so they read as vegetable. Vegetable and fruit carry the same figure, so the choice is
+     * invisible today.
      *
-     * @return grams per serving, or {@code -1} when no category applies (the common case).
+     * <p><b>Not unit testable, and honestly so.</b> Reading item tags needs bootstrapped Minecraft
+     * registries, which is the same wall D-026 documents for {@link #Items}. The arithmetic and
+     * the NOT_MODELLED contract are covered by tests; tag membership is registry data and is not
+     * asserted here.
      */
     private static double estimateFiber(Item item) {
-        // No vanilla food-category tags in 1.20.1; return -1 to indicate "no category".
-        // The loader never produces estimated values (it sets {@code fiberEstimated=false}),
-        // so this path is only reachable via explicit datapack overrides.
+        // Tag membership is queried on an ItemStack: Item has no non-deprecated is(TagKey) in
+        // 1.20.1 (Item#builtInRegistryHolder is deprecated and BuiltInRegistries.ITEM with it),
+        // and ItemStack#is is the public, supported route. The holder's tags are bound once the
+        // item registry is frozen, which is always the case by the time a player eats.
+        ItemStack stack = item.getDefaultInstance();
+        if (stack.is(ModTags.FIBRE_VEGETABLE)) return ESTIMATED_FIBRE_VEGETABLE;
+        if (stack.is(ModTags.FIBRE_FRUIT)) return ESTIMATED_FIBRE_FRUIT;
+        if (stack.is(ModTags.FIBRE_GRAIN)) return ESTIMATED_FIBRE_GRAIN;
         return -1;
     }
 }

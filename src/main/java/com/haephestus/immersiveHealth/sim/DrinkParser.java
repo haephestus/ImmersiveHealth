@@ -53,6 +53,10 @@ public final class DrinkParser {
                     "vitamin_d", "vitamin_e", "magnesium", "potassium", "calcium",
                     "phosphorus", "zinc", "iodine", "sodium");
 
+    // "thirst" is a deprecated key: it fed the fast-pool relief of the old two-pool model
+    // (D-050), which D-051 folded into the vascular compartment. It is still accepted so existing
+    // pack configs do not fail to parse, but it is parsed and ignored — a drink's only water
+    // effect now is `hydration`.
     private static final Set<String> SCALAR_KEYS = Set.of("hydration", "capacity", "thirst", "purity");
 
     private static final Set<String> KNOWN_KEYS;
@@ -131,7 +135,6 @@ public final class DrinkParser {
 
         var b = DrinkDefinition.builder(itemId)
                 .hydration(num(kv, "hydration", 0))
-                .thirst(num(kv, "thirst", 0))
                 .purity(num(kv, "purity", 0))
                 .emptiesInto(kv.get("emptiesInto"))
                 // Not optional: a bare "minecraft:potion" entry would match every potion in

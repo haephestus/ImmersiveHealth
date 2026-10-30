@@ -5,6 +5,8 @@ import java.util.List;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.sim.BoneStress;
+import com.haephestus.immersiveHealth.sim.Hemorrhage;
 import com.haephestus.immersiveHealth.sim.Starvation;
 
 import net.minecraftforge.common.ForgeConfigSpec;
@@ -53,7 +55,10 @@ public final class IHConfig {
     public static final ForgeConfigSpec.BooleanValue TOOLTIP_SHOW_MICROS;
     public static final ForgeConfigSpec.BooleanValue TOOLTIP_SHOW_UNANALYSED;
     public static final ForgeConfigSpec.BooleanValue ENABLE_TRAUMA;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_ATMOSPHERE;
     public static final ForgeConfigSpec.ConfigValue<java.util.List<String>> DAMAGE_TYPE_WOUND_OVERRIDES;
+    public static final ForgeConfigSpec.DoubleValue ZOMBIFICATION_INCUBATION_DAYS;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> ZOMBIFICATION_PATHOGENS;
 
     // ---- kinesis: movement stamina costs ----
     public static final ForgeConfigSpec.DoubleValue SPRINT_DRAIN;
@@ -98,22 +103,74 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue MUSCULATURE_CONDITIONING_DECAY_PER_TICK;
     /** Arm strength gained per landed melee hit. */
     public static final ForgeConfigSpec.DoubleValue MUSCULATURE_STRENGTH_GAIN_PER_HIT;
+    /** Outgoing melee damage bonus at full arm strength, as a fraction (0.5 = +50%). */
+    public static final ForgeConfigSpec.DoubleValue MUSCULATURE_DAMAGE_BONUS;
+    /** Absorption capacity for a body that has trained nothing. */
+    public static final ForgeConfigSpec.DoubleValue ABSORPTION_CAPACITY_BASE;
+    /** Absorption capacity added at full regional toughness. */
+    public static final ForgeConfigSpec.DoubleValue ABSORPTION_CAPACITY_PER_TOUGHNESS;
+    /** Hard absorption ceiling; deliberately independent of the per-toughness rate. */
+    public static final ForgeConfigSpec.DoubleValue ABSORPTION_CAPACITY_CAP;
+    /** Absorption pool restored per second. */
+    public static final ForgeConfigSpec.DoubleValue ABSORPTION_REGEN_PER_SECOND;
+    /** Master switch for age gating; off means a body reads as being at its peak, always. */
+    public static final ForgeConfigSpec.BooleanValue ENABLE_AGE;
+    /** The body's age in years. Config-driven, static, no in-game aging. */
+    public static final ForgeConfigSpec.IntValue AGE_YEARS;
 
     // ---- thirst / hydration ----
     public static final ForgeConfigSpec.DoubleValue HYDRATION_BASE_DRAIN;
-    public static final ForgeConfigSpec.DoubleValue HYDRATION_PERCOLATION_RATE;
+    public static final ForgeConfigSpec.DoubleValue HYDRATION_SHIFT_RATE;
+    public static final ForgeConfigSpec.DoubleValue HYDRATION_DIURESIS_RATE;
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_HYDRATION;
     public static final ForgeConfigSpec.DoubleValue SYMPTOM_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue CONFUSION_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue MICRONUTRIENT_SYMPTOM_STRENGTH;
+    public static final ForgeConfigSpec.DoubleValue MACRO_ABSORPTION_DRAG;
 
     // ---- disease ----
     public static final ForgeConfigSpec.DoubleValue DISEASE_SYMPTOM_STRENGTH;
+    public static final ForgeConfigSpec.BooleanValue SHOW_SYMPTOM_HUD_SURVIVAL;
+    public static final ForgeConfigSpec.BooleanValue SHOW_SYMPTOM_HUD_CREATIVE;
+
+    // ---- atmosphere (thin air at altitude, toxic gas at depth, decompression sickness) ----
+    public static final ForgeConfigSpec.DoubleValue ATMOSPHERE_SYMPTOM_STRENGTH;
+    public static final ForgeConfigSpec.IntValue HYPOXIA_SLOWNESS_MAX_AMPLIFIER;
+    public static final ForgeConfigSpec.IntValue HYPOXIA_MINING_FATIGUE_MAX_AMPLIFIER;
+    public static final ForgeConfigSpec.DoubleValue TOXIC_LUNG_DAMAGE_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue LUNG_RECOVERY_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue LUNG_UNHEALTHY_THRESHOLD;
+    public static final ForgeConfigSpec.DoubleValue ACCLIMATIZE_DAYS_HEALTHY;
+    public static final ForgeConfigSpec.DoubleValue ACCLIMATIZE_DAYS_UNHEALTHY;
+    public static final ForgeConfigSpec.DoubleValue ACCLIMATIZATION_DECAY_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue NITROGEN_GAIN_PER_BLOCK_TICK;
+    public static final ForgeConfigSpec.DoubleValue NITROGEN_DECAY_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue DCS_ASCENT_THRESHOLD_BLOCKS_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue DCS_NITROGEN_THRESHOLD;
+    public static final ForgeConfigSpec.IntValue DCS_DURATION_TICKS;
+    public static final ForgeConfigSpec.DoubleValue DCS_DAMAGE_PER_SECOND;
+    public static final ForgeConfigSpec.DoubleValue POLLUTION_TOXICITY_SCALE;
 
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> DRINK_ITEMS;
     public static final ForgeConfigSpec.DoubleValue DIRTY_WATER_SICKNESS_CHANCE;
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_SICKNESS_CHANCE;
     public static final ForgeConfigSpec.BooleanValue SHOW_THIRST_HUD;
+
+    // ---- injury / wound care ----
+    public static final ForgeConfigSpec.DoubleValue INJURY_SYMPTOM_STRENGTH;
+    public static final ForgeConfigSpec.DoubleValue BLEED_RATE_LITRES_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue TOURNIQUET_DAMAGE_PER_SECOND;
+    public static final ForgeConfigSpec.BooleanValue HEMORRHAGE_MORTALITY;
+    public static final ForgeConfigSpec.DoubleValue HEMORRHAGE_CLASS_II_DAMAGE_PER_SECOND;
+    public static final ForgeConfigSpec.DoubleValue HEMORRHAGE_CLASS_III_DAMAGE_PER_SECOND;
+    public static final ForgeConfigSpec.DoubleValue HEMORRHAGE_CLASS_IV_DAMAGE_PER_SECOND;
+    public static final ForgeConfigSpec.DoubleValue BONE_STRESS_CRACK_CHANCE;
+    public static final ForgeConfigSpec.DoubleValue BONE_STRESS_COMPOUND_CHANCE;
+    public static final ForgeConfigSpec.DoubleValue FRACTURE_PROGRESS_PER_PASS;
+    public static final ForgeConfigSpec.DoubleValue FRACTURE_CALCIUM_PER_PROGRESS;
+    public static final ForgeConfigSpec.DoubleValue FRACTURE_VITAMIN_D_PER_PROGRESS;
+    public static final ForgeConfigSpec.DoubleValue FRACTURE_SPEED_PENALTY;
+    public static final ForgeConfigSpec.DoubleValue FRACTURE_SPEED_PENALTY_SPLINTED;
 
     // ---- nutrition ----
     public static final ForgeConfigSpec.DoubleValue MAX_PROTEIN;
@@ -226,6 +283,14 @@ public final class IHConfig {
         ENABLE_TRAUMA = b.comment("Psychological trauma: accumulates on death, decays while you live well.",
                         "See features/psychological-trauma in the Steward vault for the full model.")
                 .define("enableTrauma", true);
+        ENABLE_ATMOSPHERE = b.comment("Atmosphere: the body's response to thin air at altitude and toxic gas",
+                        "at depth. Reads the air column ImmersiveCore publishes and the mask/tank",
+                        "protection ImmersiveGear publishes (both optional — with neither installed",
+                        "the column still reads, the body just has no apparatus to help it). While",
+                        "false the Respiration capability still exists and persists, but nothing",
+                        "writes to it and no hypoxia, lung damage or decompression effects apply.",
+                        "See features/atmosphere-and-acclimatization in the Steward vault.")
+                .define("enableAtmosphere", true);
         b.pop();
 
         b.comment("Damage routing: which wound a given damage source leaves behind.",
@@ -259,14 +324,14 @@ public final class IHConfig {
                         "sprint (before fatigue scaling; a fully fatigued body drains up to",
                         "2.5x, so about 8 s). Lower it to make sprint a longer gait, raise it",
                         "to make the aerobic reserve the only way to keep moving.")
-                .defineInRange("sprintDrainPerTick", 0.25, 0.0, 1000.0);
+                .defineInRange("sprintDrainPerTick", 0.16, 0.0, 1000.0);
         WALK_BASE_COST = b.comment("Stamina drained per tick while walking, BEFORE fatigue scaling.",
                         "This is only half the walk rate -- walking is computed as a NET of",
                         "this cost minus walkRegenPerTick. See that option for the other half.",
                         "Should sit BELOW walkRegenPerTick, so a fresh, un-winded walk is",
                         "NET-POSITIVE. Walking is a recovery gait, not an exertion; it only",
                         "becomes a cost when accumulated fatigue raises this above the regen.")
-                .defineInRange("walkBaseCostPerTick", 0.004, 0.0, 1000.0);
+                .defineInRange("walkBaseCostPerTick", 0.002, 0.0, 1000.0);
         WALK_REGEN = b.comment("Stamina recovered per tick while walking, BEFORE breath/fatigue",
                         "suppression. Suppressed by breath debt (winded walkers can't recover)",
                         "and by fatigue (exhausted walkers recover less). When suppressed enough",
@@ -276,9 +341,9 @@ public final class IHConfig {
                         "At the default the net walk rate for a fresh body is +0.008/tick",
                         "(0.012 regen - 0.004 cost), so a walk refills an empty pool in about",
                         "10 minutes of continuous walking, before fatigue suppression.")
-                .defineInRange("walkRegenPerTick", 0.012, 0.0, 1000.0);
+                .defineInRange("walkRegenPerTick", 0.1, 0.0, 1000.0);
         JUMP_COST = b.comment("Stamina spent per jump")
-                .defineInRange("jumpCost", 2.0, 0.0, 1000.0);
+                .defineInRange("jumpCost", 1.0, 0.0, 1000.0);
         STAMINA_REGEN = b.comment("Stamina recovered per tick while standing still, before",
                         "breath/fatigue suppression.")
                 .defineInRange("staminaRegenPerTick", 0.25, 0.0, 1000.0);
@@ -321,7 +386,7 @@ public final class IHConfig {
                         "continuous walk reaches full fatigue in ~18 min and a full sprint in",
                         "~2.7 min. Together with fatigueDrainGain this knob is 'how long is",
                         "a long walk'.")
-                .defineInRange("fatigueGainPerTick", 0.03, 0.0, 1.0);
+                .defineInRange("fatigueGainPerTick", 0.015, 0.0, 1.0);
         FATIGUE_REST_RECOVER_PER_TICK = b.comment("Fatigue lost per tick while resting but NOT",
                         "sleeping. Deliberately tiny: D-049 says standing still does not clear",
                         "fatigue, so an afk player gets almost nothing. At the default a fully",
@@ -422,36 +487,114 @@ public final class IHConfig {
         MUSCULATURE_STRENGTH_GAIN_PER_HIT = b.comment("Arm strength gained per landed melee hit.",
                         "Strength feeds melee damage; it is earned in combat, not by jogging.")
                 .defineInRange("strengthGainPerHit", 0.01, 0.0, 1.0);
+        MUSCULATURE_DAMAGE_BONUS = b.comment("Outgoing melee damage bonus at FULL arm strength, as a",
+                        "fraction of the base hit (0.5 = a fully trained body swings for 150%).",
+                        "Zero strength is deliberately baseline, not penalised: an untrained body is",
+                        "the vanilla-damage reference and training is a reward, never a debt.",
+                        "Applies to MELEE only (sim.CombatForce); an arrow is not the shooter's arm.",
+                        "Gated by enableMusculature — with musculature off nothing is trained and",
+                        "nothing is read back, so the swing is vanilla.")
+                .defineInRange("strengthDamageBonus", 0.5, 0.0, 1.0);
+        b.comment("Absorption: a trained region soaks impact before its health is touched (D-010).",
+                        "Capacity is capacityBase + perToughness x the region's own group",
+                        "development, clamped to the CAP. The cap is the point of the feature —",
+                        "uncapped, a trained limb trivialises damage and the mod's premise that",
+                        "damage means something is gone. It is a separate knob on purpose: raising",
+                        "the per-toughness rate cannot lift a limb past the ceiling. Set the cap to",
+                        "0 to disable absorption entirely without touching anything else.",
+                        "The pool is spent before health and trickles back at regenPerSecond;",
+                        "absorbed damage does not remove health. CHEST reads CHEST, limbs read",
+                        "ARMS/LEGS, and the HEAD reads nothing — there is no muscle group for a",
+                        "skull, so a head takes what it takes. Gated by enableMusculature.")
+                .push("absorption");
+        ABSORPTION_CAPACITY_BASE = b.comment("Capacity for a body that has trained nothing.",
+                        "Default 0: zero training is zero absorption, so a fresh body's damage is",
+                        "exactly vanilla and every point of absorption is earned. Raise it to give",
+                        "everyone a floor, which is a legitimate world setting and a different",
+                        "design — it makes the mod about surviving rather than about adapting.")
+                .defineInRange("capacityBase", 0.0, 0.0, 100.0);
+        ABSORPTION_CAPACITY_PER_TOUGHNESS = b.comment("Capacity added at FULL regional toughness.",
+                        "Toughness is the better of a group's conditioning and strength, because",
+                        "only one axis is ever trained per group today (running trains CHEST/LEGS",
+                        "conditioning, melee trains ARMS strength). At the default a fully trained",
+                        "limb banks 1.5 HP of absorption — most of one solid hit against that limb's",
+                        "2.5 HP, and never immunity: the second hit in quick succession lands on bone.")
+                .defineInRange("capacityPerToughness", 1.5, 0.0, 100.0);
+        ABSORPTION_CAPACITY_CAP = b.comment("The hard ceiling, independent of the per-toughness rate.",
+                        "A mistuned capacityPerToughness cannot make damage meaningless as long as",
+                        "this holds: the result is min(base + rate x toughness, cap). Read it against",
+                        "region sizes (CHEST 6, HEAD 4, each limb 2.5) — a cap at or above a limb's",
+                        "own health is a full negation and defeats the feature.")
+                .defineInRange("capacityCap", 1.5, 0.0, 100.0);
+        ABSORPTION_REGEN_PER_SECOND = b.comment("Absorption restored per second, as a trickle.",
+                        "At the default a fully spent pool takes about two and a half minutes to",
+                        "refill — long enough that absorbing a hit is a decision and a spent arm is",
+                        "soft for a fight, short enough that it is not a session-level resource.",
+                        "Zero freezes refills (but still clamps to a fallen capacity).")
+                .defineInRange("regenPerSecond", 0.01, 0.0, 100.0);
+        b.pop(); // absorption
+        b.comment("Age: a static scalar, not a capability and not a clock -- the body does not age",
+                        "during play (see features/physical-development). It gates two things: the",
+                        "musculature a body can still build (a ceiling), and how fast its absorption",
+                        "pool refills. Both are computed by sim.Age and are deliberately anchored at",
+                        "1.0 across the default peak window, so the default config changes nothing:",
+                        "aging is a switch you turn on, never a penalty applied to everyone.",
+                        "The ceiling is a CAP ON POTENTIAL, not a starting grant -- training still",
+                        "begins at zero; a young body is only allowed to earn more, never given more.")
+                .push("age");
+        ENABLE_AGE = b.comment("Master switch for age gating.",
+                        "When false every age-derived factor reads 1.0 and the mod behaves exactly",
+                        "as though age did not exist. Set false to remove the concept entirely; set",
+                        "ageYears together with this to model a specific body instead.")
+                .define("enableAge", true);
+        AGE_YEARS = b.comment("The body's age in years.",
+                        "Default 30 is inside the peak window (18-40), so at the default the",
+                        "musculature ceiling and the absorption-regen factor are both exactly 1.0.",
+                        "Below 18 the ceiling ramps up from half of an adult's (a developing body",
+                        "builds less); above 40 potential declines 1% a year to a floor of 0.4, and",
+                        "the absorption refill slows at half that rate to a floor of 0.7. Both floors",
+                        "are reached at the top of this range. Read the curve in sim.Age, not here.")
+                .defineInRange("ageYears", 30, 0, 100);
+        b.pop(); // age
         b.pop(); // physicalDevelopment
 
         b.comment("Thirst / hydration").push("thirst");
-        b.comment("Two pools, coupled by percolation (D-050). HYDRATION_BASE_DRAIN is total body",
-                        "water (the reservoir): it only ever falls, until drinking refills it, and it",
-                        "drains homeostatically — the lower it goes, the slower it falls, because a",
-                        "dehydrated body defends itself. Thirst is the FAST POOL: water in transit,",
-                        "filled instantly by drinking and percolating into the reservoir on a slower",
-                        "cycle. Its fullness is the immediate relief, which is why a drink quenches in",
-                        "seconds while rehydration takes longer.",
+        b.comment("Two compartments and a solute load (D-051). The vascular space (blood) and the",
+                        "tissue reservoir are tracked separately, with osmolality derived from the",
+                        "solute. HYDRATION_BASE_DRAIN is water lost from the body: it drains",
+                        "homeostatically — the lower the body's water, the slower it falls, because a",
+                        "dehydrated body defends itself — down to a floor, so the body empties in",
+                        "finite time rather than approaching empty forever.",
                         "",
-                        "Rest moves neither pool: there is no recovery term. The visible drive/symptom",
-                        "is the reservoir deficit (osmolality) tempered by the fast pool's relief;",
-                        "electrolyte/glucose absorption modulation is a follow-up slice.")
+                        "The visible drive/symptom is the worse of dehydration (total water below",
+                        "nominal) and hypovolemia (blood below its setpoint). A drink lands in the",
+                        "vascular space first, so a wound is felt immediately — there is no separate",
+                        "fast pool any more. Over-drinking shows as an overload signal, not waste.",
+                        "",
+                        "Rest moves nothing: there is no recovery term. Electrolyte/glucose absorption",
+                        "modulation is a follow-up slice.")
                 .push("tiers");
-        HYDRATION_BASE_DRAIN = b.comment("Reservoir lost per tick at rest, before the activity",
+        HYDRATION_BASE_DRAIN = b.comment("Water lost per tick at rest, before the activity",
                         "multiplier (walking, sprinting, jumping, fighting, parkour). Scales with",
-                        "the current reservoir fraction, so an empty body defends itself against",
-                        "further loss.")
+                        "the current body-water fraction, so an empty body defends itself against",
+                        "further loss — down to a floor of 0.3x the baseline, not to zero, so the",
+                        "body can actually empty and the thirst bar does not stall.")
                 .defineInRange("hydrationDrainPerTick", 0.0025, 0.0, 1000.0);
-        HYDRATION_PERCOLATION_RATE = b.comment("Fraction of the fast pool transferred into the",
-                        "reservoir per tick. The pool always drains at this rate — whatever does not",
-                        "fit the reservoir is excreted, so a full tank cannot pin the pool. At the",
-                        "default a full 20-unit pool rehydrates you over ~50 s; a sip over ~10 s.",
-                        "This is the 'fast relief, slower rehydration' knob.")
-                .defineInRange("hydrationPercolationRatePerTick", 0.005, 0.000001, 1.0);
+        HYDRATION_SHIFT_RATE = b.comment("Litres of fluid exchanged between the compartments per",
+                        "tick toward the vascular setpoint (transcapillary refill and its reverse).",
+                        "Rate-limited on purpose: instantaneous refill would erase the hypovolemia",
+                        "a wound causes in the same tick, so a bleed would never be an emergency.",
+                        "0.01 L/tick closes a 1 L vascular deficit in ~5 s.")
+                .defineInRange("bodyShiftRatePerTick", 0.01, 0.0, 1000.0);
+        HYDRATION_DIURESIS_RATE = b.comment("Litres of water the kidney can excrete per tick to",
+                        "correct a water load (dilute diuresis, and isotonic overflow clearance).",
+                        "Slow on purpose: a drink's dilution is a transient error, not an instant",
+                        "one. 0.003 L/tick clears a 1 L water load over ~17 s.")
+                .defineInRange("bodyDiuresisRatePerTick", 0.003, 0.0, 1000.0);
         b.pop(); // tiers
-        OPEN_WATER_HYDRATION = b.comment("Fast-pool units per sip from open water (sneak + right-click).",
-                        "The pool caps at 20, so a default sip fills 40% and leaves room to drink",
-                        "again.")
+        OPEN_WATER_HYDRATION = b.comment("Body-water units per sip from open water (sneak +",
+                        "right-click). 100 units is a full nominal body (~42 L), so a default sip is",
+                        "a small top-up rather than a meal.")
                 .defineInRange("openWaterHydration", 8.0, 0.0, 1000.0);
         SYMPTOM_STRENGTH = b.comment("How strongly dehydration symptoms express themselves.",
                         "0.0 disables the symptom effects entirely — the body still dehydrates and",
@@ -470,20 +613,38 @@ public final class IHConfig {
                         "1.0 = as strong as the ladder sets it. 0.0 = no nausea at any severity.",
                         "Applied on top of symptomStrength, so the two multiply.")
                 .defineInRange("confusionStrength", 1.0, 0.0, 1.0);
-        MICRONUTRIENT_SYMPTOM_STRENGTH = b.comment("How strongly micronutrient deficiency syndromes express themselves.",
+        MICRONUTRIENT_SYMPTOM_STRENGTH = b.comment("How strongly deficiency syndromes express themselves.",
                         "0.0 disables the syndrome effects entirely — the stores still drain and the",
                         "deficiency rows still read on the panel, the body just stops feeling it.",
-                        "1.0 is the full ladder: muscle weakness (WEAKNESS) from empty salts, and",
-                        "anaemia + metabolic depression (SLOWNESS) from the B-group and iron cluster.",
+                        "1.0 is the full ladder: muscle weakness (WEAKNESS) from empty salts and from",
+                        "protein starvation, anaemia + metabolic depression (SLOWNESS) from the",
+                        "B-group, iron and glycogen, and a failing skin barrier + hormonal",
+                        "disturbance from fat starvation (D-062).",
+                        "The macro fuel penalty on stamina is NOT muted here, and neither is the",
+                        "absorption gate below (macroAbsorptionDrag) — both are physiology, not",
+                        "presented symptoms (D-062, D-063).",
                         "Same threshold semantics as symptomStrength: the amplifier-1 tier needs",
                         "strength >= 1.0 (see SymptomScaling).")
                 .defineInRange("micronutrientSymptomStrength", 1.0, 0.0, 1.0);
+        MACRO_ABSORPTION_DRAG = b.comment("How much of a meal a deficient body fails to take up (D-063).",
+                        "The silent hunger: the macro pools still refill from food, but a body whose",
+                        "worst store is empty only absorbs (1 - drag) of the protein/carbs/fat in a",
+                        "meal. At the default 0.3 a fully depleted store costs 30% of every meal;",
+                        "0.0 disables the gate and restores the pre-D-063 behaviour exactly.",
+                        "This is PHYSIOLOGY, not a presented symptom, so micronutrientSymptomStrength",
+                        "does NOT mute it: turning the symptoms down must not feed the body better",
+                        "(D-063). Micronutrient credit is never scaled — a vitamin deficiency is",
+                        "fixed by eating the vitamin, even while the macros land short.")
+                .defineInRange("macroAbsorptionDrag", 0.3, 0.0, 1.0);
         DRINK_ITEMS = b.comment("Every item that restores hydration, and what is in it.",
                         "Format, one drink per line:  id;key=value;key=value",
                         "The id needs a namespace, otherwise it silently resolves to 'minecraft:'.",
                         "",
-                        "  hydration   = body water restored (default 0)",
-                        "  thirst      = thirst drive restored, 0..1 (default 0)",
+                        "  hydration   = body water restored, 0..100 units (default 0), where",
+                        "               100 units is a full nominal body (~42 L).",
+                        "  thirst      = DEPRECATED and ignored. It fed the old fast-pool relief",
+                        "               (D-050); D-051 folded that into the vascular space. Accepted",
+                        "               so existing configs still parse, but it has no effect.",
                         "  purity      = 0 untreated .. 1 fully purified (default 0)",
                         "  capacity    = drinks in the container. Default 1 = a normal one-shot",
                         "               consumable. Values above 1 make the stack a CONTAINER: each",
@@ -519,13 +680,152 @@ public final class IHConfig {
                 .defineInRange("dirtyWaterSicknessChance", 0.30, 0.0, 1.0);
         OPEN_WATER_SICKNESS_CHANCE = b.comment("Chance open water makes you ill (0..1)")
                 .defineInRange("openWaterSicknessChance", 0.55, 0.0, 1.0);
+        // ---- zombification (the ImmersiveZombies/Core infection packet) ----
+        ZOMBIFICATION_INCUBATION_DAYS = b.comment("Days from the zombie infection packet to full",
+                        "transformation. ImmersiveCore's own incubation is set to the same number so",
+                        "the sickness curve and the zombify event agree to the tick. The default of 3",
+                        "matches this condition's three-day course.")
+                .defineInRange("zombificationIncubationDays", 3.0, 0.25, 14.0);
+        ZOMBIFICATION_PATHOGENS = b.comment("Pathogen ids (ResourceLocation strings) that map to the",
+                        "zombification condition when ImmersiveCore delivers an infection packet.",
+                        "Core's own default pathogen id is 'immersivehealth:infection'.",
+                        "A pathogen id not on this list is left to whoever owns it.")
+                .defineList("zombificationPathogens", List.of("immersivehealth:infection"),
+                        entry -> entry instanceof String);
         SHOW_THIRST_HUD = b.comment("Draw the thirst bar and symptom line above the food bar.",
-                        "The reservoir (hydration) is deliberately NOT shown here — that is the",
+                        "The body's water level is deliberately NOT shown here — that is the",
                         "MOISTURE row on the nutrition panel, because it is a body-composition",
                         "reading rather than a drive. Turning this off does not disable the water",
-                        "system; the two tiers keep draining and the symptoms keep applying.")
+                        "system; the body keeps draining and the symptoms keep applying.")
                 .define("showThirstHud", true);
         b.pop(); // thirst
+
+        b.comment("Injury: what wounds cost while they bleed, and what mending a bone takes.",
+                        "Soft-tissue repair's own rates (healHpPerPass, proteinPerHp) are under",
+                        "[nutrition], because that is the pass they belong to; this table is the",
+                        "injury half.")
+                .push("injury");
+        BLEED_RATE_LITRES_PER_TICK = b.comment("Litres of blood lost per tick per unit of wound",
+                        "bleeding severity (0..1), summed across regions. The severity on a region",
+                        "is set by BodyDamage from the hit and cleared when the region heals.",
+                        "",
+                        "CALIBRATION — this must be read against thirst/bodyShiftRatePerTick, not on",
+                        "its own. The body refills the vascular space from the tissue reservoir at that",
+                        "rate every tick (0.2 litres per second), so this default (0.0012 per tick =",
+                        "0.024 l/s at severity 1.0) is never uncompensated: the vascular space stays near",
+                        "setpoint and blood loss shows only as falling total body water. That is by",
+                        "design — bleeding here is a marathon, not a sprint. Untreated, a full-severity",
+                        "wound reaches Class II (~0.75 l) near 30 s, Class III (~1.5 l) near 60 s and",
+                        "Class IV (~2 l) near 83 s, and from there the hemorrhage ladder charges organ",
+                        "failure damage every tick (Hemorrhage#damagePerSecond, wired in BleedingEvents#shockSpend).",
+                        "Dressings and fluids are the counter-play, as they should be. Lower this and",
+                        "wounds stop mattering; raise it past the refill rate and a serious bleed jumps",
+                        "straight to hypovolemic shock — the thirst ladder's territory, not this one's.")
+                .defineInRange("bleedRateLitresPerTick",
+                        Hemorrhage.DEFAULT_BLEED_RATE_LITRES_PER_TICK, 0.0, 1000.0);
+        TOURNIQUET_DAMAGE_PER_SECOND = b.comment(
+                        "HP a tourniqueted limb loses each second it stays on.",
+                        "A tourniquet stops the bleeding by cutting the limb off from the body, so the",
+                        "limb dies while it is on — the cost that makes it the emergency option and not",
+                        "the default one. A 2.5 HP limb at the default 0.02 takes a little over two",
+                        "minutes to fail, after which it fractures by the ordinary rule (BodyDamage at",
+                        "zero). Set to 0 to make tourniquets free and permanent, which is a legitimate",
+                        "world setting but removes the reason to ever take one off.")
+                .defineInRange("tourniquetDamagePerSecond", 0.02, 0.0, 1000.0);
+        HEMORRHAGE_MORTALITY = b.comment("Whether blood loss beyond the Class I band kills.",
+                        "Bleeding above ~15% of blood volume enters the compensated/decompensated",
+                        "classes and spends regional health faster the worse it is: 0.4 HP/s in Class",
+                        "II, 1.0 HP/s in Class III, 3.0 HP/s in Class IV (default knobs below). Death",
+                        "comes from the region pools the same way starvation does, so the bar reads",
+                        "honestly and the last seconds are vital-organ failure rather than a flatline.",
+                        "A stabilised body stops spending the moment the bleeding stops; the ladder",
+                        "reads the deficit that remains, so resuscitating with water and a bandage",
+                        "actually reverses the class instead of just postponing it.")
+                .define("hemorrhageMortality", true);
+        HEMORRHAGE_CLASS_II_DAMAGE_PER_SECOND = b.comment("HP spent per second while the body is in Class II shock (15-30% of blood volume lost).",
+                        "The compensation window: kidney stress and tachycardia over hours.",
+                        "0.4 at default means a Class II body that is not resuscitated fails in well over",
+                        "two minutes — real time is compressed; this knob is the compression.")
+                .defineInRange("hemorrhageClassIIdamagePerSecond",
+                        Hemorrhage.DEFAULT_CLASS_II_DAMAGE_PER_SECOND, 0.0, 1000.0);
+        HEMORRHAGE_CLASS_III_DAMAGE_PER_SECOND = b.comment("HP spent per second while the body is in Class III shock (30-40% of blood volume lost).",
+                        "Critical hypoperfusion: kidneys and liver failing quickly; this is where the",
+                        "majority of bleeding deaths happen.")
+                .defineInRange("hemorrhageClassIIIdamagePerSecond",
+                        Hemorrhage.DEFAULT_CLASS_III_DAMAGE_PER_SECOND, 0.0, 1000.0);
+        HEMORRHAGE_CLASS_IV_DAMAGE_PER_SECOND = b.comment("HP spent per second while the body is in Class IV shock (over 40% of blood volume lost).",
+                        "Pre-terminal: oxygen starvation of brain, heart and kidneys; cardiovascular",
+                        "collapse in minutes.")
+                .defineInRange("hemorrhageClassIVdamagePerSecond",
+                        Hemorrhage.DEFAULT_CLASS_IV_DAMAGE_PER_SECOND, 0.0, 1000.0);
+        BONE_STRESS_CRACK_CHANCE = b.comment("Chance per use event that a cracked bone deepens toward a fracture.",
+                        "A use event is one landed swing for the arm that swung, or one second of",
+                        "sprinting for each leg. 0.02 means a cracked bone usually takes the load,",
+                        "and roughly one swing in fifty goes wrong — extended use is the gamble,",
+                        "not a certainty. 0 disables worsening entirely.")
+                .defineInRange("boneStressCrackChance",
+                        BoneStress.CRACK_WORSEN_CHANCE, 0.0, 1.0);
+        BONE_STRESS_COMPOUND_CHANCE = b.comment("Chance per use event that a fracture being used compounds: the break",
+                        "opens, bleeds, and loses half its healing progress. Higher than the crack",
+                        "chance because a fractured bone grinding on itself is worse than a hairline",
+                        "crack taking another load.")
+                .defineInRange("boneStressCompoundChance",
+                        BoneStress.FRACTURE_COMPOUND_CHANCE, 0.0, 1.0);
+        INJURY_SYMPTOM_STRENGTH = b.comment("How strongly the injury's own presentations express themselves.",
+                        "0.0 disables the effects entirely — an occult internal bleed still drains the",
+                        "body (that is bleedRateLitresPerTick's job) and still shows on the panel,",
+                        "the body just stops feeling the haemorrhage. Same threshold semantics as",
+                        "symptomStrength: the amplifier-1 tier needs strength >= 1.0 (see",
+                        "SymptomScaling). Gated by enableInjuries: with the regional pipeline off no",
+                        "wound can exist to present.")
+                .defineInRange("injurySymptomStrength", 1.0, 0.0, 1.0);
+        FRACTURE_PROGRESS_PER_PASS = b.comment("Fraction of a fracture's union gained per repair pass,",
+                        "on a SPLINTED limb. Bone mends in two phases and this is the fast one:",
+                        "once half the union is reached the rate drops by the consolidation factor",
+                        "(BoneHealing.CONSOLIDATION_SLOWDOWN) for the remainder, so the slow",
+                        "consolidation that dominates real fracture healing dominates this too.",
+                        "At 0.001 against the one-second pass and the 4x slowdown a splinted,",
+                        "nourished fracture takes about 2 game-days to unite — deliberately far slower",
+                        "than the 0.05/pass soft-tissue repair, and stalled entirely by either an",
+                        "unsplinted limb or an empty material store below. 0.0 disables fracture",
+                        "healing (a break that never mends except by respawn).")
+                .defineInRange("fractureProgressPerPass", 0.001, 0.0, 1.0);
+        FRACTURE_CALCIUM_PER_PROGRESS = b.comment("Milligrams of CALCIUM charged per unit of fracture union.",
+                        "The mineral that actually goes into the bone: bone is collagen first and",
+                        "mineralised second, and the mineral is calcium phosphate. A full union is one",
+                        "unit, so this is the whole calcium cost of mending one bone. Set against the",
+                        "1000 mg [nutrition] maxCalcium: 200 mg is a fifth of the store, so a lone",
+                        "fracture is affordable but a run of them is not — the same economy the",
+                        "soft-tissue proteinPerHp reads. BALANCE, first pass; it does not scale with",
+                        "the bone's size, so a hand and a femur cost the same. 0.0 makes calcium free",
+                        "and unrequired.")
+                .defineInRange("fractureCalciumPerProgress", 200.0, 0.0, 10000.0);
+        FRACTURE_VITAMIN_D_PER_PROGRESS = b.comment("Milligrams of VITAMIN D charged per unit of fracture union.",
+                        "The cofactor: without D, dietary calcium is barely absorbed at all, which is",
+                        "why rickets is a disease of sunlight deprivation rather than of missing milk.",
+                        "D is charged as a cost here rather than modelled as the regulator it physically",
+                        "is, which is the same game-timescale compromise every mineral store makes.",
+                        "Set against the 0.015 mg store: 0.005 mg is a third of it, so a fracture is",
+                        "roughly three days' reserve — and since D's only vanilla source is daylight",
+                        "(sunlight reaches you in day, under open sky, out of the rain), this is what",
+                        "makes an expedition in a cave unable to mend bones at all. 0.0 makes D free",
+                        "and unrequired.")
+                .defineInRange("fractureVitaminDPerProgress", 0.005, 0.0, 1000.0);
+        FRACTURE_SPEED_PENALTY = b.comment("Speed cost of a BROKEN LEG, as a fraction of normal walking",
+                        "speed charged per fractured, UNSPLINTED leg — a broken femur is not a leg",
+                        "that pushes. Both legs broken tops out at twice this. The penalty is applied",
+                        "via a MOVEMENT_SPEED attribute modifier (FracturePenalties), so it stacks",
+                        "additively with the fuel/sprint modifiers rather than fighting their slot. 0.0",
+                        "disables the penalty (a break is then only an HP and healing cost).")
+                .defineInRange("fractureSpeedPenalty", 0.45, 0.0, 0.9);
+        FRACTURE_SPEED_PENALTY_SPLINTED = b.comment("Speed cost of a broken leg while SPLINTED, same scale as",
+                        "fractureSpeedPenalty. A splint holds the bone in line and turns the leg back",
+                        "into a stiff prop: it works, at a fraction of the cost — smaller than the",
+                        "unsplinted penalty by design, because that is the splint's whole point. Arms",
+                        "carry no leg-style penalty: what a broken arm costs (attacking, mining) is a",
+                        "different attribute pass, not this dial.")
+                .defineInRange("fractureSpeedPenaltySplinted", 0.15, 0.0, 0.9);
+        b.pop(); // injury
 
         b.comment("Nutrition: macronutrient pools in GRAMS, and protein-gated tissue repair.",
                 "The pools drain over time; eating refills them; repair spends protein.",
@@ -684,7 +984,90 @@ public final class IHConfig {
                         "feeling it. Same threshold semantics as symptomStrength: the amplifier-1",
                         "tier needs strength >= 1.0 (see SymptomScaling).")
                 .defineInRange("diseaseSymptomStrength", 1.0, 0.0, 1.0);
+        SHOW_SYMPTOM_HUD_SURVIVAL = b.comment("Draw the felt-symptom icons (fever, pain, fatigue)",
+                        "at the bottom-left of the screen in Survival and Adventure.",
+                        "The icons are the body's live read: which of the three symptoms it feels",
+                        "right now, sent from the server's disease model. They are the same three",
+                        "icons the disease board draws for a disease's presentations, applied to",
+                        "the player's own state. Turning this off only hides the display — the",
+                        "body keeps draining, incubating and symptomising.")
+                .define("showSymptomHudSurvival", true);
+        SHOW_SYMPTOM_HUD_CREATIVE = b.comment("Draw the felt-symptom icons in Creative.",
+                        "Same display as showSymptomHudSurvival; independent switch so a builder",
+                        "who wants an undisturbed screen can hide it while survival play keeps it.")
+                .define("showSymptomHudCreative", true);
         b.pop(); // disease
+
+        b.comment("Atmosphere: what altitude and depth do to a body.",
+                        "The air column itself (where it is thin, where it is toxic, how quickly)",
+                        "lives in ImmersiveCore's own config — this block only decides the body's",
+                        "RESPONSE to it. The mask and tank that blunt that response are",
+                        "ImmersiveGear's; when it is absent the protection fractions are simply 0",
+                        "and the body takes the column unprotected.")
+                .push("atmosphere");
+        ATMOSPHERE_SYMPTOM_STRENGTH = b.comment("How strongly the atmosphere expresses itself in effects.",
+                        "0.0 disables the effects entirely — acclimatization still accrues, lungs",
+                        "still take damage and off-gas nitrogen, the body just stops feeling any",
+                        "of it. Same threshold semantics as symptomStrength: the amplifier-1",
+                        "tier needs strength >= 1.0 (see SymptomScaling). This one slider gates",
+                        "hypoxia, the respiratory presentation of lung damage and the bends.")
+                .defineInRange("atmosphereSymptomStrength", 1.0, 0.0, 1.0);
+        HYPOXIA_SLOWNESS_MAX_AMPLIFIER = b.comment("Slowness amplifier at zero oxygen (0 = Slowness I).",
+                        "Scaled linearly by the oxygen deficit, so half the deficit is about half",
+                        "this amplifier, rounded to the nearest whole level.")
+                .defineInRange("hypoxiaSlownessMaxAmplifier", 2, 0, 4);
+        HYPOXIA_MINING_FATIGUE_MAX_AMPLIFIER = b.comment("Mining-fatigue amplifier at zero oxygen (0 = Mining Fatigue I).",
+                        "The laboured-breathing read, scaled like the slowness amplifier above.")
+                .defineInRange("hypoxiaMiningFatigueMaxAmplifier", 2, 0, 4);
+        TOXIC_LUNG_DAMAGE_PER_TICK = b.comment("Lung damage gained per tick in fully toxic air (0..1 scale).",
+                        "At the default this reaches 1.0 in about four minutes of unmasked exposure,",
+                        "scaled by how toxic the air actually is and by the mask's filtration.")
+                .defineInRange("toxicLungDamagePerTick", 0.0004, 0.0, 1.0);
+        LUNG_RECOVERY_PER_TICK = b.comment("Lung damage healed per tick in clean air (0..1 scale).",
+                        "Deliberately slower than the damage: lungs take longer to clear than to",
+                        "insult. Set equal to the damage rate if you want a symmetric recovery.")
+                .defineInRange("lungRecoveryPerTick", 0.0001, 0.0, 1.0);
+        LUNG_UNHEALTHY_THRESHOLD = b.comment("Lung damage above which a body counts as 'lungs aren't healthy'",
+                        "for acclimatization, which then takes the slow rate below.")
+                .defineInRange("lungUnhealthyThreshold", 0.15, 0.0, 1.0);
+        ACCLIMATIZE_DAYS_HEALTHY = b.comment("Game-days of thin-air exposure to fully acclimatize while healthy.",
+                        "Acclimatization eases the hypoxia penalty: at 1.0 the body feels no thin",
+                        "air at all. Only accrues while actually breathing thin air — a tank that",
+                        "tops the oxygen up means the body never adapts, by design.")
+                .defineInRange("acclimatizeDaysHealthy", 3.0, 0.01, 365.0);
+        ACCLIMATIZE_DAYS_UNHEALTHY = b.comment("Game-days to fully acclimatize when the lungs are damaged",
+                        "(lungDamage > lungUnhealthyThreshold).")
+                .defineInRange("acclimatizeDaysUnhealthy", 7.0, 0.01, 365.0);
+        ACCLIMATIZATION_DECAY_PER_TICK = b.comment("Acclimatization lost per tick back in breathable air.",
+                        "0.0 (default) keeps it once earned; a positive value makes time spent low",
+                        "a slow reset, so an expedition's adaptation is not permanent.")
+                .defineInRange("acclimatizationDecayPerTick", 0.0, 0.0, 1.0);
+        NITROGEN_GAIN_PER_BLOCK_TICK = b.comment("Nitrogen load gained per tick, per block below sea level.",
+                        "Diving/descending loads the tissues; the deeper, the faster. Off-gases",
+                        "steadily (below), so only a sustained stay at depth loads it meaningfully.")
+                .defineInRange("nitrogenGainPerBlockTick", 0.00002, 0.0, 1.0);
+        NITROGEN_DECAY_PER_TICK = b.comment("Nitrogen load off-gassed per tick, at any depth.",
+                        "The constant that makes shallow water harmless: gain only beats it below",
+                        "a depth where blocks * gainPerBlockTick exceeds this.")
+                .defineInRange("nitrogenDecayPerTick", 0.0002, 0.0, 1.0);
+        DCS_ASCENT_THRESHOLD_BLOCKS_PER_TICK = b.comment("Upward speed (blocks/tick) that provokes the bends.",
+                        "0.5 is 10 blocks/s — an elevator, a water column, elytra. A jump (~0.4)",
+                        "and walking upstairs stay under it; a normal descent does not trigger it.")
+                .defineInRange("dcsAscentThresholdBlocksPerTick", 0.5, 0.0, 10.0);
+        DCS_NITROGEN_THRESHOLD = b.comment("Nitrogen load required before a fast ascent can provoke the bends.")
+                .defineInRange("dcsNitrogenThreshold", 0.5, 0.0, 1.0);
+        DCS_DURATION_TICKS = b.comment("How long the bends last once provoked (20 = 1s). Reset on each",
+                        "provocation; the nitrogen load is spent (halved) by the episode.")
+                .defineInRange("dcsDurationTicks", 1200, 1, 24000);
+        DCS_DAMAGE_PER_SECOND = b.comment("Heart of damage per second during the bends. 0 = effects only",
+                        "(nausea and slowness) with no health loss.")
+                .defineInRange("dcsDamagePerSecond", 0.0, 0.0, 20.0);
+        POLLUTION_TOXICITY_SCALE = b.comment("How much local pollution (from Pollution of the Realms / adpother)",
+                        "adds to inhaled toxicity, on the same 0..1 scale as the column's own",
+                        "toxicity. 1.0 means pollution at its critical level is a fully toxic",
+                        "breath. Has no effect when adpother is not installed.")
+                .defineInRange("pollutionToxicityScale", 1.0, 0.0, 10.0);
+        b.pop(); // atmosphere
 
         b.comment("Food tooltips: what a food item shows on hover.",
                         "Nutrient data comes from the datapack; these only control presentation.",

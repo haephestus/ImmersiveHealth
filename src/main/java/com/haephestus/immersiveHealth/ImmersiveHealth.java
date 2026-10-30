@@ -6,6 +6,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.event.AddReloadListenerEvent;
+import com.haephestus.immersiveHealth.nutrition.DerivedNutrition;
 import com.haephestus.immersiveHealth.nutrition.NutritionDataLoader;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -26,8 +27,8 @@ import org.slf4j.Logger;
 import com.haephestus.immersiveHealth.compat.ParCoolCompat;
 import com.haephestus.immersiveHealth.compat.parcool.ParCoolActionHandler;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.capabilities.BodyRegion;
 import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
-import com.haephestus.immersiveHealth.capabilities.WoundType;
 import com.haephestus.immersiveHealth.content.DrinkEffects;
 import com.haephestus.immersiveHealth.content.SyndromeReloadListener;
 import com.haephestus.immersiveHealth.content.ModBlockEntities;
@@ -141,6 +142,9 @@ public class ImmersiveHealth {
     public static void onAddReloadListener(AddReloadListenerEvent event) {
       event.addListener(new NutritionDataLoader());
       event.addListener(new SyndromeReloadListener());
+      // Recipe-derived nutrition (D-075) rebinds to the fresh recipe manager and drops its
+      // cache, so an edited recipe changes what derivation says.
+      DerivedNutrition.onServerReload();
     }
 
     /**
@@ -163,12 +167,11 @@ public class ImmersiveHealth {
     /**
      * Publishes the player's bleeding state through Core's event bus.
      * This is the authoritative source of bleeding for ImmersiveZombies (blood
-     * scent). Bleeding is true while any bleeding-capable wound type is present
-     * (CUT, PUNCTURE, BLUNT, INTERNAL) — those are the wound types whose comment
-     * in WoundType describes external or internal bleeding. The intensity equals
-     * the fraction of the player's total wound count that is bleeding, so an
-     * open leg wound aggres more than a single cut. Sent on the Forge bus so it
-     * reaches consumers registered on it.
+     * scent). Bleeding is true while any region is bleeding; the intensity is the
+     * summed per-region bleed severity (0..1 each) normalised across the six
+     * regions, so a light cut reads far below a torn artery. The rate each wound
+     * actually loses is {@code sim.Bleeding}'s; this is the same stored severity,
+     * reported out. Sent on the Forge bus so it reaches consumers registered on it.
      */
     @SubscribeEvent
     public static void onPlayerHurt(BleedingEvent event) {
@@ -187,16 +190,17 @@ public class ImmersiveHealth {
       // Reconcile the player's capability with the BleedingEvent so it always has
       // a current value.  IH owns the semantics; Core guarantees a no-op (not an
       // absent) event reaches every listener — see Core's event router.
+      //
+      // Real severity, not a wound-count proxy: before bleeding was stored
+      // (D-051 slice B) this could only count regions carrying a bleeding-type
+      // wound flag, so a graze and a severed artery scored the same. Now it sums
+      // the region bleed severities the damage model actually records.
       player.getCapability(InjuryProvider.INJURY).ifPresent(injury -> {
-        int totalBleedingRegions = 0;
-        int totalRegions = 6; // BodyRegion has 6 values
-        for (int i = 0; i < totalRegions; i++) {
-          var s = injury.get(i);
-          if (s.getWounds().stream().anyMatch(w -> w.isBleedingType())) {
-            totalBleedingRegions++;
-          }
+        float totalBleeding = 0f;
+        for (BodyRegion region : BodyRegion.values()) {
+          totalBleeding += injury.get(region).getBleeding();
         }
-        float intensity = totalBleedingRegions / (float) totalRegions;
+        float intensity = Math.min(1f, totalBleeding / BodyRegion.values().length);
         boolean bleeding = intensity > 0f;
         ImmersiveEventBus.post(new BleedingEvent(player, bleeding, intensity));
       });

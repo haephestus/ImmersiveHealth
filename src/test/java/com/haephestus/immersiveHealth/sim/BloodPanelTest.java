@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.capabilities.Thirst;
 import com.haephestus.immersiveHealth.sim.disease.Syndromes;
 
 import java.util.HashMap;
@@ -45,6 +46,20 @@ class BloodPanelTest {
         assertFalse(panel.starving());
         assertFalse(panel.terminal());
         assertEquals(0.0, panel.atrophy(), EPS);
+    }
+
+    @Test
+    @DisplayName("the MOISTURE row reports total body water in litres, not legacy 0..100 units")
+    void moistureRowIsRealLitres() {
+        // Regression guard for a latent unit bug: the old row printed the 0..100 unit value with
+        // unit "L", so a full body read as "100 L". D-051 moved the row to real litres.
+        Thirst thirst = new Thirst();
+        BloodPanel panel = BloodPanel.from(nutrition(100, 200, 40, 200, 400, 80),
+                new Micronutrients(), thirst);
+        BloodPanel.Row moisture = panel.macronutrients().get(3);
+        assertEquals(BodyVolumes.NOMINAL_TOTAL, moisture.amount(), EPS);
+        assertEquals(BodyVolumes.NOMINAL_TOTAL, moisture.capacity(), EPS);
+        assertEquals("L", moisture.unit());
     }
 
     @Test

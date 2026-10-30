@@ -85,7 +85,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/crainject"
+		  "layer0": "immersivehealth:item/contaminatedfesterblockerspringe"
 		},
 		"gui_light": "front"
 	  }

@@ -160,21 +160,27 @@ public class IHGeoBlockGeoItem extends BlockItem implements GeoAnimatable {
     @Override
     public void initializeClient(java.util.function.Consumer<IClientItemExtensions> consumer) {
         consumer.accept(new IClientItemExtensions() {
+
+            /**
+             * Built once, held here rather than on {@link IHGeoBlockGeoItem}. A client-only
+             * field type on the common item class puts {@code BlockEntityWithoutLevelRenderer}
+             * in that class's own constant pool, which the verifier resolves when the class is
+             * linked — crashing a dedicated server under {@code RuntimeDistCleaner} even
+             * though {@code initializeClient} never runs there. On this anonymous class the
+             * reference only appears once Forge has built the extension, which it does on the
+             * client only.
+             */
+            private BlockEntityWithoutLevelRenderer renderer;
+
             @Override
             public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                return rendererOrCreate();
+                if (renderer == null) {
+                    renderer = new GeoItemRenderer<>(
+                            new IHGeoItemModel<IHGeoBlockGeoItem>(geo, texture, animation))
+                            .withScale(GUI_SCALE);
+                }
+                return renderer;
             }
         });
-    }
-
-    /** Built once: the renderer and its geo model are expensive and stateful. */
-    private BlockEntityWithoutLevelRenderer renderer;
-
-    private BlockEntityWithoutLevelRenderer rendererOrCreate() {
-        if (renderer == null) {
-            renderer = new GeoItemRenderer<>(new IHGeoItemModel<IHGeoBlockGeoItem>(geo, texture, animation))
-                    .withScale(GUI_SCALE);
-        }
-        return renderer;
     }
 }

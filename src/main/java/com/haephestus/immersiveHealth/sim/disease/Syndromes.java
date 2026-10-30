@@ -72,5 +72,23 @@ public final class Syndromes {
             ENDOCRINE,
             DERMATOLOGICAL);
 
+    // --- felt-symptom buckets ----------------------------------------------------------------
+    //
+    // The three icons of the disease board and the symptom HUD: which presentations read as a
+    // fever, as pain and as fatigue. The board asks "would this disease feel X" (a profile's
+    // presentations); the HUD asks "is this body feeling X now" (a live severity map). Both
+    // consult these same buckets — see FeltSymptoms and the board's presentsFever & friends —
+    // so a syndrome moving buckets changes every surface that reads them at once.
+
+    /** Fever reads from the systemic-inflammatory and septic presentations. */
+    public static final List<Syndrome> FEVER = List.of(SYSTEMIC_INFLAMMATION, SEPSIS);
+
+    /** Pain reads from the musculoskeletal and haemorrhagic presentations. */
+    public static final List<Syndrome> PAIN = List.of(MUSCULOSKELETAL, HAEMORRHAGIC);
+
+    /** Fatigue reads from the respiratory, anaemic, weakness and metabolic presentations. */
+    public static final List<Syndrome> FATIGUE = List.of(
+            RESPIRATORY, ANAEMIA, WEAKNESS, METABOLIC_DEPRESSION);
+
     private Syndromes() {}
 }

@@ -1,6 +1,7 @@
 package com.haephestus.immersiveHealth.sim.disease;
 
 import com.haephestus.immersiveHealth.capabilities.BodyRegion;
+import com.haephestus.immersiveHealth.capabilities.BodyComposition;
 import com.haephestus.immersiveHealth.capabilities.Injury;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
@@ -28,6 +29,30 @@ public interface Host {
 
     /** Micronutrient deficiency, 0 (full) to 1 (completely depleted). */
     double deficiency(Micronutrient nutrient);
+
+    /** Protein deficiency, 0 (at or above onset) to 1 (empty). The macro half of {@link #deficiency}. */
+    double proteinDeficiency();
+
+    /** Carbohydrate depletion, 0 to 1. The other macro deficiency a malnourished body grades from. */
+    double carbohydrateDepletion();
+
+    /** Fat deficiency, 0 to 1. The reserve-shortage presentation, above the terminal starvation phase. */
+    double fatDeficiency();
+
+    /**
+     * Body-mass index, or 0 when the body carries no composition (a neutral host).
+     *
+     * <p>Default rather than abstract so the many neutral/adapter hosts do not each have to
+     * declare a composition they do not have. The composition consequences read 0 from a host with
+     * no BMI, so a body without one simply never presents them.
+     */
+    default double bmi() { return 0.0; }
+
+    /** Underweight consequence, 0 (normal) to 1 (severe thinness). See D-065. */
+    default double underweightSeverity() { return 0.0; }
+
+    /** Obesity consequence, 0 (normal) to 1 (severe obesity). The "too much mass" half. */
+    default double obesitySeverity() { return 0.0; }
 
     /** Macronutrient protein store as a fraction of capacity, 0..1. */
     double proteinFraction();
@@ -76,6 +101,9 @@ public interface Host {
     static Host neutral() {
         return new Host() {
             @Override public double deficiency(Micronutrient nutrient) { return 0.0; }
+            @Override public double proteinDeficiency() { return 0.0; }
+            @Override public double carbohydrateDepletion() { return 0.0; }
+            @Override public double fatDeficiency() { return 0.0; }
             @Override public double proteinFraction() { return 1.0; }
             @Override public double regionHealthFraction(BodyRegion region) { return 1.0; }
             @Override public boolean isFractured(BodyRegion region) { return false; }
@@ -85,16 +113,20 @@ public interface Host {
     }
 
     /**
-     * A host whose micronutrient body is real and whose injury/macronutrient state is neutral.
+     * A host whose micronutrient body is real and whose injury and macro state are neutral.
      *
-     * <p>This is the adapter the nutrition symptom pass uses: the deficiency diseases only read
-     * micronutrients, so the pass does not need to load {@link Nutrition} or {@link Injury}.
+     * <p>For a caller that only has micronutrients in hand. The macro deficiencies read
+     * {@link #proteinDeficiency} and {@link #carbohydrateDepletion}, which answer 0 here, so a
+     * body with a full macro store is what this describes.
      */
     static Host of(Micronutrients micronutrients) {
         return new Host() {
             @Override public double deficiency(Micronutrient nutrient) {
                 return micronutrients.deficiencySeverity(nutrient);
             }
+            @Override public double proteinDeficiency() { return 0.0; }
+            @Override public double carbohydrateDepletion() { return 0.0; }
+            @Override public double fatDeficiency() { return 0.0; }
             @Override public double proteinFraction() { return 1.0; }
             @Override public double regionHealthFraction(BodyRegion region) { return 1.0; }
             @Override public boolean isFractured(BodyRegion region) { return false; }
@@ -103,11 +135,79 @@ public interface Host {
         };
     }
 
-    /** A host backed by the real macronutrient, micronutrient and injury capabilities. */
-    static Host of(Nutrition nutrition, Micronutrients micronutrients, Injury injury) {
+    /**
+     * A host with a real macro and micronutrient body and a neutral injury state.
+     *
+     * <p>This is the adapter the deficiency symptom pass uses: since macro malnutrition joined the
+     * framework (D-062), a deficiency disease reads both the macro and the micro stores, so the
+     * pass must supply both. Injury is deliberately neutral — no deficiency disease reads it, and
+     * requiring it would make the pass depend on a capability it never consults.
+     */
+    static Host of(Nutrition nutrition, Micronutrients micronutrients) {
         return new Host() {
             @Override public double deficiency(Micronutrient nutrient) {
                 return micronutrients.deficiencySeverity(nutrient);
+            }
+            @Override public double proteinDeficiency() {
+                return nutrition.proteinDeficiencySeverity();
+            }
+            @Override public double carbohydrateDepletion() {
+                return nutrition.carbohydrateDepletionSeverity();
+            }
+            @Override public double fatDeficiency() {
+                return nutrition.fatDeficiencySeverity();
+            }
+            @Override public double proteinFraction() {
+                return nutrition.getProteinFraction();
+            }
+            @Override public double regionHealthFraction(BodyRegion region) { return 1.0; }
+            @Override public boolean isFractured(BodyRegion region) { return false; }
+            @Override public boolean hasWound(BodyRegion region, WoundType type) { return false; }
+            @Override public double radiationDamage(BodyRegion region) { return 0.0; }
+        };
+    }
+
+    /** A host with the macro, micronutrient and body-composition state the deficiency pass reads. */
+    static Host of(Nutrition nutrition, Micronutrients micronutrients, BodyComposition composition) {
+        return new Host() {
+            @Override public double deficiency(Micronutrient nutrient) {
+                return micronutrients.deficiencySeverity(nutrient);
+            }
+            @Override public double proteinDeficiency() {
+                return nutrition.proteinDeficiencySeverity();
+            }
+            @Override public double carbohydrateDepletion() {
+                return nutrition.carbohydrateDepletionSeverity();
+            }
+            @Override public double fatDeficiency() {
+                return nutrition.fatDeficiencySeverity();
+            }
+            @Override public double bmi() { return composition.getBmi(); }
+            @Override public double underweightSeverity() { return composition.underweightSeverity(); }
+            @Override public double obesitySeverity() { return composition.obesitySeverity(); }
+            @Override public double proteinFraction() {
+                return nutrition.getProteinFraction();
+            }
+            @Override public double regionHealthFraction(BodyRegion region) { return 1.0; }
+            @Override public boolean isFractured(BodyRegion region) { return false; }
+            @Override public boolean hasWound(BodyRegion region, WoundType type) { return false; }
+            @Override public double radiationDamage(BodyRegion region) { return 0.0; }
+        };
+    }
+
+    /** A host backed by the real macronutrient, micronutrient and injury capabilities. */
+    static Host of(Nutrition nutrition, Micronutrients micronutrients, Injury injury) {        return new Host() {
+            @Override public double deficiency(Micronutrient nutrient) {
+                return micronutrients.deficiencySeverity(nutrient);
+            }
+            @Override public double proteinDeficiency() {
+                return nutrition.proteinDeficiencySeverity();
+            }
+            @Override public double carbohydrateDepletion() {
+                return nutrition.carbohydrateDepletionSeverity();
+            }
+            @Override public double fatDeficiency() {
+                return nutrition.fatDeficiencySeverity();
             }
             @Override public double proteinFraction() {
                 return nutrition.getProteinFraction();

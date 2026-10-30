@@ -15,31 +15,26 @@ import net.minecraftforge.registries.RegistryObject;
 /**
  * Two creative tabs, split by whether the content actually works.
  *
- * <p><b>{@link #HOSPITAL} — working content.</b> The 14 blocks and 5 buckets: everything
- * that places, renders and behaves. This is the tab that survives into the finished mod,
- * so it is the one with a purpose-built icon ({@code textures/gui/tab_hospital.png}) rather
- * than a borrowed item model — a tab icon is load-bearing UI, and tying one to a geo
- * renderer's scale would make a framing tweak break the tab.
+ * <p><b>{@link #HOSPITAL} — working content.</b> The blocks, the buckets, the wound-care and
+ * medkit items, and the per-substance medications: everything that places, renders and behaves.
+ * This is the tab that survives into the finished mod, so it is the one with a purpose-built
+ * icon ({@code textures/gui/tab_hospital.png}) rather than a borrowed item model — a tab icon is
+ * load-bearing UI, and tying one to a geo renderer's scale would make a framing tweak break the
+ * tab.
  *
- * <p><b>{@link #STAGED} — not yet working.</b> The 61 medicines, syringes, bottles, powders
- * and instruments, registered so upstream's content is reachable but inert. They are
- * registered as plain {@link Item}s (or {@link com.haephestus.immersiveHealth.client.item.IHGeoItem}s
- * where the model needs a geo renderer) with no behaviour, and they live in their own tab
- * so the main tab never implies the mod does more than it does.
+ * <p><b>{@link #STAGED} — not yet working.</b> The reagents, empties and instruments that are
+ * named and modelled but carry no behaviour yet: the blood samples and needle, the breath mask,
+ * the empty and broken containers, the tool kit, the protoplasm intermediates and the two
+ * instruments. They live in their own tab so the working tab does not overstate the mod.
  *
- * <p><b>How to promote an item.</b> Add it to the working tab's {@code displayItems} and
- * remove it from the staged one. That is the whole mechanism, and it is intentionally
- * manual: dumping {@code BuiltInRegistries.ITEM} would order contents by registration and
- * silently absorb anything added later, which is precisely the mistake that made "not yet
- * working" content indistinguishable from working content in the first place.
+ * <p><b>Medications are not staged.</b> The syringes, bottles, pills and powders are real
+ * {@code content.medication.MedicationItem}s with use and tooltip behaviour; one item per
+ * substance rather than one NBT-driven item. See D-071 and its reversal in
+ * {@code .steward/decisions.md}.
  *
- * <p><b>Lang keys.</b> Both tabs need {@code itemGroup.immersivehealth.*} entries or they
- * render as raw keys — the missing-tab-icon and raw-key symptoms have the same root cause.
- * IHContentChecks does not assert lang keys; it asserts tab membership only.
- *
- * <p>Client-only, hence {@code value = Dist.CLIENT}. The {@code REGISTRY} is still
- * registered from the common entry point: a tab's existence is a registry fact even though
- * its contents are display state.
+ * <p><b>How to promote an item.</b> Move it from {@link #stagedItems()} to {@link #workingItems()}.
+ * The two lists are read by both the tabs and {@code IHContentChecks}, so the check verifies the
+ * real contents rather than a copy that can drift.
  */
 @Mod.EventBusSubscriber(modid = ImmersiveHealthIds.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class ModTabs {
@@ -81,97 +76,140 @@ public final class ModTabs {
             ModItems.PNEROUS_BUCKET.get(),
             ModItems.PROTOPLASMBLOCKER_BUCKET.get(),
             ModItems.PTARGETPROTEIN_BUCKET.get(),
-            // Survival Instinct food — consumable with real nutrition (Foods.*), so it
-            // is working content and lives with the rest of the working tab.
-            ModItems.CHOCOLATE_BAR.get(),
-            ModItems.MILK.get(),
-            ModItems.TOMATO_SOUP.get(),
-            ModItems.ORANGE.get());
+            // The two medkits open a filtered medical inventory (see MedkitItem), so they are
+            // working content and belong here rather than in the inert STAGED tab.
+            ModItems.MEDKIT_BAG.get(),
+            ModItems.SURVIVAL_MEDKIT.get(),
+            // Wound care — wired to sim.WoundCare. bonefixationbands is the splint; the
+            // tourniquet is the mechanical stop-bleeding item (clotting_agent lives with
+            // the procoagulant pipeline below, where it is manufactured).
+            ModItems.BANDAGE.get(),
+            // What the panel's Remove hands back when a used bandage comes off a wound.
+            ModItems.BLOODIED_BANDAGE.get(),
+            // The cheap single-use dressing: scrapes only, gone after one use.
+            ModItems.PLASTER.get(),
+            ModItems.BONEFIXATIONBANDS.get(),
+            ModItems.TOURNIQUET.get(),
+            ModItems.DISINFECTIONTAPES.get(),
+            ModItems.ALCOHOL_WIPES.get(),
+            // The coagulation pipelines, grouped per drug — powder → solution bucket →
+            // filled bottle → drawn syringe → administer. Every stage is wired (see the
+            // medication coagulant classes); the pair moved here out of the staged tab.
+            // Procoagulant: clotting_agent is this pipeline's filled bottle.
+            ModItems.PROCOAGULANT_POWDER.get(),
+            ModItems.PROCOAGULANT_SOLUTION.get(),
+            ModItems.PROCOAGULANT_SYRINGE.get(),
+            ModItems.CLOTTING_AGENT.get(),
+            // Anticoagulant: the same pipeline for the opposite drug.
+            ModItems.ANTICOAGULANT_POWDER.get(),
+            ModItems.ANTICOAGULANT_SOLUTION.get(),
+            ModItems.ANTICOAGULANT_SYRINGE.get(),
+            ModItems.ANTICOAGULANT.get(),
+            // The containers both pipelines loop through: the empty bottle a filled one
+            // empties into, and the dirty sharps a used syringe leaves behind (sterilize
+            // by smelting back into emptyhighdosesyringe).
+            ModItems.EMPTYHIGHDOSESYRINGE.get(),
+            ModItems.EMPTYINJECTIONBOTTLE.get(),
+            ModItems.EMPTYMEDICINEBOTTLE.get(),
+            ModItems.CONTAMINATEDSYRINGES.get(),
+            // Medications — one real item per substance, use/tooltip behaviour in
+            // MedicationBehaviour. Grouped per substance: every form of one drug
+            // (pill, powder, bottle, syringe) sits together, so a family reads as one
+            // block in the tab. Generic containers (emptymedicinebottle, alcohol) carry no
+            // specific substance; the rest map to a MedicationType.
+            // See MedicationItem/GeoMedicationItem.
+            // Broad-spectrum antibiotics.
+            ModItems.ANTIBIOTICS.get(),
+            ModItems.BROADSPECTRUMANTIBIOTICSINJECTION.get(),
+            ModItems.BROADSPECTRUMANTIBIOTICSSYRINGE.get(),
+            ModItems.CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE.get(),
+            // Ribavirin, the antiviral.
+            ModItems.RIBAVIRININJECTION.get(),
+            ModItems.RIBAVIRINSYRINGE.get(),
+            ModItems.CONTAMINATEDRIBAVIRINSYRINGES.get(),
+            // Festerblocker.
+            ModItems.FESTERBLOCKERINJECTION.get(),
+            ModItems.FESTERBLOCKERSPRINGE.get(),
+            ModItems.CONTAMINATEDFESTERBLOCKERSPRINGE.get(),
+            // Radiation treatment.
+            ModItems.RADIATIONBOTTLE.get(),
+            // The zombification chain — powder, clean and contaminated syringes, and the
+            // injection bottle, all reachable so the cure's forms are findable.
+            ModItems.ZOMBIEDFLESHPOWDER.get(),
+            ModItems.ZOMBICIDEANTISERUMSYRINGE.get(),
+            ModItems.CONTAMINATEDZOMBICIDESYRINGES.get(),
+            ModItems.ZOMBICIDEANTISERUMINJECTION.get(),
+            // Target-protein agent — the protoplasm pipeline's downstream drug.
+            ModItems.TARGETAGENT.get(),
+            // Analgesics and narcotics.
+            ModItems.MORPHINE_HIGHDOSESYRINGE.get(),
+            ModItems.CONTAMINATED_MORPHINE_HIGHDOSESYRINGE.get(),
+            ModItems.ADRENALINE_HIGHDOSESYRINGE.get(),
+            ModItems.CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE.get(),
+            ModItems.ANALGESIC.get(),
+            ModItems.PAINKILLER_PILL.get(),
+            ModItems.METRONIDAZOLE_ORALLIQUIDBOTTLE.get(),
+            ModItems.METRONIDAZOLE_HIGHDOSESYRINGE.get(),
+            ModItems.CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE.get(),
+            ModItems.ANTIBIOTICS.get(),
+            ModItems.ANTIBIOTIC_CAPSULE.get(),
+            // Cough suppression.
+            ModItems.DEXTROMETHORPHAN.get(),
+            ModItems.DEXTROMETHORPHANBOTTLE.get(),
+            // Ibuprofen, the NSAID.
+            ModItems.IBRU.get(),
+            ModItems.IBUPROFEN.get(),
+            ModItems.IBUPROFENBOTTLE.get(),
+            // Lamivudine, the second antiviral.
+            ModItems.LAMIVUDINE.get(),
+            ModItems.LAMIVUDINEPOWDER.get(),
+            ModItems.LAMIVUDINEBOTTLES.get(),
+            // MAO-B inhibitor.
+            ModItems.MAOBPOWDER.get(),
+            ModItems.MAO_BINHIBITOR.get(),
+            ModItems.LMAOBINHIBITORBOTTLE.get(),
+            // Cold resistance.
+            ModItems.COLDRESIST.get(),
+            ModItems.COLDRESISTANTGLYCEROL.get(),
+            // Sedatives.
+            ModItems.NEROUSSEDATIVE.get(),
+            ModItems.PNEROUSSEDATIVE.get(),
+            // Refreshing candy — the treat pair.
+            ModItems.REFRESHINGCANDY.get(),
+            ModItems.REFRESHINGCANDYBOTTLE.get(),
+            // Generic containers — no specific substance.
+            ModItems.ALCOHOL.get(),
+            ModItems.EMPTYMEDICINEBOTTLE.get(),
+            ModItems.EMPTYORALLIQUIDBOTTLE.get(),
+            ModItems.EMPTYHIGHDOSESYRINGE.get(),
+            // Crafting stock for the pipelines above.
+            ModItems.SCORCHEDBAMBOO.get(),
+            ModItems.SOULSPROUTPOWDER.get());
     }
 
     /** Registered-but-inert content. See the class comment for how to promote an item. */
     public static List<Item> stagedItems() {
         return List.of(
-            // --- 39 static-model items (vanilla item/generated) ---
-            ModItems.ALCOHOL.get(),
+            // Static-model reagents and empties (vanilla item/generated).
+            // Static-model agents. blood_syringe is inert until blood-taking/samples is built.
+            // (The anticoagulant, emptyinjectionbottle and contaminatedsyringes moved to the
+            // working tab with the coagulant pipeline.)
             ModItems.BLOODSAMPLES.get(),
             ModItems.BLOODTAKINGNEEDLE.get(),
             ModItems.BREATHMASK_HELMET.get(),
-            ModItems.BROADSPECTRUMANTIBIOTICSINJECTION.get(),
             ModItems.CAN.get(),
-            ModItems.COLDRESISTANTGLYCEROL.get(),
-            ModItems.DEXTROMETHORPHAN.get(),
-            ModItems.DISEASEICON.get(),
             ModItems.DP.get(),
-            ModItems.EMPTYINJECTIONBOTTLE.get(),
             ModItems.EMPTYTUBE.get(),
             ModItems.ENERGYCAN.get(),
-            ModItems.FESTERBLOCKERINJECTION.get(),
-            ModItems.H_1.get(),
-            ModItems.H_2.get(),
-            ModItems.H_3.get(),
-            ModItems.H_4.get(),
-            ModItems.H_5.get(),
-            ModItems.H_6.get(),
-            ModItems.H_7.get(),
-            ModItems.IBRU.get(),
-            ModItems.IBUPROFEN.get(),
-            ModItems.LAMIVUDINE.get(),
-            ModItems.LAMIVUDINEPOWDER.get(),
             ModItems.LARGETOOLKIT.get(),
-            ModItems.MAO_BINHIBITOR.get(),
-            ModItems.MAOBPOWDER.get(),
             ModItems.OPENEDENERGYCAN.get(),
-            ModItems.PNEROUSSEDATIVE.get(),
             ModItems.PROTOPLASMOF_ANTIBIOTIC.get(),
             ModItems.PROTOPLASMOFBLOCKER.get(),
             ModItems.PROTOPLASMOFLUNGPURIFYING.get(),
             ModItems.PROTOPLASMOFTARGETPROTEIN.get(),
-            ModItems.RADIATIONBOTTLE.get(),
-            ModItems.REFRESHINGCANDY.get(),
-            ModItems.RIBAVIRININJECTION.get(),
-            ModItems.SCORCHEDBAMBOO.get(),
-            ModItems.SOULSPROUTPOWDER.get(),
-            // --- 22 geo-model items (need a renderer, not a static model) ---
-            ModItems.BONEFIXATIONBANDS.get(),
-            ModItems.BROADSPECTRUMANTIBIOTICSSYRINGE.get(),
-            ModItems.COLDRESIST.get(),
-            ModItems.CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE.get(),
-            ModItems.CONTAMINATEDFESTERBLOCKERSPRINGE.get(),
-            ModItems.CONTAMINATEDRIBAVIRINSYRINGES.get(),
-            ModItems.CONTAMINATEDSYRINGES.get(),
-            ModItems.DEXTROMETHORPHANBOTTLE.get(),
-            ModItems.DISINFECTIONTAPES.get(),
-            ModItems.FESTERBLOCKERSPRINGE.get(),
-            ModItems.HIGHDOSESYRINGE.get(),
-            ModItems.IBUPROFENBOTTLE.get(),
-            ModItems.LAMIVUDINEBOTTLES.get(),
-            ModItems.LMAOBINHIBITORBOTTLE.get(),
-            ModItems.MEDIBOTTLE.get(),
-            ModItems.NEROUSSEDATIVE.get(),
-            ModItems.ORALLIQUIDBOTTLE.get(),
-            ModItems.REFRESHINGCANDYBOTTLE.get(),
-            ModItems.RIBAVIRINSYRINGE.get(),
+            // Geo-model instruments — need a geo renderer, not a sprite.
             ModItems.STATEDETECTOR.get(),
-            ModItems.SURGICALINSTRUMENTS.get(),
-            ModItems.TARGETAGENT.get(),
-            // --- 12 Survival Instinct medical items (real classes, effects not wired) ---
-            // Ported with their actual classes rather than plain Items, but still shells:
-            // bandages that do not heal and syringes that do not inject are exactly the
-            // "not yet working" content STAGED exists for. Promote individually as each
-            // gains behaviour.
-            ModItems.ANTIBIOTICS.get(),
-            ModItems.MORPHINE_SYRINGE.get(),
-            ModItems.MORPHINE_INJECTOR.get(),
-            ModItems.ADRENALINE_SYRINGE.get(),
-            ModItems.ADRENALINE_INJECTOR.get(),
-            ModItems.BANDAGE.get(),
-            ModItems.HOMEMADE_BANDAGE.get(),
-            ModItems.SURVIVAL_MEDKIT.get(),
-            ModItems.MEDKIT_BAG.get(),
-            ModItems.ANALGESIC.get(),
-            ModItems.ALCOHOL_WIPES.get(),
-            ModItems.BLOOD_SYRINGE.get());
+            ModItems.SURGICALINSTRUMENTS.get());
     }
 
     /**

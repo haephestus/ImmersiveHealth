@@ -5,7 +5,6 @@
     "minecraft:baked_potato",
     "minecraft:bamboo",
     "minecraft:beetroot",
-    "minecraft:beetroots",
     "minecraft:brown_mushroom",
     "minecraft:cactus",
     "minecraft:carrot",
@@ -20,17 +19,14 @@
     "minecraft:mangrove_propagule",
     "minecraft:melon_slice",
     "minecraft:nether_wart",
-    "minecraft:onion",
     "minecraft:poisonous_potato",
     "minecraft:potato",
     "minecraft:pumpkin",
     "minecraft:red_mushroom",
     "minecraft:sculk",
     "minecraft:sea_pickle",
-    "minecraft:sporeling",
     "minecraft:sweet_berries",
     "minecraft:vine",
-    "minecraft:warped_fungus",
-    "minecraft:wheat_sapling"
+    "minecraft:warped_fungus"
   ]
 }

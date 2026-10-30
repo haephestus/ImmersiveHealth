@@ -3,8 +3,17 @@ package com.haephestus.immersiveHealth.client;
 import com.haephestus.immersiveHealth.client.renderer.IHGeoBlockRenderer;
 import com.haephestus.immersiveHealth.client.screens.BloodPanelScreen;
 import com.haephestus.immersiveHealth.client.menu.BloodPanelMenu;
+import com.haephestus.immersiveHealth.client.menu.ContainerMenu;
+import com.haephestus.immersiveHealth.client.menu.DiseaseBoardMenu;
+import com.haephestus.immersiveHealth.client.menu.MedkitMenu;
 import com.haephestus.immersiveHealth.client.menu.NutrientMenu;
+import com.haephestus.immersiveHealth.client.menu.StorageMenu;
+import com.haephestus.immersiveHealth.client.screens.ContainerPlateScreen;
+import com.haephestus.immersiveHealth.client.screens.DiseaseBoardScreen;
+import com.haephestus.immersiveHealth.client.screens.MachineScreens;
+import com.haephestus.immersiveHealth.client.screens.MedkitScreen;
 import com.haephestus.immersiveHealth.client.screens.NutrientScreen;
+import com.haephestus.immersiveHealth.client.screens.StorageScreen;
 import com.haephestus.immersiveHealth.content.ImmersiveHealthIds;
 import com.haephestus.immersiveHealth.content.IHContentChecks;
 import com.haephestus.immersiveHealth.content.MenuTypes;
@@ -37,10 +46,38 @@ public final class ClientSetup {
             IHContentChecks.verifyTabs(ModTabs.workingItems(), ModTabs.stagedItems(),
                     ModTabs.hiddenItems());
             BlockEntityRenderers.register(ModBlockEntities.IH_GEO.get(), IHGeoBlockRenderer::new);
+            // The geo container blocks (the two storage boxes, the extractor and the purifier box)
+            // are a separate entity type but the same geo renderer: it dispatches on the block,
+            // not the entity class.
+            BlockEntityRenderers.register(ModBlockEntities.IH_CONTAINER.get(),
+                    IHGeoBlockRenderer::new);
             MenuScreens.<NutrientMenu, NutrientScreen>register(
                     MenuTypes.NUTRIENT_MENU.get(), NutrientScreen::new);
             MenuScreens.<BloodPanelMenu, BloodPanelScreen>register(
                     MenuTypes.BLOOD_PANEL_MENU.get(), BloodPanelScreen::new);
+            MenuScreens.<StorageMenu, StorageScreen>register(
+                    MenuTypes.STORAGE_MENU.get(), StorageScreen::new);
+            MenuScreens.<DiseaseBoardMenu, DiseaseBoardScreen>register(
+                    MenuTypes.DISEASE_BOARD_MENU.get(), DiseaseBoardScreen::new);
+            // One medkit screen for both kits; it picks its texture from the slot count.
+            MenuScreens.<MedkitMenu, MedkitScreen>register(
+                    MenuTypes.MEDKIT_MENU.get(), MedkitScreen::new);
+            // The five machine screens share one class; only the plate/label data differs.
+            MenuScreens.<ContainerMenu, ContainerPlateScreen>register(
+                    MenuTypes.EXTRACT_MENU.get(),
+                    (menu, inv, title) -> new ContainerPlateScreen(menu, inv, title, MachineScreens.EXTRACT));
+            MenuScreens.<ContainerMenu, ContainerPlateScreen>register(
+                    MenuTypes.THICKENER_MENU.get(),
+                    (menu, inv, title) -> new ContainerPlateScreen(menu, inv, title, MachineScreens.THICKENER));
+            MenuScreens.<ContainerMenu, ContainerPlateScreen>register(
+                    MenuTypes.PURIFY_MENU.get(),
+                    (menu, inv, title) -> new ContainerPlateScreen(menu, inv, title, MachineScreens.PURIFY));
+            MenuScreens.<ContainerMenu, ContainerPlateScreen>register(
+                    MenuTypes.TUBE_MENU.get(),
+                    (menu, inv, title) -> new ContainerPlateScreen(menu, inv, title, MachineScreens.TUBE));
+            MenuScreens.<ContainerMenu, ContainerPlateScreen>register(
+                    MenuTypes.CHAIRBOX_MENU.get(),
+                    (menu, inv, title) -> new ContainerPlateScreen(menu, inv, title, MachineScreens.CHAIR));
         });
     }
 
@@ -58,5 +95,6 @@ public final class ClientSetup {
         // immersivehealth:immersivehealth:thirst and ResourceLocation rejects the second colon
         // as an illegal path character. It compiles fine and only throws at client init.
         event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(), "thirst", new ThirstHudOverlay());
+        event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(), "symptom_hud", new SymptomHudOverlay());
     }
 }

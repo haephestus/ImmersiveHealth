@@ -130,13 +130,16 @@ public final class DamageSourceClassifier {
 
     @Nullable
     private static DamageProfile byItemClass(Item item) {
-        if (item instanceof SwordItem)   return wound(WoundType.CUT, 0.9f, "sword");
-        if (item instanceof AxeItem)     return wound(WoundType.CUT, 1.0f, "axe");
-        if (item instanceof HoeItem)     return wound(WoundType.CUT, 0.6f, "hoe");
-        if (item instanceof ShearsItem)  return wound(WoundType.CUT, 0.5f, "shears");
-        if (item instanceof PickaxeItem) return wound(WoundType.PUNCTURE, 0.7f, "pickaxe");
-        if (item instanceof TridentItem) return wound(WoundType.PUNCTURE, 0.8f, "trident");
-        if (item instanceof ShovelItem)  return wound(WoundType.BLUNT, 0.6f, "shovel");
+        // Bone scales (D-081): how much of the hit's force reaches the skeleton. Edged
+        // weapons separate tissue; the bone barely notices. Wedges (axes) and spikes
+        // (picks) concentrate force and crack. Blunt instruments transmit everything.
+        if (item instanceof SwordItem)   return wound(WoundType.CUT, 0.9f, 0.1f, "sword");
+        if (item instanceof AxeItem)     return wound(WoundType.CUT, 1.0f, 0.35f, "axe");
+        if (item instanceof HoeItem)     return wound(WoundType.CUT, 0.6f, 0.05f, "hoe");
+        if (item instanceof ShearsItem)  return wound(WoundType.CUT, 0.5f, 0.0f, "shears");
+        if (item instanceof PickaxeItem) return wound(WoundType.PUNCTURE, 0.7f, 0.2f, "pickaxe");
+        if (item instanceof TridentItem) return wound(WoundType.PUNCTURE, 0.8f, 0.2f, "trident");
+        if (item instanceof ShovelItem)  return wound(WoundType.BLUNT, 0.6f, 0.5f, "shovel");
         return null;
     }
 
@@ -174,13 +177,15 @@ public final class DamageSourceClassifier {
             return DamageProfile.cold(1.0f, "is_freezing");
         }
         if (source.is(DamageTypeTags.IS_LIGHTNING)) {
-            return DamageProfile.of(LIGHTNING_WOUNDS, 0.9f, "is_lightning");
+            return DamageProfile.of(LIGHTNING_WOUNDS, 0.9f, 0.1f, "is_lightning");
         }
-        if (source.is(DamageTypeTags.IS_FIRE)) return wound(WoundType.BURN, 0.8f, "is_fire");
-        if (source.is(DamageTypeTags.IS_FALL)) return wound(WoundType.SPRAIN, 0.5f, "is_fall");
-        if (source.is(DamageTypeTags.IS_EXPLOSION)) return wound(WoundType.BLUNT, 0.8f, "is_explosion");
+        if (source.is(DamageTypeTags.IS_FIRE)) return wound(WoundType.BURN, 0.8f, 0.0f, "is_fire");
+        // A fall is the classic bone-breaker: heels, wrists, vertebrae. Flesh bruising
+        // plus most of the force straight into the skeleton.
+        if (source.is(DamageTypeTags.IS_FALL)) return wound(WoundType.SPRAIN, 0.5f, 0.7f, "is_fall");
+        if (source.is(DamageTypeTags.IS_EXPLOSION)) return wound(WoundType.BLUNT, 0.8f, 0.9f, "is_explosion");
         if (source.is(DamageTypeTags.IS_DROWNING)) return DamageProfile.NONE;
-        if (source.is(DamageTypeTags.IS_PROJECTILE)) return wound(WoundType.PUNCTURE, 0.6f, "is_projectile");
+        if (source.is(DamageTypeTags.IS_PROJECTILE)) return wound(WoundType.PUNCTURE, 0.6f, 0.15f, "is_projectile");
         return null;
     }
 
@@ -193,19 +198,24 @@ public final class DamageSourceClassifier {
         // Fire-adjacent ids that predate the is_fire tag covering all of them.
         if (id.contains("lava") || id.contains("hotfloor") || id.contains("magma")
                 || id.contains("fireball")) {
-            return wound(WoundType.BURN, 0.8f, id);
+            return wound(WoundType.BURN, 0.8f, 0.0f, id);
         }
 
         // Crushing.
         if (id.contains("anvil") || id.contains("cactus") || id.contains("cramming")
                 || id.contains("fall")) {
-            return wound(WoundType.BLUNT, 0.7f, id);
+            return wound(WoundType.BLUNT, 0.7f, 0.7f, id);
         }
 
         // Sharp things swung or thrown by something without a recognised item.
-        if (id.contains("thorns")) return wound(WoundType.PUNCTURE, 0.5f, id);
+        if (id.contains("thorns")) return wound(WoundType.PUNCTURE, 0.5f, 0.05f, id);
+        // Mob and player fists. THE zombie rule (D-081): a punch mauls flesh, it does not
+        // break bone. boneScale 0.1 means a zombie needs dozens of hits on the same limb
+        // to fracture it — flesh damage and bleeding are what zombies deal, and the shock
+        // ladder is what they kill with. Two chest hits no longer kill: the chest pool is
+        // 15 and a fist puts a tenth of its force into the ribs.
         if (id.contains("mobattack") || id.contains("playerattack")) {
-            return wound(WoundType.BLUNT, 0.6f, id);
+            return wound(WoundType.BLUNT, 0.6f, 0.1f, id);
         }
 
         return null;
@@ -213,5 +223,9 @@ public final class DamageSourceClassifier {
 
     private static DamageProfile wound(WoundType type, float severity, String id) {
         return DamageProfile.of(type, severity, id);
+    }
+
+    private static DamageProfile wound(WoundType type, float severity, float boneScale, String id) {
+        return DamageProfile.of(type, severity, boneScale, id);
     }
 }

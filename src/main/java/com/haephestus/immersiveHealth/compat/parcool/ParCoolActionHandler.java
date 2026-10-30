@@ -2,22 +2,15 @@ package com.haephestus.immersiveHealth.compat.parcool;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import com.alrex.parcool.api.unstable.action.ParCoolActionEvent;
 
-import com.haephestus.immersiveHealth.capabilities.Endurance;
-import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
-import com.haephestus.immersiveHealth.capabilities.Stamina;
+import com.haephestus.immersivecore.api.CoreApi;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
-import com.haephestus.immersiveHealth.physiology.KinesisDrain;
 
 /**
  * PARKOUR ↔ PHYSIOLOGY: makes ParCool parkour spend YOUR mod's Stamina/Endurance.
@@ -93,7 +86,10 @@ public class ParCoolActionHandler {
         String actionName = event.getAction().getClass().getSimpleName();
         double cost = ACTION_COSTS.getOrDefault(actionName, DEFAULT_ACTION_COST);
         if (cost > 0) {
-            KinesisDrain.spend(player, cost);
+            // Spend through the shared CoreApi seam rather than IH's capability directly: the
+            // registered provider is IH today, but a future owner of "stamina" pays this cost
+            // instead. IH registers its provider in commonSetup, long before any action fires.
+            CoreApi.stamina().drain(player, cost, "parcool");
         }
         // Parkour is strenuous: reset the endurance rest timer so it won't refill
         // for a while afterwards (see ExertionTracker + KinesisEvents).
@@ -105,21 +101,11 @@ public class ParCoolActionHandler {
         Player player = event.getPlayer();
         if (player.level().isClientSide) return;
         if (!IHConfig.ENABLE_STAMINA.get()) return; // don't gate parkour if stamina is off
-        double energy = stamina(player) + endurance(player);
-        if (energy <= 0 && event.isCancelable()) {
+        // Ask the seam what "depleted" means; the provider decides it (for IH: both fuels empty).
+        // This keeps the whole parkour hook — drain and gate — on CoreApi, with no reach into
+        // IH's capabilities or the two-fuel model.
+        if (CoreApi.stamina().isDepleted(player) && event.isCancelable()) {
             event.setCanceled(true); // too exhausted to parkour
         }
-    }
-
-    // ---- helpers (mirrors CombatEvents; kept local to isolate ParCool code) ----
-
-    private static double stamina(Player player) {
-        return player.getCapability(KinesisCapabilityProvider.STAMINA)
-                .resolve().map(Stamina::getStamina).orElse(0.0);
-    }
-
-    private static double endurance(Player player) {
-        return player.getCapability(KinesisCapabilityProvider.ENDURANCE)
-                .resolve().map(Endurance::getEndurance).orElse(0.0);
     }
 }

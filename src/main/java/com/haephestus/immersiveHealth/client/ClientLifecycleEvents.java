@@ -29,6 +29,8 @@ public final class ClientLifecycleEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientHydration.clear();
+        ClientSymptomState.clear();
         ClientPanelHolder.clear();
+        ClientBodyInjuryHolder.clear();
     }
 }

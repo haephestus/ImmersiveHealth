@@ -80,7 +80,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/emptyb"
+		  "layer0": "immersivehealth:item/emptymedicinebottle"
 		},
 		"gui_light": "front"
 	  }

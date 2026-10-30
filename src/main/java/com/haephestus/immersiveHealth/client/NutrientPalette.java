@@ -25,6 +25,15 @@ public final class NutrientPalette {
     public static final int CARBOHYDRATE = 0xFFE0A030;
     public static final int FAT = 0xFFB8860B;
 
+    /**
+     * Dietary fibre — a bulk quantity, so it belongs with the macronutrients rather than the
+     * trace minerals. Same value the blood panel's dietary-fibre row already draws, so a food's
+     * tooltip and the panel agree on what fibre looks like. An <em>estimated</em> figure does not
+     * use this colour: it takes {@link #NOT_MODELLED} grey, because a category guess must not
+     * render identically to a measurement (D-032).
+     */
+    public static final int FIBRE = 0xFFA96E4B;
+
     // ---- micronutrients: cool ------------------------------------------------------------
 
     public static final int IRON = 0xFF7B4EA3;
@@ -92,6 +101,7 @@ public final class NutrientPalette {
             case "protein":      return PROTEIN;
             case "carbohydrate": return CARBOHYDRATE;
             case "fat":          return FAT;
+            case "fiber":        return FIBRE;
             case "iron":         return IRON;
             case "folate":       return FOLATE;
             case "b12":          return B12;

@@ -4,7 +4,7 @@
 	"base": {
 	  "parent": "builtin/entity",
 	  "textures": {
-		"0": "immersivehealth:item/brocken"
+		"0": "immersivehealth:item/broken"
 	  },
 	  "display": {
 		"thirdperson_righthand": {

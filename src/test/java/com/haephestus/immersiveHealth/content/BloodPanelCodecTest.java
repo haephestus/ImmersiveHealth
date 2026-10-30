@@ -87,7 +87,27 @@ class BloodPanelCodecTest {
             assertEquals(a.amount(), b.amount(), 1e-9);
             assertEquals(a.capacity(), b.capacity(), 1e-9);
             assertEquals(a.unit(), b.unit());
+            assertEquals(a.safeFloor(), b.safeFloor(), 1e-9, "safe floor survived for " + a.translationKey());
+            assertEquals(a.safeCeiling(), b.safeCeiling(), 1e-9,
+                    "safe ceiling survived for " + a.translationKey());
         }
+    }
+
+    @Test
+    @DisplayName("the wire carries each row's own safe band, including sodium's non-default ceiling")
+    void preservesSafeBand() {
+        BloodPanel decoded = roundTrip(sample());
+        BloodPanel.Row sodium = null;
+        for (BloodPanel.Row row : decoded.macronutrients()) {
+            if (row.translationKey().endsWith("sodium")) sodium = row;
+        }
+        assertTrue(sodium != null, "sodium row present");
+        // Sodium is the one row that may go red at the top (D-030/D-031): its ceiling is below 1.0
+        // and the wire must not collapse it to the default, or sodium would silently stop being
+        // the toxic-in-excess row.
+        assertTrue(sodium.safeCeiling() < 1.0, "sodium's ceiling must survive the wire");
+        assertTrue(sodium.toxicInExcess(), "sodium is toxic in excess");
+        assertEquals(0.6, sodium.safeCeiling(), 1e-9);
     }
 
     @Test
@@ -207,6 +227,31 @@ class BloodPanelCodecTest {
             assertEquals(a.unit(), b.unit());
             assertEquals(a.deficiency(), b.deficiency(), 1e-9);
             assertEquals(a.note(), b.note());
+            assertEquals(a.safeFloor(), b.safeFloor(), 1e-9);
+            assertEquals(a.safeCeiling(), b.safeCeiling(), 1e-9);
+        }
+    }
+
+    @Test
+    @DisplayName("an NBT sample written before the safe band defaults to ceiling 1.0, not 0")
+    void legacyNbtWithoutBandDefaultsToSafeCeiling() {
+        // A zero ceiling (what a raw getDouble would return for an absent key) would paint every
+        // row of an old sample red — the exact failure D-030 set out to remove. The read must
+        // treat a missing band as "full store is safe".
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        BloodPanelCodec.writeToTag(tag, sample());
+        net.minecraft.nbt.ListTag macros =
+                tag.getList("Macros", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < macros.size(); i++) {
+            macros.getCompound(i).remove("SafeFloor");
+            macros.getCompound(i).remove("SafeCeiling");
+        }
+
+        BloodPanel decoded = BloodPanelCodec.readFromTag(tag);
+        org.junit.jupiter.api.Assertions.assertNotNull(decoded);
+        for (BloodPanel.Row row : decoded.macronutrients()) {
+            assertEquals(com.haephestus.immersiveHealth.sim.DisplayScale.DEFAULT_SAFE_CEILING,
+                    row.safeCeiling(), 1e-9, "old sample must not read as toxic");
         }
     }
 

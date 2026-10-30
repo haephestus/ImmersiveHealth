@@ -1,0 +1,93 @@
+{
+	"loader": "forge:separate_transforms",
+	"gui_light": "front",
+	"base": {
+	  "parent": "builtin/entity",
+	  "textures": {
+		"0": "immersivehealth:item/inject_zombicide2"
+	  },
+	  "display": {
+		"thirdperson_righthand": {
+			"translation": [
+			  0,
+			  -7,
+			  0.25
+			],
+			"scale": [
+			  0.4,
+			  0.4,
+			  0.4
+			]
+		  },
+		  "thirdperson_lefthand": {
+			"translation": [
+			  0,
+			  -7.25,
+			  0
+			],
+			"scale": [
+			  0.4,
+			  0.4,
+			  0.4
+			]
+		  },
+		  "firstperson_righthand": {
+			"translation": [
+			  0,
+			  -8,
+			  0
+			],
+			"scale": [
+			  0.6,
+			  0.6,
+			  0.6
+			]
+		  },
+		  "firstperson_lefthand": {
+			"translation": [
+			  1.5,
+			  -7.25,
+			  0
+			],
+			"scale": [
+			  0.6,
+			  0.6,
+			  0.6
+			]
+		  },
+		  "ground": {
+			"translation": [
+			  0,
+			  -1.75,
+			  0
+			],
+			"scale": [
+			  0.6,
+			  0.6,
+			  0.6
+			]
+		  },
+		"fixed": {
+		  "rotation": [
+			0,
+			-90,
+			0
+		  ],
+		  "translation": [
+			0,
+			3,
+			1
+		  ]
+		}
+	  }
+	},
+	"perspectives": {
+	  "gui": {
+		"parent": "item/generated",
+		"textures": {
+		  "layer0": "immersivehealth:item/contaminatedzombicidesyringe"
+		},
+		"gui_light": "front"
+	  }
+	}
+  }

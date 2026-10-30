@@ -13,9 +13,11 @@ import java.util.function.DoubleSupplier;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.haephestus.immersiveHealth.capabilities.BodyComposition;
 import com.haephestus.immersiveHealth.capabilities.BodyRegion;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
+import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.capabilities.WoundType;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Anaemia;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Beriberi;
@@ -91,8 +93,8 @@ class DiseaseFrameworkTest {
     @Test
     @DisplayName("the registry partitions into seeded and deficiency diseases")
     void registryPartitions() {
-        assertEquals(5, engine.registry().seededDiseases().size());
-        assertEquals(3, engine.registry().deficiencyDiseases().size());
+        assertEquals(6, engine.registry().seededDiseases().size());
+        assertEquals(8, engine.registry().deficiencyDiseases().size());
         assertTrue(engine.registry().byId("wound_infection") instanceof WoundInfection);
         assertTrue(engine.registry().byId("cholera") instanceof Cholera);
         assertTrue(engine.registry().byId("dysentery") instanceof Dysentery);
@@ -113,36 +115,33 @@ class DiseaseFrameworkTest {
     }
 
     @Test
-    @DisplayName("a syndrome defined with no effects is tracked but silent, not an error")
+    @DisplayName("a syndrome defined with no debuffs is tracked but silent, not an error")
     void silentSyndromeIsLegal() {
-        assertTrue(engine.syndromeRegistry().get(Syndromes.NEUROLOGICAL).tiers().isEmpty());
+        assertTrue(engine.syndromeRegistry().get(Syndromes.NEUROLOGICAL).debuffs().isEmpty());
     }
 
     // --- syndrome JSON parsing ---
 
     @Test
-    @DisplayName("a syndrome JSON file becomes a definition with its tiers")
-    void parseReadsDisplayAndTiers() {
+    @DisplayName("a syndrome JSON file becomes a definition composing its named debuffs")
+    void parseReadsDisplayAndDebuffs() {
         JsonObject json = JsonParser.parseString("""
-                {"display":"Test syndrome","effects":[
-                  {"threshold":0.25,"effect":"minecraft:poison","amplifier":2,"duration":40}
-                ]}""").getAsJsonObject();
+                {"display":"Test syndrome",
+                 "debuffs":["immersivehealth:weakness","immersivehealth:slowed_motion"]}""")
+                .getAsJsonObject();
 
         SyndromeDef def = SyndromeData.parse("test:foo", json);
         assertEquals("test:foo", def.syndrome().id());
         assertEquals("Test syndrome", def.display());
-        assertEquals(1, def.tiers().size());
-        assertEquals(0.25, def.tiers().get(0).threshold(), EPS);
-        assertEquals("minecraft:poison", def.tiers().get(0).effectId());
-        assertEquals(2, def.tiers().get(0).amplifier());
-        assertEquals(40, def.tiers().get(0).durationTicks());
+        assertEquals(List.of(new Debuff("immersivehealth:weakness"),
+                new Debuff("immersivehealth:slowed_motion")), def.debuffs());
     }
 
     @Test
-    @DisplayName("a tier with no effect id is rejected rather than silently dropped")
-    void parseRejectsTierWithoutEffect() {
+    @DisplayName("a syndrome naming an unknown debuff is rejected rather than silently dropped")
+    void parseRejectsUnknownDebuff() {
         JsonObject json = JsonParser.parseString(
-                "{\"effects\":[{\"threshold\":0.5}]}").getAsJsonObject();
+                "{\"debuffs\":[\"test:not_a_debuff\"]}").getAsJsonObject();
         assertThrows(IllegalArgumentException.class, () -> SyndromeData.parse("test:bad", json));
     }
 
@@ -265,6 +264,9 @@ class DiseaseFrameworkTest {
 
         Host failing = new Host() {
             @Override public double deficiency(Micronutrient nutrient) { return 1.0; }
+            @Override public double proteinDeficiency() { return 1.0; }
+            @Override public double carbohydrateDepletion() { return 1.0; }
+            @Override public double fatDeficiency() { return 1.0; }
             @Override public double proteinFraction() { return 0.0; }
             @Override public double regionHealthFraction(BodyRegion region) { return 0.0; }
             @Override public boolean isFractured(BodyRegion region) { return false; }
@@ -355,6 +357,63 @@ class DiseaseFrameworkTest {
         assertEquals(1, state.size());
     }
 
+    // --- topical prevention (antiseptic) ---
+
+    private Disease woundInfection() {
+        return engine.registry().byId(WoundInfection.ID);
+    }
+
+    @Test
+    @DisplayName("an antiseptic prevents an incubating wound infection on the cleaned region")
+    void antisepticPreventsIncubatingWoundInfection() {
+        seedDirtyCut(); // an incubating wound infection on LEFT_LEG
+        assertTrue(engine.prevent(state, woundInfection(), BodyRegion.LEFT_LEG));
+        assertTrue(state.isEmpty(), "the incubating case is gone");
+    }
+
+    @Test
+    @DisplayName("an antiseptic does not cure a wound infection that already took")
+    void antisepticDoesNotCureEstablishedInfection() {
+        seedDirtyCut();
+        activateDirtyCut(); // now presenting, not incubating
+
+        assertFalse(engine.prevent(state, woundInfection(), BodyRegion.LEFT_LEG),
+                "a topical antiseptic cannot cure an established infection");
+        assertEquals(1, state.size(), "the infection stands; it needs an antibiotic");
+    }
+
+    @Test
+    @DisplayName("an antiseptic is topical — a wound infection on another region is out of reach")
+    void antisepticIsTopical() {
+        seedDirtyCut(); // LEFT_LEG
+        assertFalse(engine.prevent(state, woundInfection(), BodyRegion.RIGHT_LEG));
+        assertTrue(state.has(woundInfection()), "the LEFT_LEG infection is untouched");
+    }
+
+    @Test
+    @DisplayName("an antiseptic is aimed at one disease, not everything on the region")
+    void antisepticTargetsOneDiseaseNotTheRegion() {
+        // A dirty cut that also sprains the leg: a wound infection and a dislocation, both on
+        // LEFT_LEG. Cleaning the wound must not also prevent the mechanical injury.
+        seed(Exposure.contaminatedWound(
+                BodyRegion.LEFT_LEG, Set.of(WoundType.CUT, WoundType.SPRAIN), 0.9, 0.5));
+
+        assertTrue(engine.prevent(state, woundInfection(), BodyRegion.LEFT_LEG));
+        assertFalse(state.has(woundInfection()));
+        assertTrue(state.has(engine.registry().byId("bone_dislocation")),
+                "only the named disease is prevented, not everything sharing the region");
+    }
+
+    @Test
+    @DisplayName("an antiseptic never reaches a water-borne infection — a different route")
+    void antisepticCannotReachWaterBorne() {
+        seed(Exposure.contaminatedDrink(1.0, 0.9)); // cholera + dysentery, systemic (null region)
+        // Nothing a topical wipe on a region can do: the cases are not this disease and not on a
+        // named region. A smear on a cut must not clear them.
+        assertFalse(engine.prevent(state, woundInfection(), BodyRegion.LEFT_LEG));
+        assertEquals(2, state.size());
+    }
+
     // --- deficiency diseases ---
 
     @Test
@@ -414,6 +473,105 @@ class DiseaseFrameworkTest {
         setFraction(micro, Micronutrient.POTASSIUM, 0);
         assertEquals(0.0, new Beriberi().severityFrom(Host.of(micro)), EPS);
         assertTrue(new MineralWeakness().severityFrom(Host.of(micro)) > 0.99);
+    }
+
+    // --- macro malnutrition (D-062) ---
+
+    @Test
+    @DisplayName("a protein-starved, glycogen-empty body presents weakness and metabolic depression")
+    void macroMalnutritionPresentsItsSyndromes() {
+        Nutrition nutrition = new Nutrition();
+        nutrition.setProtein(Nutrition.DEFAULT_MAX_PROTEIN * 0.10); // onset 0.2 -> severity 0.5
+        nutrition.setCarbohydrate(0.0);                             // onset 0.1 -> severity 1.0
+        Host host = Host.of(nutrition, new Micronutrients());
+
+        Map<Syndrome, Double> syndromes = engine.deficiencySyndromes(host);
+        assertEquals(0.5, syndrome(syndromes, Syndromes.WEAKNESS), EPS);
+        assertEquals(1.0, syndrome(syndromes, Syndromes.METABOLIC_DEPRESSION), EPS);
+        assertEquals(0.0, syndrome(syndromes, Syndromes.ANAEMIA), EPS);
+    }
+
+    @Test
+    @DisplayName("protein and carbohydrate are separate ramps below their own onsets")
+    void macroRampsAreIndependent() {
+        // Both pools exactly at their onset fractions: nothing is deficient yet.
+        Nutrition atOnset = new Nutrition();
+        atOnset.setProtein(Nutrition.DEFAULT_MAX_PROTEIN * Nutrition.PROTEIN_DEFICIENCY_ONSET);
+        atOnset.setCarbohydrate(
+                Nutrition.DEFAULT_MAX_CARBOHYDRATE * Nutrition.CARBOHYDRATE_DEPLETION_ONSET);
+        assertTrue(engine.deficiencySyndromes(Host.of(atOnset, new Micronutrients())).isEmpty());
+
+        // Protein alone raises weakness and nothing else; carbohydrate alone raises only the
+        // metabolic presentation — the two pools do not bleed into one another.
+        Nutrition proteinOnly = new Nutrition();
+        proteinOnly.setProtein(0.0);
+        Map<Syndrome, Double> fromProtein =
+                engine.deficiencySyndromes(Host.of(proteinOnly, new Micronutrients()));
+        assertEquals(1.0, syndrome(fromProtein, Syndromes.WEAKNESS), EPS);
+        assertEquals(0.0, syndrome(fromProtein, Syndromes.METABOLIC_DEPRESSION), EPS);
+
+        Nutrition carbOnly = new Nutrition();
+        carbOnly.setCarbohydrate(0.0);
+        Map<Syndrome, Double> fromCarb =
+                engine.deficiencySyndromes(Host.of(carbOnly, new Micronutrients()));
+        assertEquals(1.0, syndrome(fromCarb, Syndromes.METABOLIC_DEPRESSION), EPS);
+        assertEquals(0.0, syndrome(fromCarb, Syndromes.WEAKNESS), EPS);
+    }
+
+    @Test
+    @DisplayName("a fat-starved body presents the dermatological and endocrine syndromes")
+    void fatDeficiencyPresentsSkinAndHormones() {
+        Nutrition starved = new Nutrition();
+        starved.setFat(0.0);
+        Map<Syndrome, Double> syndromes =
+                engine.deficiencySyndromes(Host.of(starved, new Micronutrients()));
+        assertEquals(1.0, syndrome(syndromes, Syndromes.DERMATOLOGICAL), EPS);
+        assertEquals(1.0, syndrome(syndromes, Syndromes.ENDOCRINE), EPS);
+        // The other macros are full, so no unrelated syndrome fires.
+        assertEquals(0.0, syndrome(syndromes, Syndromes.WEAKNESS), EPS);
+        assertEquals(0.0, syndrome(syndromes, Syndromes.METABOLIC_DEPRESSION), EPS);
+
+        // At onset the reserve is low but not yet deficient.
+        Nutrition atOnset = new Nutrition();
+        atOnset.setFat(Nutrition.DEFAULT_MAX_FAT * Nutrition.FAT_DEFICIENCY_ONSET);
+        assertTrue(engine.deficiencySyndromes(Host.of(atOnset, new Micronutrients())).isEmpty());
+    }
+
+    @Test
+    @DisplayName("an out-of-band body presents its composition syndromes, in both directions")
+    void bodyCompositionPresentsItsSyndromes() {
+        Nutrition fed = new Nutrition();
+        Micronutrients whole = new Micronutrients();
+
+        // A thin frame: 40 kg of fat-free mass at 1.80 m is a BMI in the underweight band, so
+        // the body should show the same impaired strength a macronutrient shortfall produces.
+        BodyComposition thin = new BodyComposition();
+        thin.setFatFreeMassKg(40.0);
+        thin.setHeightMeters(1.80);
+        assertTrue(thin.getBmi() < BodyComposition.BMI_UNDERWEIGHT);
+
+        Map<Syndrome, Double> fromThin =
+                engine.deficiencySyndromes(Host.of(fed, whole, thin));
+        assertEquals(thin.underweightSeverity(), syndrome(fromThin, Syndromes.WEAKNESS), EPS);
+        assertEquals(0.0, syndrome(fromThin, Syndromes.ENDOCRINE), EPS);
+        assertEquals(0.0, syndrome(fromThin, Syndromes.METABOLIC_DEPRESSION), EPS);
+
+        // A heavy frame: short for the mass it carries, past the obese cut-point, presents the
+        // cardiometabolic pair instead — and presents no weakness, because it is not a thin body.
+        BodyComposition heavy = new BodyComposition();
+        heavy.setHeightMeters(1.5);
+        assertTrue(heavy.getBmi() > BodyComposition.BMI_OBESE);
+
+        Map<Syndrome, Double> fromHeavy =
+                engine.deficiencySyndromes(Host.of(fed, whole, heavy));
+        assertEquals(heavy.obesitySeverity(), syndrome(fromHeavy, Syndromes.ENDOCRINE), EPS);
+        assertEquals(heavy.obesitySeverity(),
+                syndrome(fromHeavy, Syndromes.METABOLIC_DEPRESSION), EPS);
+        assertEquals(0.0, syndrome(fromHeavy, Syndromes.WEAKNESS), EPS);
+
+        // The default body sits in the band, so composition contributes nothing of its own.
+        assertTrue(engine.deficiencySyndromes(
+                Host.of(fed, whole, new BodyComposition())).isEmpty());
     }
 
     // --- phase-gated treatment window (opt-in) ---

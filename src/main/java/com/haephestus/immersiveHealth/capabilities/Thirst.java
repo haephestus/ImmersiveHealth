@@ -1,128 +1,136 @@
 package com.haephestus.immersiveHealth.capabilities;
 
+import com.haephestus.immersiveHealth.sim.BodyVolumes;
+
 import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.util.INBTSerializable;
 
 /**
- * Per-player water state, in two pools.
+ * Per-player body-water state, as two compartments and a solute load (D-051).
  *
- * <p><b>Hydration</b> is total body water (ICF + ECF + plasma) — the reservoir. It drains slowly
- * and is spent by activity. <b>Thirst</b> is the fast, small pool: water <em>in transit</em>
- * (gut → plasma), filled by drinking and percolating into hydration on a slower cycle. Its
- * fullness is the immediate sensation of relief after a drink. Neither pool moves at rest; only
- * drinking fills, and only percolation moves water from the fast pool into the reservoir. The
- * maths that couples them lives in {@link com.haephestus.immersiveHealth.sim.Hydration}, and
- * this class is only the state.
+ * <p>This used to be two pools — a slow "hydration" reservoir and a fast "thirst" pool (D-050).
+ * It is now the compartment model: <b>vascular</b> (intravascular) and <b>tissue</b> (the
+ * reservoir), plus <b>solute</b> so osmolality is derived rather than asserted. The fast pool is
+ * gone — the vascular compartment <em>is</em> the immediate response, because drinking fills it
+ * first (see {@link BodyVolumes#drink}).
  *
  * <p>This class holds numbers. It must not know how they change: no {@code Player}, no tick
- * logic, no rates. That belongs to {@code sim.Hydration} so it can be tested without Minecraft,
- * and to {@code ThirstEvents} for the event wiring.
+ * logic, no rates. That belongs to {@code sim.BodyVolumes} (the physics) and to
+ * {@code sim.Hydration} (the thirst drive and symptom ladder), so the whole model is testable
+ * without Minecraft.
  *
- * <p>Per D-050, the thirst field's meaning changed from a "drive signal" to a fast pool. The
- * NBT key and the field are unchanged, so saves load safely; a save written under the old
- * 0..100 drive semantics reads as a larger-than-default pool, which only widens the relief
- * window and self-corrects as the water percolates.
+ * <p><b>Save compatibility.</b> A save written under the old two-pool scheme has {@code hydration}
+ * (0..100) and {@code thirst}, not {@code vascular}/{@code tissue}/{@code solute}. On load it is
+ * mapped isotonically onto the new compartments: total water = {@code hydration/100 × 42 L},
+ * vascular at setpoint, the rest to tissue. The old {@code thirst} fast pool is dropped, because
+ * the concept it encoded no longer exists.
  */
 public class Thirst implements INBTSerializable<CompoundTag> {
 
-    public static final double DEFAULT_MAX_HYDRATION = 100.0;
-    /** Small on purpose (D-050): the fast pool is water in transit, not the body's store. */
-    public static final double DEFAULT_MAX_THIRST = 20.0;
+    /** Intravascular volume, litres. Nominal from {@link BodyVolumes#VASCULAR_SETPOINT}. */
+    private double vascular = BodyVolumes.VASCULAR_SETPOINT;
 
-    /** The reservoir. 0 (empty) to maxHydration. Starts full. */
-    private double hydration = DEFAULT_MAX_HYDRATION;
-    private double maxHydration = DEFAULT_MAX_HYDRATION;
+    /** Tissue reservoir, litres. Nominal from {@link BodyVolumes#TISSUE_SETPOINT}. */
+    private double tissue = BodyVolumes.TISSUE_SETPOINT;
 
-    /** The fast pool. 0 (empty) to maxThirst; higher means more water in transit, more relief. */
-    private double thirst = 0.0;
-    private double maxThirst = DEFAULT_MAX_THIRST;
+    /** Osmotic load, normalised so a healthy body reads osmolality 1.0. */
+    private double solute = BodyVolumes.NOMINAL_SOLUTE;
 
-    public double getHydration() {
-        return hydration;
+    /** A fresh, healthy body: isotonic, fully perfused. */
+    public Thirst() {}
+
+    /** The immutable value the pure model operates on. */
+    public BodyVolumes.State state() {
+        return new BodyVolumes.State(vascular, tissue, solute);
     }
 
-    /** Clamps to [0, maxHydration] so callers never have to bounds-check. */
-    public void setHydration(double hydration) {
-        this.hydration = Math.max(0, Math.min(maxHydration, hydration));
+    /** Writes a state back. The single mutation point, so the three fields cannot drift apart. */
+    public void setState(BodyVolumes.State state) {
+        this.vascular = state.vascular();
+        this.tissue = state.tissue();
+        this.solute = state.solute();
     }
 
-    public double getMaxHydration() {
-        return maxHydration;
+    public double getVascular() {
+        return vascular;
     }
 
-    public void setMaxHydration(double maxHydration) {
-        this.maxHydration = maxHydration;
-        this.hydration = Math.max(0, Math.min(maxHydration, this.hydration));
+    public double getTissue() {
+        return tissue;
     }
 
-    public double getThirst() {
-        return thirst;
+    public double getSolute() {
+        return solute;
     }
 
-    /** Clamps to [0, maxThirst]. */
-    public void setThirst(double thirst) {
-        this.thirst = Math.max(0, Math.min(maxThirst, thirst));
-    }
-
-    public double getMaxThirst() {
-        return maxThirst;
-    }
-
-    public void setMaxThirst(double maxThirst) {
-        this.maxThirst = maxThirst;
-        this.thirst = Math.max(0, Math.min(maxThirst, this.thirst));
-    }
-
-    /** Hydration as a share of its pool, [0,1]. */
-    public double getHydrationFraction() {
-        return maxHydration <= 0 ? 0.0 : Math.max(0, Math.min(1, hydration / maxHydration));
+    /** Total body water, litres. */
+    public double getTotalWater() {
+        return vascular + tissue;
     }
 
     /**
-     * Thirst as a share of its pool, [0,1]. This is the <em>fast pool</em> (D-050), so the
-     * sense runs the other way to {@link #getHydrationFraction}: 1 means the pool is full —
-     * water just drunk, maximum relief — and 0 means no water in transit.
-     */
-    public double getThirstFraction() {
-        return maxThirst <= 0 ? 0.0 : Math.max(0, Math.min(1, thirst / maxThirst));
-    }
-
-    /**
-     * Both tiers at once, for the death handler.
+     * Total body water as a share of nominal, clamped to [0,1].
      *
-     * <p>A method rather than four setters at the call site, because the clone handler in
-     * {@code CapabilityEvents} already got this wrong once: it copied only the value it knew
-     * about, so adding a tier without changing that line would silently reset thirst on respawn.
-     * The two tiers move together, so they are copied together.
+     * <p>Kept under its old name because recovery code reads it as "how hydrated is this body";
+     * the meaning is preserved (1 = full) even though the storage changed. Reads above nominal
+     * (an over-drunk body) clamp to 1 rather than reporting surplus.
+     */
+    public double getHydrationFraction() {
+        double fraction = getTotalWater() / BodyVolumes.NOMINAL_TOTAL;
+        return Math.max(0.0, Math.min(1.0, fraction));
+    }
+
+    /** The derived clinical readings. Never stored — see {@link BodyVolumes#signals}. */
+    public BodyVolumes.Signals signals() {
+        return BodyVolumes.signals(state());
+    }
+
+    /**
+     * Both compartments and the solute copy together.
+     *
+     * <p>A method rather than three setters at the call site, because the clone handler in
+     * {@code CapabilityEvents} already got this wrong once with the old two pools: it copied only
+     * the value it knew about, so a new field would have silently reset on respawn. The three
+     * move together, so they are copied together.
      */
     public void copyFrom(Thirst other) {
-        this.maxHydration = other.maxHydration;
-        this.hydration = other.hydration;
-        this.maxThirst = other.maxThirst;
-        this.thirst = other.thirst;
+        this.vascular = other.vascular;
+        this.tissue = other.tissue;
+        this.solute = other.solute;
     }
 
     public void saveNBTData(CompoundTag tag) {
-        tag.putDouble("hydration", hydration);
-        tag.putDouble("maxHydration", maxHydration);
-        tag.putDouble("thirst", thirst);
-        tag.putDouble("maxThirst", maxThirst);
+        tag.putDouble("vascular", vascular);
+        tag.putDouble("tissue", tissue);
+        tag.putDouble("solute", solute);
     }
 
     /**
-     * Reads both tiers, tolerating a save written before the split.
+     * Reads the compartment keys, falling back to the old two-pool layout, then to a nominal body.
      *
-     * <p>A pre-split save has no {@code thirst} key. Defaulting it to {@code 0} rather than to
-     * {@code maxThirst} is the conservative choice: the player wakes up not thirsty, which is
-     * what a full reservoir implies, and the reservoir is restored from the old key as usual.
+     * <p>Detection is on the presence of {@code vascular}, not on the absence of {@code hydration}:
+     * a save written by this version always has it, so its presence is the honest signal of which
+     * scheme the tag is.
      */
     public void loadNBTData(CompoundTag tag) {
-        this.maxHydration = tag.contains("maxHydration") ? tag.getDouble("maxHydration") : DEFAULT_MAX_HYDRATION;
-        this.hydration = tag.contains("hydration") ? tag.getDouble("hydration") : DEFAULT_MAX_HYDRATION;
-        this.maxThirst = tag.contains("maxThirst") ? tag.getDouble("maxThirst") : DEFAULT_MAX_THIRST;
-        this.thirst = tag.contains("thirst") ? tag.getDouble("thirst") : 0.0;
-        this.setMaxHydration(this.maxHydration);
-        this.setMaxThirst(this.maxThirst);
+        if (tag.contains("vascular")) {
+            this.vascular = tag.getDouble("vascular");
+            this.tissue = tag.getDouble("tissue");
+            this.solute = tag.getDouble("solute");
+        } else if (tag.contains("hydration")) {
+            // Legacy (D-050) save: a 0..100 total-body-water reading, isotonic, fast pool dropped.
+            double total = tag.getDouble("hydration") / 100.0 * BodyVolumes.NOMINAL_TOTAL;
+            this.vascular = Math.min(total, BodyVolumes.VASCULAR_SETPOINT);
+            this.tissue = Math.max(0.0, total - this.vascular);
+            this.solute = total;
+        } else {
+            this.vascular = BodyVolumes.VASCULAR_SETPOINT;
+            this.tissue = BodyVolumes.TISSUE_SETPOINT;
+            this.solute = BodyVolumes.NOMINAL_SOLUTE;
+        }
+        // Guard against a hand-edited or truncated tag producing an invalid state.
+        this.setState(new BodyVolumes.State(
+                Math.max(0.0, this.vascular), Math.max(0.0, this.tissue), Math.max(0.0, this.solute)));
     }
 
     @Override

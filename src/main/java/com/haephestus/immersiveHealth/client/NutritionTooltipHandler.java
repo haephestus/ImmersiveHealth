@@ -46,6 +46,13 @@ public final class NutritionTooltipHandler {
         final boolean showUnanalysed = IHConfig.TOOLTIP_SHOW_UNANALYSED.get();
 
         List<Component> tooltip = event.getToolTip();
+        if (values.derived()) {
+            // A recipe-derived row (D-075) is a sum of parts, not a measurement: mark it as
+            // such in the same grey as the not-analysed lines, so a derived stew cannot
+            // present itself with the authority of a hand-researched one.
+            tooltip.add(Component.translatable("nutrient.tooltip.derived")
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
         tooltip.add(Component.translatable("nutrient.tooltip.header")
                 .withStyle(ChatFormatting.DARK_GRAY));
 
@@ -53,6 +60,7 @@ public final class NutritionTooltipHandler {
             addIf(tooltip, macro("protein", values.protein(), NutrientPalette.PROTEIN, showUnanalysed));
             addIf(tooltip, macro("carbohydrate", values.carbohydrate(), NutrientPalette.CARBOHYDRATE, showUnanalysed));
             addIf(tooltip, macro("fat", values.fat(), NutrientPalette.FAT, showUnanalysed));
+            addIf(tooltip, fibre(values, showUnanalysed));
         }
         if (IHConfig.TOOLTIP_SHOW_MICROS.get()) {
             addIf(tooltip, micro("iron", values.modelsIron(), values.iron(), NutrientPalette.IRON, showUnanalysed));
@@ -85,6 +93,20 @@ public final class NutritionTooltipHandler {
         // Three decimals in milligrams: folate runs to 0.0002 mg, so a fixed two places would
         // print every folate-rich food as 0.00.
         return line("nutrient." + name, String.format("%.3f mg", value), colour);
+    }
+
+    /**
+     * The dietary-fibre line, which carries one state the others do not: a figure may be
+     * <em>estimated</em> from the food's category rather than measured (D-032). A category average
+     * is a guess, so — per D-026 — it is prefixed with ≈ and drawn in the same grey as an
+     * unmodelled nutrient; crediting it silently into the intake average while rendering it like a
+     * measurement is the exact failure the mark exists to prevent.
+     */
+    private static Component fibre(NutritionValues.Values values, boolean showUnanalysed) {
+        if (!values.modelsFiber()) return showUnanalysed ? notAnalysed("fiber") : null;
+        String grams = String.format("%.1f g", values.fiberGrams());
+        if (values.fiberEstimated()) return line("nutrient.fiber", "≈" + grams, NutrientPalette.NOT_MODELLED);
+        return line("nutrient.fiber", grams, NutrientPalette.FIBRE);
     }
 
     /** Omission is the default; a null line must not reach the tooltip as a blank entry. */

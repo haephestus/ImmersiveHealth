@@ -33,32 +33,52 @@ public final class DamageProfile {
 
     /** No wound at all — pure health loss with no lasting injury. Drowning, starvation. */
     public static final DamageProfile NONE = new DamageProfile(
-            Collections.emptySet(), 0f, 0f, "none");
+            Collections.emptySet(), 0f, 0f, 0f, "none");
 
     private final Set<WoundType> wounds;
     private final float severityScale;
+    private final float boneScale;
     private final float coldExposureScale;
     private final String id;
 
-    private DamageProfile(Set<WoundType> wounds, float severityScale,
+    private DamageProfile(Set<WoundType> wounds, float severityScale, float boneScale,
                           float coldExposureScale, String id) {
         this.wounds = Collections.unmodifiableSet(wounds);
         this.severityScale = severityScale;
+        this.boneScale = clamp01(boneScale);
         this.coldExposureScale = coldExposureScale;
         this.id = id;
     }
 
     /** A single-wound profile. {@code severityScale} is 0..1 and scales wound severity. */
     public static DamageProfile of(WoundType wound, float severityScale, String id) {
-        return of(Collections.singleton(wound), severityScale, id);
+        return of(wound, severityScale, 0f, id);
+    }
+
+    /**
+     * A single-wound profile that also carries force into the skeleton (D-081).
+     *
+     * @param boneScale 0..1 — the fraction of the hit's final damage that goes to the
+     *                  bone pool rather than the flesh. Zero is "this wound does not
+     *                  touch bone": a sword cuts, it does not crack.
+     */
+    public static DamageProfile of(WoundType wound, float severityScale,
+                                   float boneScale, String id) {
+        return of(Collections.singleton(wound), severityScale, boneScale, id);
     }
 
     /** A multi-wound profile — one hit, several simultaneous outcomes. */
     public static DamageProfile of(Set<WoundType> wounds, float severityScale, String id) {
+        return of(wounds, severityScale, 0f, id);
+    }
+
+    /** A multi-wound profile with an explicit bone component. */
+    public static DamageProfile of(Set<WoundType> wounds, float severityScale,
+                                   float boneScale, String id) {
         Set<WoundType> copy = wounds.isEmpty()
                 ? Collections.emptySet()
                 : EnumSet.copyOf(wounds);
-        return new DamageProfile(copy, clamp01(severityScale), 0f, id);
+        return new DamageProfile(copy, severityScale, boneScale, 0f, id);
     }
 
     /**
@@ -69,7 +89,7 @@ public final class DamageProfile {
      * @param exposureScale 0..1 multiplier on how fast cold builds
      */
     public static DamageProfile cold(float exposureScale, String id) {
-        return new DamageProfile(Collections.emptySet(), 0f, clamp01(exposureScale), id);
+        return new DamageProfile(Collections.emptySet(), 0f, 0f, clamp01(exposureScale), id);
     }
 
     private static float clamp01(float v) {
@@ -87,6 +107,19 @@ public final class DamageProfile {
     /** True if this damage leaves at least one wound right now. */
     public boolean wounds() {
         return !wounds.isEmpty();
+    }
+
+    /** True if some of this hit's force reaches the skeleton. */
+    public boolean impactsBone() {
+        return boneScale > 0f;
+    }
+
+    /**
+     * 0..1 — the fraction of the hit's final damage that goes to the bone pool rather
+     * than the flesh. Zero for everything that does not break bone.
+     */
+    public float getBoneScale() {
+        return boneScale;
     }
 
     /** True if this damage banks cold rather than wounding. */
@@ -117,6 +150,7 @@ public final class DamageProfile {
     public String toString() {
         return "DamageProfile[" + id
                 + (wounds.isEmpty() ? "" : " -> " + wounds)
+                + (impactsBone() ? " bone:" + boneScale : "")
                 + (chills() ? " +cold" : "") + "]";
     }
 }

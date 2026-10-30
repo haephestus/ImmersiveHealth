@@ -85,7 +85,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/riiject"
+		  "layer0": "immersivehealth:item/ribavirinsyringe"
 		},
 		"gui_light": "front"
 	  }

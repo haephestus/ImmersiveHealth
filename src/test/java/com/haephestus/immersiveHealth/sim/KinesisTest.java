@@ -78,6 +78,41 @@ class KinesisTest {
         assertTrue(jog > floor, "any jog must beat exhaustion");
     }
 
+    // ---- drain efficiency (conditioning) -----------------------------------------------------
+
+    @Test
+    @DisplayName("an untrained body's stride is exactly baseline, not penalised")
+    void drainEfficiencyIsBaselineUntrained() {
+        assertEquals(1.0, Kinesis.drainEfficiency(0.0, 0.4), EPS);
+    }
+
+    @Test
+    @DisplayName("a fully trained body spends 1 - gain per stride, and no less")
+    void drainEfficiencyReachesTheEliteEndpoint() {
+        assertEquals(0.6, Kinesis.drainEfficiency(1.0, 0.4), EPS);
+    }
+
+    @Test
+    @DisplayName("drain efficiency falls monotonically with conditioning and clamps outside 0..1")
+    void drainEfficiencyIsMonotoneAndClamped() {
+        assertEquals(1.0, Kinesis.drainEfficiency(-5.0, 0.4), EPS, "below 0 must read as untrained");
+        assertEquals(0.6, Kinesis.drainEfficiency(5.0, 0.4), EPS, "above 1 must read as trained");
+
+        double previous = Kinesis.drainEfficiency(0.0, 0.4);
+        for (double c = 0.05; c <= 1.0; c += 0.05) {
+            double current = Kinesis.drainEfficiency(c, 0.4);
+            assertTrue(current <= previous + EPS, "efficiency must never rise with conditioning");
+            previous = current;
+        }
+    }
+
+    @Test
+    @DisplayName("a zero or negative gain leaves the stride untouched")
+    void drainEfficiencyWithNoGainIsIdentity() {
+        assertEquals(1.0, Kinesis.drainEfficiency(1.0, 0.0), EPS);
+        assertEquals(1.0, Kinesis.drainEfficiency(1.0, -0.5), EPS);
+    }
+
     // ---- endurance duration -----------------------------------------------------------------
 
     @Test

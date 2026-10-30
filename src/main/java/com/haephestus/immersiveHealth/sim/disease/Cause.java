@@ -26,8 +26,16 @@ import java.util.Set;
 public enum Cause {
     /** Missing a nutrient the body cannot make. Derived from the stores, not caught. */
     NUTRITIONAL(Set.of(TreatmentClass.NUTRITIONAL)),
-    /** A bacterial infection. Caught, classically through a dirty wound or water. */
-    BACTERIAL(Set.of(TreatmentClass.ANTIBIOTIC, TreatmentClass.ANTISEPTIC)),
+    /**
+     * A bacterial infection. Caught, classically through a dirty wound or water.
+     *
+     * <p>Only the antibiotic cures it. An {@link TreatmentClass#ANTISEPTIC} is not in this set:
+     * it is topical and preventive, applied to a wound rather than swallowed, and reaches the
+     * model through {@link DiseaseEngine#prevent} rather than {@code treat}. Listing it here once
+     * let a smear on a cut clear cholera and dysentery too — the class-wide cure the model must
+     * not have.
+     */
+    BACTERIAL(Set.of(TreatmentClass.ANTIBIOTIC)),
     /** A viral infection. Caught, classically by contact. Antibiotics must not touch it. */
     VIRAL(Set.of(TreatmentClass.ANTIVIRAL)),
     /** Mechanical injury: a cut, a fracture, a dislocation, a burn. Immediate, not incubation. */

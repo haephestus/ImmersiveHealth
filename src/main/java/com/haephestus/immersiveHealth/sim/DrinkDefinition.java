@@ -33,11 +33,6 @@ public final class DrinkDefinition {
     /** Hydration restored per drink, in the same units as {@code Hydration.drink}. */
     public final double hydration;
 
-    /** Extra fast-pool relief per drink, 0..1 of the pool (D-050: the pool is water in transit,
-     *  and its fullness is the immediate relief). Separate from hydration volume on purpose:
-     *  a small, cold, clean drink can read as deeply satisfying. */
-    public final double thirst;
-
     /** Grams of each macro per drink. */
     public final double protein, carbohydrate, fat, fibre;
 
@@ -91,7 +86,6 @@ public final class DrinkDefinition {
         this.itemId = b.itemId;
         this.capacity = b.capacity;
         this.hydration = b.hydration;
-        this.thirst = b.thirst;
         this.protein = b.protein;
         this.carbohydrate = b.carbohydrate;
         this.fat = b.fat;
@@ -125,6 +119,28 @@ public final class DrinkDefinition {
         return baseChance * (1.0 - purity);
     }
 
+    /**
+     * The osmotic load this drink carries into the body water, in {@link BodyVolumes} units.
+     *
+     * <p>Derived from the drink's own composition: its sodium and potassium, and the sugar that
+     * decides how much of the sodium is actually absorbed ({@link Electrolytes}). The keys are the
+     * {@code Micronutrients} enum names, matching what {@link DrinkParser#normaliseMicroName}
+     * writes — spelled as string literals so this class stays free of a capabilities dependency and
+     * the parser stays the single place that maps the config vocabulary onto the model vocabulary.
+     *
+     * <p>Carbohydrate stands in for glucose: it is the SGLT1 carrier, and a drink's fast sugar is
+     * the closest figure the config carries. A drink with none of the three returns 0.0, which is a
+     * plain water drink and behaves exactly as it did before electrolytes landed.
+     */
+    public double soluteUnits() {
+        return Electrolytes.soluteUnits(amount("SODIUM"), amount("POTASSIUM"), carbohydrate);
+    }
+
+    private double amount(String enumName) {
+        Double v = micronutrients.get(enumName);
+        return v == null ? 0.0 : v;
+    }
+
     public static Builder builder(String itemId) {
         return new Builder(itemId);
     }
@@ -134,7 +150,6 @@ public final class DrinkDefinition {
         private final String itemId;
         private int capacity;
         private double hydration;
-        private double thirst;
         private double protein, carbohydrate, fat, fibre;
         private final Map<String, Double> micronutrients = new LinkedHashMap<>();
         private double purity;
@@ -147,7 +162,6 @@ public final class DrinkDefinition {
 
         public Builder capacity(int v) { this.capacity = v; return this; }
         public Builder hydration(double v) { this.hydration = v; return this; }
-        public Builder thirst(double v) { this.thirst = v; return this; }
         public Builder purity(double v) { this.purity = v; return this; }
         public Builder macros(double p, double c, double f, double fi) {
             this.protein = p; this.carbohydrate = c; this.fat = f; this.fibre = fi; return this;
@@ -171,7 +185,6 @@ public final class DrinkDefinition {
         public DrinkDefinition build() {
             capacity = Math.max(0, capacity);
             hydration = nonNeg(hydration);
-            thirst = unit(thirst);
             protein = nonNeg(protein);
             carbohydrate = nonNeg(carbohydrate);
             fat = nonNeg(fat);

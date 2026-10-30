@@ -11,12 +11,14 @@ import net.minecraftforge.fml.common.Mod;
 import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.BodyTemperatureProvider;
 import com.haephestus.immersiveHealth.capabilities.AilmentsProvider;
+import com.haephestus.immersiveHealth.capabilities.BodyCompositionProvider;
 import com.haephestus.immersiveHealth.capabilities.FatigueProvider;
 import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
 import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
 import com.haephestus.immersiveHealth.capabilities.MusculatureProvider;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
+import com.haephestus.immersiveHealth.capabilities.RespirationProvider;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
 
@@ -71,6 +73,12 @@ public class CapabilityEvents {
         event.addCapability(
                 new ResourceLocation(ImmersiveHealth.MOD_ID, "fatigue"),
                 new FatigueProvider());
+        event.addCapability(
+                new ResourceLocation(ImmersiveHealth.MOD_ID, "respiration"),
+                new RespirationProvider());
+        event.addCapability(
+                new ResourceLocation(ImmersiveHealth.MOD_ID, "body_composition"),
+                new BodyCompositionProvider());
     }
 
     @SubscribeEvent
@@ -90,9 +98,10 @@ public class CapabilityEvents {
                 newPlayer.getCapability(KinesisCapabilityProvider.ENDURANCE).ifPresent(newEndurance ->
                         newEndurance.setEndurance(oldEndurance.getEndurance())));
 
-// Both tiers copy together via copyFrom. This line used to copy only hydration, which was
-        // correct when hydration was the only value; with the thirst tier added, a
-        // setHydration-only copy would have silently reset thirst on every respawn.
+        // All compartments copy together via copyFrom. This line has been wrong twice: it once
+        // copied only hydration, was fixed to copy both old pools, and now carries the three
+        // (vascular/tissue/solute) as one unit — which is why copyFrom exists rather than a setter
+        // per field. A partial copy would silently reset the rest on every respawn.
         event.getOriginal().getCapability(ThirstProvider.THIRST).ifPresent(oldThirst ->
                 newPlayer.getCapability(ThirstProvider.THIRST).ifPresent(newThirst ->
                         newThirst.copyFrom(oldThirst)));
@@ -148,6 +157,22 @@ public class CapabilityEvents {
         event.getOriginal().getCapability(MusculatureProvider.MUSCULATURE).ifPresent(oldMusculature ->
                 newPlayer.getCapability(MusculatureProvider.MUSCULATURE).ifPresent(newMusculature ->
                         newMusculature.copyFrom(oldMusculature)));
+
+        // Respiration is split, and copyFrom carries only the half death should keep. Acclimatization
+        // is a life-story stat like musculature — the days an expedition spent earning it must not be
+        // wiped by one bad fall, or the whole point of the climb is gone. Lung damage is a wound and
+        // nitrogen is a session, so both stay behind in copyFrom's deliberately-partial body: you
+        // respawn with adapted lungs but clean, un-loaded tissue and no bends.
+        event.getOriginal().getCapability(RespirationProvider.RESPIRATION).ifPresent(oldRespiration ->
+                newPlayer.getCapability(RespirationProvider.RESPIRATION).ifPresent(newRespiration ->
+                        newRespiration.copyFrom(oldRespiration)));
+
+        // Body composition is a life-story state like musculature: the shape a body earned over
+        // game-days must not be wiped by a respawn, and dying should not be a free way to reset
+        // to the well-fed baseline.
+        event.getOriginal().getCapability(BodyCompositionProvider.BODY_COMPOSITION).ifPresent(oldComposition ->
+                newPlayer.getCapability(BodyCompositionProvider.BODY_COMPOSITION).ifPresent(newComposition ->
+                        newComposition.copyFrom(oldComposition)));
 
         event.getOriginal().invalidateCaps();
     }

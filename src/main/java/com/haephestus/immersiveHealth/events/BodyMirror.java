@@ -28,17 +28,28 @@ public final class BodyMirror {
     private BodyMirror() {}
 
     /**
-     * Set vanilla health to {@code sum(region health)}.
+     * Set vanilla health to the body's aggregate, scaled to the vanilla bar.
      *
-     * <p>A fractured limb contributes 0, so a player with one broken leg reads 17.5 of 20
-     * — the bar caps below full, which is intended. {@code setHealth} clamps to max on
-     * its own, and the comparison guard avoids a redundant assignment every tick (which
-     * would otherwise retrigger attribute-change side effects on the client sync).
+     * <p>Before D-081 the six pools summed to exactly 20 HP and the write was literal.
+     * The pools are now sized for the clinical model (flesh sums to 57), so the mirror is
+     * <b>proportional</b>: {@code aggregate / aggregateMax × player.getMaxHealth()}. The
+     * bar keeps its meaning — full bar is an intact body, a fractured limb reads short —
+     * without the pool sizes being hostage to vanilla's 20. Scaling against the attribute
+     * rather than a hardcoded 20 keeps other mods' max-health changes honest.
+     *
+     * <p>A fractured limb contributes 0 to the aggregate (explicitly, since its flesh may
+     * be intact over a dead bone), so a player with one broken leg reads below full — the
+     * bar caps below full, which is intended. {@code setHealth} clamps to max on its own,
+     * and the comparison guard avoids a redundant assignment every tick (which would
+     * otherwise retrigger attribute-change side effects on the client sync).
      */
     public static void syncAggregate(Player player, Injury injury) {
-        float aggregate = injury.getAggregateHealth();
-        if (Math.abs(player.getHealth() - aggregate) > EPSILON) {
-            player.setHealth(aggregate);
+        float aggregateMax = injury.getAggregateMaxHealth();
+        float scaled = aggregateMax <= 0f
+                ? 0f
+                : injury.getAggregateHealth() / aggregateMax * player.getMaxHealth();
+        if (Math.abs(player.getHealth() - scaled) > EPSILON) {
+            player.setHealth(scaled);
         }
     }
 }

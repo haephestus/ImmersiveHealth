@@ -28,8 +28,14 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class WoundInfection extends SeededDisease {
 
+    /**
+     * Registry id. Named as a constant because the topical antiseptic targets this exact disease
+     * (see {@link com.haephestus.immersiveHealth.sim.disease.DiseaseEngine#prevent}), not its cause.
+     */
+    public static final String ID = "wound_infection";
+
     public WoundInfection() {
-        super("wound_infection", Cause.BACTERIAL);
+        super(ID, Cause.BACTERIAL);
     }
 
     @Override

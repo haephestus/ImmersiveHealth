@@ -94,6 +94,28 @@ public final class ModFluids {
     public static final RegistryObject<Fluid> FLOWING_PTARGETPROTEIN =
             FLUIDS.register("flowing_ptargetprotein", () -> new ForgeFlowingFluid.Flowing(fluidProps("ptargetprotein", "protoplasm3")));
 
+    // ----------------------------------------------------- procoagulant (coagulation drugs)
+    //
+    // The two coagulation drugs follow the exact protoplasm architecture — ForgeFlowingFluid
+    // pair + LiquidBlock + bucket item — because they are the fluid stage of the injection
+    // pipeline: the powder dissolves into these, and the bucket pours into an injection
+    // bottle (see CoagulantSolutionItem). The bucket is NOT named fluid-name + "_bucket" as
+    // the protoplasm buckets are, so the property passes its item explicitly.
+    public static final RegistryObject<FluidType> PROCOAGULANT_TYPE =
+            FLUID_TYPES.register("procoagulant", () -> type("procoagulant", "procoagulant"));
+    public static final RegistryObject<Fluid> PROCOAGULANT =
+            FLUIDS.register("procoagulant", () -> new ForgeFlowingFluid.Source(coagulantProps("procoagulant", "PROCOAGULANT_SOLUTION")));
+    public static final RegistryObject<Fluid> FLOWING_PROCOAGULANT =
+            FLUIDS.register("flowing_procoagulant", () -> new ForgeFlowingFluid.Flowing(coagulantProps("procoagulant", "PROCOAGULANT_SOLUTION")));
+
+    // --------------------------------------------------- anticoagulant (coagulation drugs)
+    public static final RegistryObject<FluidType> ANTICOAGULANT_TYPE =
+            FLUID_TYPES.register("anticoagulant", () -> type("anticoagulant", "anticoagulant"));
+    public static final RegistryObject<Fluid> ANTICOAGULANT =
+            FLUIDS.register("anticoagulant", () -> new ForgeFlowingFluid.Source(coagulantProps("anticoagulant", "ANTICOAGULANT_SOLUTION")));
+    public static final RegistryObject<Fluid> FLOWING_ANTICOAGULANT =
+            FLUIDS.register("flowing_anticoagulant", () -> new ForgeFlowingFluid.Flowing(coagulantProps("anticoagulant", "ANTICOAGULANT_SOLUTION")));
+
     /**
      * Behaviour shared by all five. Protoplasm is a lab fluid, not water: it does not let
      * you swim, and it does not drown you. It does put out fires, because it is a liquid.
@@ -137,6 +159,21 @@ public final class ModFluids {
     }
 
     /**
+     * The coagulant-drug properties: same rules, but the bucket item is named after what it
+     * is (<code>procoagulant_solution</code>) rather than after the fluid, resolved through
+     * the RegistryObject field instead of the {@code <fluid>_bucket} name lookup the five
+     * protoplasm fluids use.
+     */
+    private static ForgeFlowingFluid.Properties coagulantProps(String name, String bucketField) {
+        return new ForgeFlowingFluid.Properties(
+                () -> typeFor(name),
+                () -> fluidFor(name, false),
+                () -> fluidFor(name, true))
+                .bucket(() -> ModItems.coagulantSolution(bucketField))
+                .block(() -> ModBlocks.liquidBlock(name));
+    }
+
+    /**
      * The one place a protoplasm's textures are bound to it. The flowing texture is the
      * still name with {@code flow} appended, matching upstream's own naming.
      */
@@ -163,6 +200,8 @@ public final class ModFluids {
             case "pnerous" -> flowing ? FLOWING_PNEROUS.get() : PNEROUS.get();
             case "protoplasmblocker" -> flowing ? FLOWING_PROTOPLASMBLOCKER.get() : PROTOPLASMBLOCKER.get();
             case "ptargetprotein" -> flowing ? FLOWING_PTARGETPROTEIN.get() : PTARGETPROTEIN.get();
+            case "procoagulant" -> flowing ? FLOWING_PROCOAGULANT.get() : PROCOAGULANT.get();
+            case "anticoagulant" -> flowing ? FLOWING_ANTICOAGULANT.get() : ANTICOAGULANT.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
         };
     }
@@ -174,6 +213,8 @@ public final class ModFluids {
             case "pnerous" -> PNEROUS_TYPE.get();
             case "protoplasmblocker" -> PROTOPLASMBLOCKER_TYPE.get();
             case "ptargetprotein" -> PTARGETPROTEIN_TYPE.get();
+            case "procoagulant" -> PROCOAGULANT_TYPE.get();
+            case "anticoagulant" -> ANTICOAGULANT_TYPE.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
         };
     }

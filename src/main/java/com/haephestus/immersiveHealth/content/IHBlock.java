@@ -3,6 +3,8 @@ package com.haephestus.immersiveHealth.content;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -43,17 +46,22 @@ import org.jetbrains.annotations.Nullable;
  * not make them behave like the thing they were standing in for. The variants are on the
  * block where upstream puts them.
  *
- * <p><b>Behaviour is still inert, with exactly one exception.</b> These blocks place,
- * face, break and drop. None holds an inventory or processes anything, and none of them
- * exist to be machines. The single exception is the pathological examination table,
- * which opens a zero-slot analysis screen ({@link #use}).
+ * <p><b>Behaviour is still inert, with ten exceptions.</b> These blocks place, face, break and
+ * drop. Only a few process anything, and the processing is a separate slice (D-056); what exists
+ * here is that ten of them open a screen. Five are zero-slot or storage references: the pathological
+ * examination table (a zero-slot blood panel), the health analyzer (a zero-slot nutrition panel),
+ * the disease information board (a zero-slot registry reference), and the two storage boxes (36 and
+ * 9 real slots on their block entity). Five are the H&amp;D machines: the extractor (7 slots), the
+ * thickener (4), the purifier (16), the thermostatic holder / tube (8) and the implant chair (25).
  *
- * <p>D-020 held the menu back until the model it would display existed. That condition
- * is now met for <em>analysis</em> — {@code sim.BloodPanel} reports real numbers — so
- * D-025 lifts the hold for that one screen. It is deliberately lifted no further: a
- * screen with slots implies a block inventory, and D-011 rejected block inventories held
- * in raw NBT. When the table later needs real inventory, that belongs on the block
- * entity as a {@code MenuProvider}, not here.
+ * <p>D-020 held menus back until the model each would display existed. That condition is met for
+ * the zero-slot and storage screens: the examination table and health analyzer display
+ * {@code sim/BloodPanel} and {@code sim/Nutrition}, and the board the disease and syndrome
+ * registries. D-025 lifted the hold for the examination table; D-053 records the rest, and records
+ * that the storage boxes are <em>outside</em> D-020's stated condition entirely — their data source
+ * is an item inventory they own, which is D-011 territory, not nutrition territory. The five machine
+ * screens (D-056) likewise own their data as block inventories; the process state their upstream
+ * overlays would show is not modelled and is deliberately omitted.
  *
  * <p>The port is a namespace rename only. Upstream's logic is 720 {@code *Procedure}
  * classes keeping state in raw NBT with no capability layer; see D-011 and D-022 for why
@@ -64,9 +72,10 @@ public class IHBlock extends Block {
     /**
      * Builds the menu provider a player is offered when they right-click this block.
      *
-     * <p>Null for every block except the examination table, and {@link #use} returns
-     * {@code PASS} for those — which is what "inert" means here: the block does not
-     * consume the click, so it still breaks normally and does not swallow a sneak-click.
+     * <p>Null for every block except the screen-opening ten (the examination table, the disease
+     * information board, the two storage boxes and the five machines), and {@link #use} returns
+     * {@code PASS} for the rest — which is what "inert" means here: the block does not consume the
+     * click, so it still breaks normally and does not swallow a sneak-click.
      */
     @FunctionalInterface
     public interface MenuFactory {
@@ -77,6 +86,20 @@ public class IHBlock extends Block {
         @Nullable
         MenuProvider create(Level level, BlockPos pos, BlockState state, Player player,
                             InteractionHand hand);
+    }
+
+    /**
+     * A menu provider that also writes extra data for the client-side menu constructor.
+     *
+     * <p>The zero-slot menus (blood panel, nutrient) need no data: their client menu is
+     * identical no matter which block opened it. A slot menu must instead bind to the
+     * actual block entity, and the client can only find it by position — so providers for
+     * the storage boxes implement this and {@link #use} sends the position along via
+     * {@link NetworkHooks#openScreen}. Without the extra data the client-side
+     * {@code MenuType} would construct a menu that cannot reach the container.
+     */
+    public interface ExtraDataMenuProvider extends MenuProvider {
+        void writeClientData(FriendlyByteBuf buf);
     }
 
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
@@ -162,7 +185,7 @@ public class IHBlock extends Block {
     @Nullable
     private final MenuFactory menuFactory;
 
-    /** Whether this block offers a screen at all. Six of the seven do not. */
+    /** Whether this block offers a screen at all. Most do not. */
     public boolean hasMenu() {
         return menuFactory != null;
     }
@@ -194,9 +217,20 @@ public class IHBlock extends Block {
             // player) must not consume the click — falling through lets the player try again.
             return InteractionResult.PASS;
         }
-        // Player.openMenu returns void; only ServerPlayer exposes the Optional result. That is
-        // fine here because the provider is already non-null and we are on the server.
-        player.openMenu(provider);
+        // Player.openMenu sends no extra data, so client menus that need the block position
+        // (slot menus: the storage boxes) would be unable to find their container. Send via
+        // NetworkHooks with the provider's own writer instead; zero-slot providers write
+        // nothing and their client menus ignore the empty buffer.
+        if (player instanceof ServerPlayer serverPlayer) {
+            if (provider instanceof ExtraDataMenuProvider extra) {
+                NetworkHooks.openScreen(serverPlayer, provider, extra::writeClientData);
+            } else {
+                NetworkHooks.openScreen(serverPlayer, provider, buf -> {});
+            }
+        } else {
+            // A non-server player (fake players in automation) cannot receive a menu packet.
+            player.openMenu(provider);
+        }
         return InteractionResult.CONSUME;
     }
 

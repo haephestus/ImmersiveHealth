@@ -34,6 +34,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code *DisplayModel} classes per D-021 — a wrong value renders silently as a valid model
  * of the wrong object, which is far harder to notice than a missing one.
  *
+ * <p><b>Generic over the entity so it also serves the two container boxes.</b> The storage
+ * boxes use {@link com.haephestus.immersiveHealth.content.IHContainerBlockEntity}, a
+ * subclass of {@link IHGeoBlockEntity}, and the dispatch below only reads the block, so both
+ * {@code ModBlockEntities.IH_GEO} and {@code ModBlockEntities.IH_CONTAINER} register this
+ * same renderer.
+ *
  * <p><b>Known gap, deliberately not papered over.</b> The grinder's {@code blockstate=1}
  * variant points at {@code block/grinder_blockstate_0}, a real cube model rather than the
  * empty particle placeholder. If that variant were ever reached, this renderer would draw
@@ -45,24 +51,28 @@ import java.util.concurrent.ConcurrentHashMap;
  * nothing in this mod writes it. {@link IHGeoBlock#rendersGeo} exists so that whoever
  * gives the grinder behaviour has the predicate in front of them.
  */
-public class IHGeoBlockRenderer extends GeoBlockRenderer<IHGeoBlockEntity> {
+public class IHGeoBlockRenderer<T extends IHGeoBlockEntity> extends GeoBlockRenderer<T> {
 
     /** geo + "|" + texture -> model, built lazily on first render of that pair. */
     private static final Map<String, IHGeoModel> MODELS = new ConcurrentHashMap<>();
 
+    @SuppressWarnings("unchecked")
     public IHGeoBlockRenderer(BlockEntityRendererProvider.Context context) {
         // The superclass constructor requires a model. The real one is selected per block
-        // in getGeoModel(); this one is never used to draw anything.
-        super(new IHGeoModel("healthbox", "healthbox"));
+        // in getGeoModel(); this one is never used to draw anything. The model itself is
+        // over IHGeoBlockEntity, but every subtype shares its resolution, so the cast to
+        // the type variable is safe.
+        super((GeoModel<T>) new IHGeoModel("healthbox", "healthbox"));
     }
 
     @Override
-    public GeoModel<IHGeoBlockEntity> getGeoModel() {
+    @SuppressWarnings("unchecked")
+    public GeoModel<T> getGeoModel() {
         if (animatable != null
                 && animatable.getBlockState().getBlock() instanceof IHGeoBlock block) {
-            return modelFor(block.getGeo(), block.getTexture());
+            return (GeoModel<T>) modelFor(block.getGeo(), block.getTexture());
         }
-        return modelFor("healthbox", "healthbox");
+        return (GeoModel<T>) modelFor("healthbox", "healthbox");
     }
 
     /**

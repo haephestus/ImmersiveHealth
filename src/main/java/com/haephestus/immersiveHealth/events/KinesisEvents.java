@@ -20,6 +20,7 @@ import com.haephestus.immersiveHealth.capabilities.FatigueProvider;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
 import com.haephestus.immersiveHealth.capabilities.Musculature;
 import com.haephestus.immersiveHealth.capabilities.MusculatureProvider;
+import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.capabilities.Stamina;
 import com.haephestus.immersiveHealth.capabilities.Thirst;
@@ -29,6 +30,7 @@ import com.haephestus.immersiveHealth.physiology.ConditionTracker;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
 import com.haephestus.immersiveHealth.physiology.KinesisDrain;
 import com.haephestus.immersiveHealth.physiology.KinesisModifiers;
+import com.haephestus.immersiveHealth.sim.Age;
 import com.haephestus.immersiveHealth.sim.Kinesis;
 
 /**
@@ -137,9 +139,16 @@ public class KinesisEvents {
         // they exercise. Gain > decay by design, so training still nets up.
         Musculature musculature = musculatureOf(player);
         boolean train = musculature != null && IHConfig.ENABLE_MUSCULATURE.get();
+        // The age ceiling on potential (sim.Age). Read once per tick and threaded through every
+        // gain below, so a body cannot train past what its age allows; cap() also brings down a
+        // group that was trained above a ceiling the config has since lowered.
+        double ceiling = train
+                ? Age.musculatureCeiling(IHConfig.AGE_YEARS.get(), IHConfig.ENABLE_AGE.get())
+                : Musculature.MAX;
         if (train) {
             for (Musculature.Group group : Musculature.Group.values()) {
                 musculature.decay(group, IHConfig.MUSCULATURE_CONDITIONING_DECAY_PER_TICK.get(), 0.0);
+                musculature.cap(group, ceiling);
             }
         }
         double conditioning = train ? musculature.runningConditioning() : 0.0;
@@ -150,7 +159,7 @@ public class KinesisEvents {
             ConditionTracker.jumpPulse(player);
             ExertionTracker.markExertion(player);
             if (train) musculature.train(Musculature.Group.LEGS,
-                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0);
+                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0, ceiling);
         }
 
         // --- which fuel is carrying the body, and what that means for speed ---
@@ -174,14 +183,14 @@ public class KinesisEvents {
             // Sustained sub-maximal work is exactly what builds cardiorespiratory + leg fitness.
             if (train) {
                 double gain = IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get();
-                musculature.train(Musculature.Group.CHEST, gain, 0.0);
-                musculature.train(Musculature.Group.LEGS, gain, 0.0);
+                musculature.train(Musculature.Group.CHEST, gain, 0.0, ceiling);
+                musculature.train(Musculature.Group.LEGS, gain, 0.0, ceiling);
             }
         } else if (sprinting) {
             KinesisDrain.spend(stamina, endurance, IHConfig.SPRINT_DRAIN.get() * drainMult);
             ExertionTracker.markExertion(player); // running is strenuous
             if (train) musculature.train(Musculature.Group.LEGS,
-                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0);
+                    IHConfig.MUSCULATURE_CONDITIONING_GAIN_PER_TICK.get(), 0.0, ceiling);
         } else if (walking) {
             // Walking is a NET rate: regen minus cost. A fresh walker is net-positive
             // (walking recovers); a winded or fatigued walker is net-negative. Both
@@ -220,13 +229,32 @@ public class KinesisEvents {
      * uncomfortable body temperature gives poorer endurance recovery. See
      * docs/PHYSIOLOGY_PLAN.md for the fuller planned model (whole-night accrual,
      * wake bonus, safety/comfort).
+     *
+     * <p>Reads nutrition from the mod's fuel pools ({@link Nutrition}), not from
+     * vanilla {@code FoodData}, per D-069.
      */
     private static double sleepQuality(Player player) {
         double q = 1.0;
-        q *= clamp(player.getFoodData().getFoodLevel() / 20.0, 0.3, 1.0);
+
+        // Food component: average of macro fractions, clamped to 0.3..1.0.
+        // A well-fed body (all macros > 0) gets 1.0; a starving body gets 0.3.
+        double foodFraction = 1.0;
+        var nutCap = player.getCapability(NutritionProvider.NUTRITION).resolve();
+        if (nutCap.isPresent()) {
+            Nutrition nutrition = nutCap.get();
+            double p = nutrition.getMaxProtein() <= 0 ? 1.0 : nutrition.getProteinFraction();
+            double c = nutrition.getMaxCarbohydrate() <= 0 ? 1.0 : nutrition.getCarbohydrateFraction();
+            double f = nutrition.getMaxFat() <= 0 ? 1.0 : nutrition.getFatFraction();
+            foodFraction = (p + c + f) / 3.0;
+        }
+        q *= clamp(foodFraction, 0.3, 1.0);
+
+        // Hydration component: from mod Thirst capability.
         double hydration = player.getCapability(ThirstProvider.THIRST).resolve()
                 .map(Thirst::getHydrationFraction).orElse(1.0);
         q *= clamp(hydration, 0.3, 1.0);
+
+        // Body temperature component.
         double bodyTemp = TemperatureEvents.getEffectiveBodyTemperature(player).orElse(0.0);
         if (Math.abs(bodyTemp) > 40) q *= 0.5; // too hot/cold to sleep well
         return clamp(q, 0.1, 1.0);
@@ -362,8 +390,18 @@ public class KinesisEvents {
                 restRate = IHConfig.ENDURANCE_SLEEP_REGEN.get() * sleepQuality(player);
             } else {
                 restRate = IHConfig.ENDURANCE_REST_REGEN.get();
-                if (player.getFoodData().getSaturationLevel() > 0) {
-                    restRate += IHConfig.ENDURANCE_EAT_BONUS.get(); // digesting fuels recovery
+                // Digesting bonus: reads the mod's Nutrition pools (D-069) rather than
+                // vanilla saturation level, which is a separate mechanic.
+                var nutCap = player.getCapability(NutritionProvider.NUTRITION).resolve();
+                if (nutCap.isPresent()) {
+                    Nutrition nutrition = nutCap.get();
+                    double p = nutrition.getMaxProtein() <= 0 ? 1.0 : nutrition.getProteinFraction();
+                    double c = nutrition.getMaxCarbohydrate() <= 0 ? 1.0 : nutrition.getCarbohydrateFraction();
+                    double f = nutrition.getMaxFat() <= 0 ? 1.0 : nutrition.getFatFraction();
+                    double avgFraction = (p + c + f) / 3.0;
+                    if (avgFraction > 0) {
+                        restRate += IHConfig.ENDURANCE_EAT_BONUS.get();
+                    }
                 }
             }
             eRate += restRate * activityFactor;

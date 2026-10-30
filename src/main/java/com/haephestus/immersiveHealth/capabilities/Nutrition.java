@@ -104,10 +104,7 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
      */
     private double fibreGramsPerDay = 0.0;
 
-    private transient int lastFoodLevel = -1;
-
     // --- getters ---
-
     public double getProtein() { return protein; }
     public double getCarbohydrate() { return carbohydrate; }
     public double getFat() { return fat; }
@@ -122,10 +119,6 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
 
     public double getAtrophy() { return atrophy; }
     public void setAtrophy(double atrophy) { this.atrophy = Math.max(0, Math.min(1, atrophy)); }
-
-    public int getLastFoodLevel() { return lastFoodLevel; }
-
-    public void setLastFoodLevel(int lastFoodLevel) { this.lastFoodLevel = lastFoodLevel; }
 
     // --- setters (clamped) ---
 
@@ -275,17 +268,68 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
 
     /**
      * Adds nutrition from eating a food item. All values in grams.
+     *
+     * <p>A {@link Double#NaN} field — {@code Values.NOT_MODELLED}, the D-026 "we did not research
+     * this" claim — contributes nothing rather than poisoning the store. This is not a defensive
+     * nicety: {@code Math.min}/{@code Math.max}/{@code FibreIntake.intake} all return NaN once any
+     * operand is NaN, and {@link #saveNBTData} writes these fields verbatim, so a single food item
+     * with an unmeasured fibre column would drive the rolling average to NaN and it would then
+     * persist across sessions — {@link #tickFibre} decays NaN straight back to NaN. Skipping the
+     * field is the same "contributes nothing rather than a lie" contract {@code Values} documents
+     * for whole rows, applied one column at a time now that a row can be modelled for macros and
+     * unmodelled for fibre. A genuine measured {@code 0.0} is unaffected; only NaN is skipped.
+     *
+     * <p><b>Returns the energy that did not fit.</b> A pool caps at its maximum, so any grams past
+     * the cap would silently vanish. They do not: the caller converts this overflow to adipose
+     * (D-065), which is what makes "eat more than you can store" a real surplus rather than a
+     * no-op at the top of the tank. The number is kcal, using the same {@code 4/4/9} factors the
+     * panel's Energy row uses, so the two never disagree. Zero when nothing overflowed.
+     *
+     * @return surplus energy in kcal (>= 0) that exceeded the pools' capacity
      */
-    public void addNutrition(double protein, double carbohydrate, double fat, double fibre) {
-        this.protein = Math.min(this.maxProtein, this.protein + protein);
-        this.carbohydrate = Math.min(this.maxCarbohydrate, this.carbohydrate + carbohydrate);
-        this.fat = Math.min(this.maxFat, this.fat + fat);
-        this.fibreGramsPerDay = FibreIntake.intake(this.fibreGramsPerDay, fibre);
+    public double addNutrition(double protein, double carbohydrate, double fat, double fibre) {
+        double surplusKcal = 0.0;
+
+        if (!Double.isNaN(protein)) {
+            double added = Math.max(0, protein);
+            double stored = Math.min(added, Math.max(0, maxProtein - this.protein));
+            this.protein += stored;
+            surplusKcal += (added - stored) * 4.0;
+        }
+        if (!Double.isNaN(carbohydrate)) {
+            double added = Math.max(0, carbohydrate);
+            double stored = Math.min(added, Math.max(0, maxCarbohydrate - this.carbohydrate));
+            this.carbohydrate += stored;
+            surplusKcal += (added - stored) * 4.0;
+        }
+        if (!Double.isNaN(fat)) {
+            double added = Math.max(0, fat);
+            double stored = Math.min(added, Math.max(0, maxFat - this.fat));
+            this.fat += stored;
+            surplusKcal += (added - stored) * 9.0;   // 9 kcal/g fat, same factor the panel uses
+        }
+        if (!Double.isNaN(fibre)) {
+            this.fibreGramsPerDay = FibreIntake.intake(this.fibreGramsPerDay, fibre);
+        }
+
+        return surplusKcal;
     }
 
     public double getFibreGramsPerDay() { return fibreGramsPerDay; }
     public void tickFibre() { this.fibreGramsPerDay = FibreIntake.decay(this.fibreGramsPerDay); }
-    public void setFibreGramsPerDay(double gramsPerDay) { this.fibreGramsPerDay = Math.max(0, gramsPerDay); }
+
+    /**
+     * Sets the rolling fibre average directly. A {@link Double#NaN} argument is ignored so the
+     * value cannot be poisoned from outside {@link #addNutrition} either — most importantly on
+     * {@link #loadNBTData}, where it discards a NaN written by a save predating the intake guard
+     * instead of loading the poison back. Non-finite input has no reading on a grams-per-day axis.
+     */
+    public void setFibreGramsPerDay(double gramsPerDay) {
+        if (Double.isNaN(gramsPerDay)) {
+            return;
+        }
+        this.fibreGramsPerDay = Math.max(0, gramsPerDay);
+    }
 
     // --- healing gate ---
 
@@ -300,21 +344,73 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
         return spent;
     }
 
-    // --- status ---
+    // --- deficiency scoring ---
 
-    /** True if protein is critically low (healing will be impaired). */
-    public boolean isProteinDeficient() {
-        return protein < maxProtein * 0.2; // bottom 20%
+    /**
+     * Fraction of the protein pool at which deficiency begins.
+     *
+     * <p>Below this, {@link #proteinDeficiencySeverity} ramps linearly from 0 to 1 as the pool
+     * empties — the same shape, and the same onset, the retired boolean predicate used. The
+     * macro onsets differ per pool because an adult tolerates a protein shortfall for longer
+     * than a glycogen one.
+     */
+    public static final double PROTEIN_DEFICIENCY_ONSET = 0.2;
+
+    /** Fraction of the glycogen pool at which depletion begins. See {@link #PROTEIN_DEFICIENCY_ONSET}. */
+    public static final double CARBOHYDRATE_DEPLETION_ONSET = 0.1;
+
+    /**
+     * Fraction of the fat reserve at which deficiency begins.
+     *
+     * <p>Lower than the other two onsets because the fat pool is the long reserve: a body is not
+     * harmed until it is genuinely running out, and the onset sits above
+     * {@link com.haephestus.immersiveHealth.sim.Starvation}'s terminal threshold so the deficiency
+     * symptoms appear <em>before</em> the lethal phase, not at it.
+     */
+    public static final double FAT_DEFICIENCY_ONSET = 0.05;
+
+    /**
+     * How protein-deficient this body is, 0 (at or above {@link #PROTEIN_DEFICIENCY_ONSET}) to 1
+     * (empty).
+     *
+     * <p>A ramp rather than the retired boolean for the same reason the micronutrients use one:
+     * weakness must worsen as the store empties, and the presentation ledger reads "how bad",
+     * not "yes". This is the severity the protein-deficiency disease grades itself from.
+     */
+    public double proteinDeficiencySeverity() {
+        return deficiencySeverity(getProteinFraction(), PROTEIN_DEFICIENCY_ONSET);
     }
 
-    /** True if carbohydrate is depleted (stamina/endurance will suffer). */
-    public boolean isCarbohydrateDepleted() {
-        return carbohydrate < maxCarbohydrate * 0.1;
+    /**
+     * How carbohydrate-depleted this body is, 0 to 1.
+     *
+     * <p>The fuel reading behind "reduced energy": the same severity the carbohydrate-deficiency
+     * disease presents, also consumed by {@code KinesisModifiers} so a body out of glycogen
+     * spends more stamina per stride and rebuilds it slower. One onset, two consumers.
+     */
+    public double carbohydrateDepletionSeverity() {
+        return deficiencySeverity(getCarbohydrateFraction(), CARBOHYDRATE_DEPLETION_ONSET);
     }
 
-    /** True if fat is critically low (starvation effects begin). */
-    public boolean isFatDepleted() {
-        return fat < maxFat * 0.05;
+    /**
+     * How fat-deficient this body is, 0 (at or above {@link #FAT_DEFICIENCY_ONSET}) to 1 (empty).
+     *
+     * <p>The dietary-fat and essential-fatty-acid shortage: a depleted reserve shows as a failing
+     * skin barrier and disturbed hormones before the terminal starvation phase begins. The
+     * fat-soluble vitamin knock-on (A/D/E malabsorption) is not read here — that is D-063's
+     * absorption gate, so this stays the direct presentation and the vitamin deficiency stays
+     * emergent.
+     */
+    public double fatDeficiencySeverity() {
+        return deficiencySeverity(getFatFraction(), FAT_DEFICIENCY_ONSET);
+    }
+
+    /** Flat zero at or above the onset fraction, then linear to 1 as the pool empties. */
+    private static double deficiencySeverity(double fraction, double onset) {
+        if (onset <= 0.0) {
+            return fraction <= 0.0 ? 1.0 : 0.0;
+        }
+        return fraction >= onset ? 0.0 : Math.min(1.0, 1.0 - (fraction / onset));
     }
 
     // --- NBT ---
@@ -376,7 +472,7 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
     // ---- transfer ----
 
     /**
-     * Deep copy of all seven fields.
+     * Deep copy of all eight fields.
      *
      * <p>Used on death, unlike {@link Injury#copyFrom}. Nutrition is a metabolic state,
      * not an injury: a body does not respawn with a full nutrient store, and letting it
@@ -384,9 +480,10 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
      * out of protein and out of food could simply die and come back healed. See
      * CapabilityEvents#onPlayerClone and decision D-024.
      *
-     * <p>The transient intake cursor is deliberately NOT copied. It is an event-detection
-     * cursor with no meaning across two different player objects, and carrying it over
-     * would suppress the first meal after respawn if the food level happened to match.
+     * <p>The fibre average is carried too: it is the same kind of metabolic state as the three
+     * macro pools, and dropping it would reset a three-day reading (D-032) to zero on death while
+     * the macros it accompanies survived. The setter ignores a NaN argument, so a legacy poisoned
+     * value on the source cannot propagate to the respawned body.
      */
     public void copyFrom(Nutrition other) {
         setMaxProtein(other.maxProtein);
@@ -396,5 +493,6 @@ public class Nutrition implements INBTSerializable<CompoundTag> {
         setCarbohydrate(other.carbohydrate);
         setFat(other.fat);
         setAtrophy(other.atrophy);
+        setFibreGramsPerDay(other.fibreGramsPerDay);
     }
 }

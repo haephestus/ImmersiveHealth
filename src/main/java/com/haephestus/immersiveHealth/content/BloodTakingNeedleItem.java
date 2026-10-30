@@ -39,10 +39,10 @@ import java.util.Map;
  *
  * <p><b>The needle becomes the sample.</b> Using it replaces the held stack in the hand rather
  * than consuming it and handing out a new item, so the tool and its product are the same object
- * at every instant. What stops unlimited free diagnosis is the protein cost in {@link BloodDraw},
+ * at every instant. What stops unlimited free diagnosis is the volume cost in {@link BloodDraw},
  * not durability — a needle you have to repair every ten seconds reads as a chore to be
- * optimised around, whereas a body that costs something to sample is a reason to batch your
- * checks.
+ * optimised around, whereas a body that costs circulating volume to sample is a reason to batch
+ * your checks.
  *
  * <p>This mirrors H&D's {@code BloodtakingneedleItem}, which also runs a procedure from
  * {@code use} without shrinking itself. The rules live in {@code sim.BloodDraw} rather than here
@@ -64,8 +64,8 @@ public class BloodTakingNeedleItem extends Item {
             return InteractionResultHolder.sidedSuccess(held, true);
         }
 
-        var nutrition = player.getCapability(NutritionProvider.NUTRITION).orElse(null);
-        if (!BloodDraw.draw(nutrition)) {
+        var thirst = player.getCapability(ThirstProvider.THIRST).orElse(null);
+        if (!BloodDraw.draw(thirst)) {
             // Refused in sim.BloodDraw, not here, so the affordability rule has exactly one
             // implementation. Creative mode is charged too: it costs nothing to give a creative
             // player the sample they could already spawn, and leaving creative uncharged would
@@ -91,14 +91,21 @@ public class BloodTakingNeedleItem extends Item {
         }
 
         ItemStack sample = new ItemStack(ModItems.BLOODSAMPLES.get());
+        var nutrition = player.getCapability(NutritionProvider.NUTRITION).orElse(null);
         var micros = player.getCapability(MicronutrientProvider.MICRONUTRIENTS).orElse(null);
         // Hydration is captured too. The nutrition screen's MOISTURE row reads the sample like
         // every other row, and it cannot be reconstructed after the fact: a sample drawn while
         // parched is the only record that the draw happened parched.
         var hydration = player.getCapability(ThirstProvider.THIRST).orElse(null);
+        // Body composition is captured with the rest: mass and BMI are readings of the body at
+        // the moment of the draw, and like hydration they cannot be reconstructed afterwards.
+        var composition = player.getCapability(com.haephestus.immersiveHealth.capabilities.BodyCompositionProvider.BODY_COMPOSITION).orElse(null);
+        // Injury is captured for its radiation reading: the alienation gauge must report the body
+        // at the moment of the draw, like every other number on the sample (D-033).
+        var injury = player.getCapability(InjuryProvider.INJURY).orElse(null);
         if (nutrition != null && micros != null) {
             BloodPanel panel = BloodPanel.from(nutrition, micros, hydration,
-                    activeSyndromes(player, nutrition, micros));
+                    activeSyndromes(player, nutrition, micros), composition, injury);
             BloodPanelCodec.writeSample(sample, panel);
         }
         name(sample, player);

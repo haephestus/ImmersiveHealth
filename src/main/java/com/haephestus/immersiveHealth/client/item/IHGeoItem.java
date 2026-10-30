@@ -116,9 +116,30 @@ public class IHGeoItem extends Item implements GeoAnimatable {
     @Override
     public void initializeClient(java.util.function.Consumer<IClientItemExtensions> consumer) {
         consumer.accept(new IClientItemExtensions() {
+
+            /**
+             * Built once — GeckoLib renderers are stateful and rebuilding re-parses the geo
+             * JSON — and held <em>here</em>, not on {@link IHGeoItem}.
+             *
+             * <p><b>Why not on the item.</b> A field whose type is client-only puts
+             * {@code BlockEntityWithoutLevelRenderer} in the common class's own constant
+             * pool as a <em>member</em> type. The verifier resolves member descriptors when
+             * the class is linked, so on a dedicated server {@code RuntimeDistCleaner}
+             * refuses it at {@code <clinit>} — even though {@code initializeClient} is never
+             * called there. On this anonymous class the reference only exists once Forge has
+             * actually built the extension, which it does on the client only.
+             */
+            private BlockEntityWithoutLevelRenderer renderer;
+
             @Override
             public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                return rendererOrCreate();
+                if (renderer == null) {
+                    renderer = new GeoItemRenderer<>(
+                            new IHGeoItemModel<IHGeoItem>(geo, texture == null ? geo : texture,
+                                    animation == null ? geo : animation, "item"))
+                            .withScale(GUI_SCALE);
+                }
+                return renderer;
             }
         });
     }
@@ -129,17 +150,4 @@ public class IHGeoItem extends Item implements GeoAnimatable {
      * upstream {@code firstperson.scale} for the syringe shapes; framing only.
      */
     private static final float GUI_SCALE = 0.4f;
-
-    /** Built once — GeckoLib renderers are stateful and rebuilding re-parses the geo JSON. */
-    private BlockEntityWithoutLevelRenderer renderer;
-
-    private BlockEntityWithoutLevelRenderer rendererOrCreate() {
-        if (renderer == null) {
-            renderer = new GeoItemRenderer<>(
-                    new IHGeoItemModel<IHGeoItem>(geo, texture == null ? geo : texture,
-                            animation == null ? geo : animation, "item"))
-                    .withScale(GUI_SCALE);
-        }
-        return renderer;
-    }
 }

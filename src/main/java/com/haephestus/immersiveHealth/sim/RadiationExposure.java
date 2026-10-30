@@ -34,6 +34,13 @@ public final class RadiationExposure {
     /** Dose the body tolerates with no deterministic effect at all. */
     public static final double EFFECT_THRESHOLD = 4.0;
 
+    /**
+     * Segments on the alienation gauge (D-033). The gauge is drawn on the panel's four fixed bar
+     * slots, so the tier is capped here — a body can be more than four thresholds' worth of
+     * irradiated, but the instrument has four lights.
+     */
+    public static final int MAX_GAUGE_TIER = 4;
+
     /** Fraction of total body health, above which further exposure adds nothing. */
     private static final float SATURATION = 1.0f;
 
@@ -114,5 +121,31 @@ public final class RadiationExposure {
     /** A body is irradiated once any tissue damage has been committed. */
     public static boolean irradiated(Injury injury) {
         return injury.totalRadiationDamage() > 0f;
+    }
+
+    /**
+     * How many segments of the alienation gauge are lit (0..{@link #MAX_GAUGE_TIER}).
+     *
+     * <p>The gauge reads the body's radiation <b>burden</b>: committed damage plus the effective
+     * (above-threshold) dose still waiting to commit. Both, rather than damage alone, because a
+     * body that has just absorbed a lethal dose but has not yet drained it is in trouble already —
+     * a gauge that ignored pending dose would read empty at the worst moment. The below-threshold
+     * dose is excluded via {@link #effectiveDose}, so a body inside its tolerance lights nothing,
+     * exactly as it takes no deterministic harm.
+     *
+     * <p>Tiers are multiples of {@link #EFFECT_THRESHOLD}: one threshold's worth of burden lights
+     * one segment. The reading only ever falls through {@link #treat}, because committed damage
+     * never leaves and dose only leaves through treatment.
+     */
+    public static int gaugeTier(Injury injury) {
+        double burden = injury.totalRadiationDamage() + effectiveDose(injury.absorbedDose());
+        return gaugeTierFor(burden);
+    }
+
+    /** The tier for a raw burden value; pure, so the arithmetic is testable without an {@link Injury}. */
+    public static int gaugeTierFor(double burden) {
+        if (burden <= 0) return 0;
+        int tier = (int) Math.floor(burden / EFFECT_THRESHOLD);
+        return Math.max(0, Math.min(MAX_GAUGE_TIER, tier));
     }
 }

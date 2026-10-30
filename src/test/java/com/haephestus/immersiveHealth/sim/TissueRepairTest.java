@@ -147,7 +147,8 @@ class TissueRepairTest {
             assertTrue(passes < 10_000, "repair must converge, not loop forever");
         }
 
-        assertEquals(20f, injury.getAggregateHealth(), 1.0E-3f, "a full body is reachable");
+        assertEquals(new Injury().getAggregateMaxHealth(), injury.getAggregateHealth(), 1.0E-3f,
+                "a full body is reachable");
         for (BodyRegion region : BodyRegion.values()) {
             assertEquals(untouched.get(region).getMaxHealth(),
                     injury.get(region).getHealth(), EPS, region + " capped at its maximum");
@@ -155,15 +156,23 @@ class TissueRepairTest {
     }
 
     @Test
-    @DisplayName("repairing a full body costs 16 g of a 120 g pool, in ~120 passes")
+    @DisplayName("repairing a full body costs its HP x 0.8 g, over as many passes as the largest pool needs")
     void aFullRepairCostsSixteenGrams() {
-        // The number the balance pass actually reasons about, measured rather than
-        // asserted from arithmetic: 20 HP x 0.8 g/HP = 16 g against a 120 g pool, so 7.5
-        // full repairs per pool, and 0.05 HP/pass means ~6.7 minutes of a full-body heal
-        // at the default one-second interval. Changing any of healHpPerPass,
+        // The numbers the balance pass actually reasons about, measured rather than
+        // asserted from arithmetic. Cost: aggregateMax x 0.8 g/HP against a 120 g pool —
+        // the 20 HP body cost 16 g; D-081's 57 HP body costs 45.6 g. The economy scales
+        // with the pools by construction, so the RATIO is what is pinned here.
+        // Passes: healPass restores hpPerPass to EVERY damaged region each pass, so the
+        // loop runs as long as the largest single pool needs (the old 6 HP chest gave
+        // 120; D-081's 15 HP chest gives 300). Changing any of healHpPerPass,
         // proteinPerHp or maxProtein breaks this, which is the point — it makes the
         // economy a deliberate edit rather than a silent drift.
         Injury injury = everyRegionAt(0f);
+        float totalHp = injury.getAggregateMaxHealth();
+        float largestPool = 0f;
+        for (BodyRegion region : BodyRegion.values()) {
+            largestPool = Math.max(largestPool, injury.get(region).getMaxHealth());
+        }
         Nutrition nutrition = nutritionWith(Nutrition.DEFAULT_MAX_PROTEIN);
 
         int passes = 0;
@@ -172,17 +181,19 @@ class TissueRepairTest {
         }
 
         double spent = Nutrition.DEFAULT_MAX_PROTEIN - nutrition.getProtein();
-        assertEquals(16.0, spent, 0.05, "16 g per full-body repair");
-        assertEquals(120, passes, 6, "~120 one-second passes, i.e. ~6.7 minutes");
-        assertEquals(20f, injury.getAggregateHealth(), 1.0E-3f);
+        assertEquals(totalHp * PROTEIN_PER_HP, spent, 0.05,
+                "0.8 g per HP of body, whatever the pools sum to");
+        assertEquals((int) (largestPool / HP_PER_PASS), passes, 6,
+                "the largest pool's fill time governs the whole-body repair");
+        assertEquals(totalHp, injury.getAggregateHealth(), 1.0E-3f);
         assertTrue(nutrition.getProtein() > 0,
-                "a full pool must be able to cover 7.5 full repairs, so one leaves plenty");
+                "a full pool must cover more than one full repair, so one leaves plenty");
     }
 
     @Test
     @DisplayName("a region that fills up closes its wounds")
     void aRegionThatFillsClosesItsWounds() {
-        Injury injury = withDamaged(BodyRegion.LEFT_ARM, 0f); // max 2.5, so 50 passes
+        Injury injury = withDamaged(BodyRegion.LEFT_ARM, 0f); // one pool's worth of passes
         injury.get(BodyRegion.LEFT_ARM).addWound(WoundType.CUT);
         injury.get(BodyRegion.LEFT_ARM).addWound(WoundType.PUNCTURE);
         assertTrue(injury.get(BodyRegion.LEFT_ARM).isWounded());
@@ -197,6 +208,42 @@ class TissueRepairTest {
                 injury.get(BodyRegion.LEFT_ARM).getHealth(), EPS);
         assertFalse(injury.get(BodyRegion.LEFT_ARM).isWounded(),
                 "full health means intact tissue, so nothing is open any more");
+    }
+
+    @Test
+    @DisplayName("a region that fills up stops bleeding")
+    void aRegionThatFillsStopsBleeding() {
+        // Bleeding is cleared on the same event the wound closes: full health is intact
+        // tissue, and intact tissue cannot bleed. Left set, the region would keep draining the
+        // body through a wound that no longer exists.
+        Injury injury = withDamaged(BodyRegion.LEFT_ARM, 0f);
+        injury.get(BodyRegion.LEFT_ARM).addWound(WoundType.CUT);
+        injury.get(BodyRegion.LEFT_ARM).setBleeding(0.8f);
+
+        Nutrition nutrition = nutritionWith(1000);
+        int passes = 0;
+        while (TissueRepair.healPass(injury, nutrition, HP_PER_PASS, PROTEIN_PER_HP) > 0f) {
+            passes++;
+        }
+
+        assertEquals(0f, injury.get(BodyRegion.LEFT_ARM).getBleeding(), EPS,
+                "a closed wound cannot bleed");
+        assertEquals(injury.get(BodyRegion.LEFT_ARM).getMaxHealth(),
+                injury.get(BodyRegion.LEFT_ARM).getHealth(), EPS);
+    }
+
+    @Test
+    @DisplayName("a region still damaged keeps bleeding")
+    void aDamagedRegionKeepsBleeding() {
+        Injury injury = withDamaged(BodyRegion.HEAD, 1.0f); // max 4, far from full
+        injury.get(BodyRegion.HEAD).addWound(WoundType.CUT);
+        injury.get(BodyRegion.HEAD).setBleeding(0.5f);
+
+        Nutrition nutrition = nutritionWith(1000);
+        TissueRepair.healPass(injury, nutrition, HP_PER_PASS, PROTEIN_PER_HP);
+
+        assertEquals(0.5f, injury.get(BodyRegion.HEAD).getBleeding(), EPS,
+                "a wound that is still open is still bleeding");
     }
 
     @Test

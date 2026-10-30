@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {"item": "immersivehealth:procoagulant_powder"},
+    {"item": "minecraft:bucket"}
+  ],
+  "result": {"item": "immersivehealth:procoagulant_solution", "count": 1}
+}

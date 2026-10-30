@@ -40,27 +40,34 @@ class BodyDamageTest {
     }
 
     @Test
-    @DisplayName("the aggregate total is pinned, because the health bar depends on it")
+    @DisplayName("the flesh pools are pinned, because the mirror's denominator depends on them")
     void aggregateTotalIsPinned() {
-        // Pinned to a constant rather than derived, on purpose. Vanilla's bar is 20 HP,
-        // so if these shares ever stop summing to 20 the player silently reads half a bar
-        // (or a full bar with room to spare) and nothing crashes. The sum has to be
-        // asserted explicitly to fail loudly instead.
+        // Pinned to a constant rather than derived, on purpose. Since D-081 the pools are
+        // sized for the clinical model, NOT to vanilla's 20 — the bar is proportional
+        // (BodyMirror scales by aggregateMax). If these shares drift, every on-screen
+        // fraction drifts with them and nothing crashes. The sum has to be asserted
+        // explicitly to fail loudly instead.
         //
-        // 4 + 6 + 2.5 x 4 = 20. A destroyed limb therefore leaves 17.5, which is the
-        // number the spec actually wanted. See decision D-013.
-        assertEquals(20f, new Injury().getAggregateMaxHealth(), EPS,
-                "the six regions must partition exactly 20 HP, the vanilla bar");
+        // 10 + 15 + 8 x 4 = 57. A maimed limb therefore leaves 49, which is the number
+        // the panel reads. The bone pools are pinned separately (see the bone tests).
+        assertEquals(57f, new Injury().getAggregateMaxHealth(), EPS,
+                "the six flesh pools must sum to the pinned 57 HP");
+        float boneSum = 0f;
+        for (BodyRegion region : BodyRegion.values()) {
+            boneSum += new Injury().get(region).getBoneMaxHealth();
+        }
+        assertEquals(38f, boneSum, EPS, "the six bone pools must sum to the pinned 38");
     }
 
     @Test
-    @DisplayName("a destroyed limb leaves 17.5 of 20, the figure the spec was written around")
+    @DisplayName("a maimed limb leaves 49 of 57 — out of the aggregate, alive")
     void destroyedLimbLeavesSeventeenAndAHalf() {
         Injury injury = new Injury();
         BodyDamage.apply(injury, BodyRegion.LEFT_LEG,
                 injury.get(BodyRegion.LEFT_LEG).getHealth(), DamageProfile.NONE);
 
-        assertEquals(17.5f, injury.getAggregateHealth(), EPS);
+        assertEquals(49f, injury.getAggregateHealth(), EPS,
+                "a limb whose flesh is gone contributes nothing: 57 - 8");
     }
 
     @Test
@@ -90,7 +97,7 @@ class BodyDamageTest {
     }
 
     @Test
-    @DisplayName("zeroing a limb fractures it and does NOT kill")
+    @DisplayName("zeroing a limb's flesh MAIMS it — no fracture, no death")
     void limbAtZeroFracturesAndLives() {
         Injury injury = new Injury();
         float damage = injury.get(BodyRegion.LEFT_LEG).getHealth();
@@ -99,9 +106,75 @@ class BodyDamageTest {
                 BodyDamage.apply(injury, BodyRegion.LEFT_LEG, damage, DamageProfile.NONE);
 
         assertFalse(result.isLethal());
-        assertTrue(result.isFractured());
+        assertFalse(result.isFractured(),
+                "flesh running out must not break anything (D-081): the bone is a separate pool");
+        assertTrue(result.isMaimed());
+        assertTrue(injury.get(BodyRegion.LEFT_LEG).isMaimed(BodyRegion.LEFT_LEG));
+        assertFalse(injury.isDead());
+        // And the bone is untouched by a flesh-only profile.
+        assertTrue(injury.get(BodyRegion.LEFT_LEG).isBoneIntact());
+    }
+
+    @Test
+    @DisplayName("zeroing a limb's BONE fractures it — flesh intact or not")
+    void boneAtZeroFractures() {
+        Injury injury = new Injury();
+        float boneMax = injury.get(BodyRegion.LEFT_LEG).getBoneMaxHealth();
+
+        // A BLUNT hit with most of its force in the skeleton, taking the bone to zero in
+        // one blow while leaving most of the flesh: the anvil-on-the-leg case.
+        DamageProfile crushing = DamageProfile.of(WoundType.BLUNT, 0.5f, 1.0f, "t");
+        BodyDamage.Result result =
+                BodyDamage.apply(injury, BodyRegion.LEFT_LEG, boneMax, crushing);
+
+        assertFalse(result.isLethal());
+        assertTrue(result.isFractured(), "bone zero is bone zero, wherever it happens");
         assertTrue(injury.get(BodyRegion.LEFT_LEG).isFractured());
         assertFalse(injury.isDead());
+        assertTrue(injury.get(BodyRegion.LEFT_LEG).getHealth() > 0f,
+                "the flesh outlived the bone — the old model could not say this");
+    }
+
+    @Test
+    @DisplayName("a vital region's bone can fracture without killing — the ribs, the skull")
+    void vitalBoneFractureIsNotDeath() {
+        Injury injury = new Injury();
+        float ribMax = injury.get(BodyRegion.CHEST).getBoneMaxHealth();
+
+        DamageProfile crushing = DamageProfile.of(WoundType.BLUNT, 0.5f, 1.0f, "t");
+        BodyDamage.Result result =
+                BodyDamage.apply(injury, BodyRegion.CHEST, ribMax, crushing);
+
+        assertFalse(result.isLethal(), "broken ribs are not death");
+        assertTrue(injury.get(BodyRegion.CHEST).isFractured());
+        assertFalse(injury.isDead());
+        assertTrue(injury.get(BodyRegion.CHEST).getHealth() > 0f);
+    }
+
+    @Test
+    @DisplayName("one blow carrying most of the skull's bone is lethal — the skull exception")
+    void skullException() {
+        Injury injury = new Injury();
+        float skullMax = injury.get(BodyRegion.HEAD).getBoneMaxHealth();
+
+        // Just under the exception: cracks the skull, does not kill.
+        DamageProfile crushing = DamageProfile.of(WoundType.BLUNT, 0.5f, 1.0f, "t");
+        BodyDamage.Result cracked =
+                BodyDamage.apply(injury, BodyRegion.HEAD, skullMax * BodyDamage.SKULL_FATAL_FRACTION - 0.01f, crushing);
+        assertFalse(cracked.isLethal(), "a cracked skull is a concussion, not a death");
+
+        injury.healAll();
+
+        // At the threshold: the one impact that kills through an intact brain pan.
+        BodyDamage.Result fatal =
+                BodyDamage.apply(injury, BodyRegion.HEAD, skullMax * BodyDamage.SKULL_FATAL_FRACTION, crushing);
+        assertTrue(fatal.isLethal(),
+                "a single blow carrying 2/3 of the skull's bone is the lethal exception");
+        // Death itself is the event layer's job (it reads Result.isLethal and hurts the
+        // player) — the capability's derived isDead() only knows vital flesh at zero,
+        // and the skull exception deliberately leaves the flesh standing.
+        assertFalse(injury.isDead(),
+                "the skull exception kills through the Result, not through the pools");
     }
 
     @Test
@@ -181,7 +254,8 @@ class BodyDamageTest {
 
         injury.healAll();
         BodyDamage.apply(injury, BodyRegion.HEAD, -50f, DamageProfile.NONE);
-        assertEquals(4f, injury.get(BodyRegion.HEAD).getHealth(), EPS,
+        assertEquals(injury.get(BodyRegion.HEAD).getMaxHealth(),
+                injury.get(BodyRegion.HEAD).getHealth(), EPS,
                 "negative damage must not heal above max");
     }
 
@@ -208,13 +282,19 @@ class BodyDamageTest {
     @DisplayName("copyFrom is a deep copy, not an alias")
     void copyFromDoesNotAlias() {
         Injury source = new Injury();
+        // A hit that empties the flesh AND the bone: maimed and fractured at once, which
+        // is exactly the state a deep copy has to carry faithfully.
         BodyDamage.apply(source, BodyRegion.RIGHT_LEG, 50f,
-                DamageProfile.of(WoundType.PUNCTURE, 1f, "t"));
+                DamageProfile.of(WoundType.PUNCTURE, 1f, 1.0f, "t"));
 
         Injury target = new Injury();
         target.copyFrom(source);
 
         assertTrue(target.get(BodyRegion.RIGHT_LEG).isFractured());
+        // NOT maimed: maimed requires an intact bone (a shattered limb is a fracture,
+        // not a maim — the two are mutually exclusive by definition), and this hit
+        // emptied the bone too.
+        assertFalse(target.get(BodyRegion.RIGHT_LEG).isMaimed(BodyRegion.RIGHT_LEG));
         assertTrue(target.get(BodyRegion.RIGHT_LEG).hasWound(WoundType.PUNCTURE));
 
         target.get(BodyRegion.RIGHT_LEG).addWound(WoundType.BURN);
@@ -285,9 +365,9 @@ class BodyDamageTest {
     @DisplayName("cold that lands on a region with no health left banks nothing")
     void coldOnDestroyedRegionBanksNothing() {
         Injury injury = new Injury();
-        // Break the leg first, then freeze it.
+        // Maim the leg first (flesh gone, bone whole under D-081), then freeze it.
         BodyDamage.apply(injury, BodyRegion.LEFT_LEG, 999f, DamageProfile.NONE);
-        assertTrue(injury.get(BodyRegion.LEFT_LEG).isFractured());
+        assertTrue(injury.get(BodyRegion.LEFT_LEG).isMaimed(BodyRegion.LEFT_LEG));
 
         BodyDamage.apply(injury, BodyRegion.LEFT_LEG, 1f, DamageProfile.cold(1f, "is_freezing"));
 
@@ -341,5 +421,93 @@ class BodyDamageTest {
         assertThrows(UnsupportedOperationException.class,
                 () -> profile.getWounds().add(WoundType.CUT),
                 "the exposed set must not be modifiable");
+    }
+
+    // ---- bleeding: a magnitude set at the hit ----
+
+    @Test
+    @DisplayName("a bleeding wound sets the region's bleed from the hit severity")
+    void bleedingWoundSetsBleed() {
+        Injury injury = new Injury();
+        // 2 HP into a 10 HP HEAD, CUT at scale 1.0: wound severity 0.2, bleed factor 1.0.
+        BodyDamage.apply(injury, BodyRegion.HEAD, 2f, DamageProfile.of(WoundType.CUT, 1.0f, "t"));
+
+        assertEquals(0.2f, injury.get(BodyRegion.HEAD).getBleeding(), EPS);
+        assertTrue(injury.get(BodyRegion.HEAD).isBleeding());
+    }
+
+    @Test
+    @DisplayName("a wound that does not bleed leaves the region dry")
+    void nonBleedingWoundSetsNoBleed() {
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.CHEST, 3f,
+                DamageProfile.of(WoundType.BURN, 1.0f, "t"));
+
+        assertTrue(injury.get(BodyRegion.CHEST).hasWound(WoundType.BURN));
+        assertFalse(injury.get(BodyRegion.CHEST).isBleeding());
+    }
+
+    @Test
+    @DisplayName("a second wound on an already-bleeding region escalates it")
+    void repeatedWoundsEscalateBleeding() {
+        Injury injury = new Injury();
+        DamageProfile cut = DamageProfile.of(WoundType.CUT, 1.0f, "t");
+
+        BodyDamage.apply(injury, BodyRegion.LEFT_ARM, 1f, cut); // severity 0.4 of a 2.5 arm
+        float first = injury.get(BodyRegion.LEFT_ARM).getBleeding();
+        BodyDamage.apply(injury, BodyRegion.LEFT_ARM, 1f, cut);
+
+        assertTrue(injury.get(BodyRegion.LEFT_ARM).getBleeding() > first,
+                "another slash across a bleeding arm must open it further");
+    }
+
+    @Test
+    @DisplayName("a light hit bleeds less than a heavy one")
+    void bleedingScalesWithTheBite() {
+        Injury light = new Injury();
+        BodyDamage.apply(light, BodyRegion.CHEST, 1f, DamageProfile.of(WoundType.CUT, 1.0f, "t"));
+        Injury heavy = new Injury();
+        BodyDamage.apply(heavy, BodyRegion.CHEST, 5f, DamageProfile.of(WoundType.CUT, 1.0f, "t"));
+
+        assertTrue(heavy.get(BodyRegion.CHEST).getBleeding()
+                        > light.get(BodyRegion.CHEST).getBleeding(),
+                "a bigger bite of the same region bleeds harder");
+    }
+
+    @Test
+    @DisplayName("damage that leaves no wound (NONE) bleeds nothing")
+    void noWoundBleedsNothing() {
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.CHEST, 3f, DamageProfile.NONE);
+        assertFalse(injury.get(BodyRegion.CHEST).isBleeding());
+    }
+
+    @Test
+    @DisplayName("healAll stops every bleed")
+    void healAllStopsBleeding() {
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.LEFT_ARM, 2f,
+                DamageProfile.of(WoundType.CUT, 1.0f, "t"));
+        assertTrue(injury.get(BodyRegion.LEFT_ARM).isBleeding());
+
+        injury.healAll();
+
+        assertFalse(injury.get(BodyRegion.LEFT_ARM).isBleeding(),
+                "a fully healed body is not bleeding");
+    }
+
+    @Test
+    @DisplayName("copyFrom carries bleeding, and does not alias it")
+    void bleedingIsCopied() {
+        Injury source = new Injury();
+        source.get(BodyRegion.LEFT_LEG).setBleeding(0.6f);
+
+        Injury target = new Injury();
+        target.copyFrom(source);
+        assertEquals(0.6f, target.get(BodyRegion.LEFT_LEG).getBleeding(), EPS);
+
+        target.get(BodyRegion.LEFT_LEG).setBleeding(0.1f);
+        assertEquals(0.6f, source.get(BodyRegion.LEFT_LEG).getBleeding(), EPS,
+                "mutating the copy must not touch the source");
     }
 }

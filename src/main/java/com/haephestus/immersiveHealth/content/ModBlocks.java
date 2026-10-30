@@ -2,7 +2,11 @@ package com.haephestus.immersiveHealth.content;
 
 
 import com.haephestus.immersiveHealth.client.menu.BloodPanelMenuFactory;
+import com.haephestus.immersiveHealth.client.menu.ContainerMenuFactory;
+import com.haephestus.immersiveHealth.client.menu.DiseaseBoardMenuFactory;
+import com.haephestus.immersiveHealth.client.menu.MachineLayouts;
 import com.haephestus.immersiveHealth.client.menu.NutrientMenuFactory;
+import com.haephestus.immersiveHealth.client.menu.StorageMenuFactory;
 import com.haephestus.immersiveHealth.content.IHBlock.VariantSpec;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -42,10 +46,16 @@ import java.util.Map;
  * Registering a geo block as a plain {@link IHBlock} gives an invisible block with a working
  * collision box; the reverse gives a visible block with a needless block entity.
  *
- * <p><b>Blocks are inert by design.</b> Every block here places, faces, breaks and drops.
- * None opens a screen, holds an inventory, or processes anything — see D-020. The
- * {@code blockstate} variant property exists so the upstream model variants resolve; nothing
- * in this mod changes it yet.
+ * <p><b>Most blocks are inert.</b> Every block here places, faces, breaks and drops. Ten open a
+ * screen: the pathological examination table (zero-slot blood panel), the health analyzer
+ * (zero-slot nutrition panel), the disease information board (zero-slot registry reference), the
+ * two storage boxes (real slot inventories held on a block entity, per D-011), and the five
+ * machines — extractor, thickener, purifier box, thermostatic holder (tube) and implant chair —
+ * each a real slot inventory whose process overlays are unbuilt (D-056). The rest neither hold an
+ * inventory nor process anything — see D-020, whose hold the zero-slot and storage screens
+ * satisfy, and D-053/D-056, which record why the container screens are outside its stated
+ * condition rather than an exception to it. The {@code blockstate} variant property exists so the
+ * upstream model variants resolve; nothing in this mod changes it yet.
  */
 public final class ModBlocks {
 
@@ -101,15 +111,27 @@ public final class ModBlocks {
 
     // ---------------------------------------------------------------------
     // 10 vanilla blocks: facing only, one model each
+    //
+    // Three of these now hold an inventory and open a screen (see VanillaContainerBlock):
+    // the thickener, the thermostatic holder (tube) and the implant chair. The implant chair
+    // upstream never opened its ChairboxMenu — its block ran a sit procedure — so the screen
+    // and its 25-slot tile were dead; this port wires the block to the menu instead. See D-056.
     // ---------------------------------------------------------------------
     public static final RegistryObject<Block> ATOMIZING = REGISTRY.register("atomizing",
             () -> new IHBlock(machineProps()));
     public static final RegistryObject<Block> DISEASE_INFORMATION_BOARD =
-            REGISTRY.register("disease_information_board", () -> new IHBlock(machineProps()));
+            REGISTRY.register("disease_information_board",
+                    () -> new IHBlock(machineProps(), DiseaseBoardMenuFactory::maybeCreate));
     public static final RegistryObject<Block> IMPLANTCHAIR =
-            REGISTRY.register("implantchair", () -> new IHBlock(seatProps()));
+            REGISTRY.register("implantchair", () -> new VanillaContainerBlock(seatProps(),
+                    VariantSpec.NONE, 25,
+                    ContainerMenuFactory.factory(() -> MenuTypes.CHAIRBOX_MENU.get(),
+                            MachineLayouts.CHAIRBOX)));
     public static final RegistryObject<Block> THICKENER =
-            REGISTRY.register("thickener", () -> new IHBlock(machineProps()));
+            REGISTRY.register("thickener", () -> new VanillaContainerBlock(machineProps(),
+                    VariantSpec.NONE, 4,
+                    ContainerMenuFactory.factory(() -> MenuTypes.THICKENER_MENU.get(),
+                            MachineLayouts.THICKENER)));
 
     // ---------------------------------------------------------------------
     // 4 vanilla blocks with model variants
@@ -124,7 +146,9 @@ public final class ModBlocks {
     public static final RegistryObject<Block> MEDICINETANK = REGISTRY.register("medicinetank",
             () -> new IHBlock(glassTankProps(), VariantSpec.of(6)));
     public static final RegistryObject<Block> THERMOSTATICHOOLDER = REGISTRY.register("thermostaticholder",
-            () -> new IHBlock(glassTankProps(), VariantSpec.of(9)));
+            () -> new VanillaContainerBlock(glassTankProps(), VariantSpec.of(9), 8,
+                    ContainerMenuFactory.factory(() -> MenuTypes.TUBE_MENU.get(),
+                            MachineLayouts.TUBE)));
 
     // ---------------------------------------------------------------------
     // 5 protoplasm fluids — LiquidBlocks, not ordinary blocks
@@ -139,6 +163,10 @@ public final class ModBlocks {
     public static final RegistryObject<Block> PNEROUS = liquid("pnerous", ModFluids.PNEROUS);
     public static final RegistryObject<Block> PROTOPLASMBLOCKER = liquid("protoplasmblocker", ModFluids.PROTOPLASMBLOCKER);
     public static final RegistryObject<Block> PTARGETPROTEIN = liquid("ptargetprotein", ModFluids.PTARGETPROTEIN);
+    // The two coagulation-drug fluids get the same LiquidBlock treatment: they are the
+    // pipeline's fluid stage, spillable and re-pickupable like any vanilla liquid.
+    public static final RegistryObject<Block> PROCOAGULANT = liquid("procoagulant", ModFluids.PROCOAGULANT);
+    public static final RegistryObject<Block> ANTICOAGULANT = liquid("anticoagulant", ModFluids.ANTICOAGULANT);
 
     // ---------------------------------------------------------------------
     // 7 GeckoLib-geometry blocks
@@ -160,22 +188,40 @@ public final class ModBlocks {
     // particle placeholder. If the renderer drew geo for that variant too, the two
     // geometries would render on top of each other.
     // ---------------------------------------------------------------------
-    public static final RegistryObject<IHGeoBlock> EXTRACTOR =
-            geo("extractor", VariantSpec.NONE, -1, "extractor", "extractor", null, "1", "2");
+    public static final RegistryObject<IHContainerBlock> EXTRACTOR =
+            containerGeo("extractor", VariantSpec.NONE, -1, "extractor", "extractor", null, "1", "2",
+                    7, ContainerMenuFactory.factory(() -> MenuTypes.EXTRACT_MENU.get(),
+                            MachineLayouts.EXTRACT));
     public static final RegistryObject<IHGeoBlock> GRINDER =
             geo("grinder", VariantSpec.of(2), 0, "powder", "powder", null, "1", "2");
     public static final RegistryObject<IHGeoBlock> HEALTHANALYZER =
             geo("healthanalyzer", VariantSpec.NONE, -1, "healthbox", "healthbox", "0", null, null,
                     NutrientMenuFactory::create);
-    public static final RegistryObject<IHGeoBlock> MEDICALANTICOLLISIONBOX =
-            geo("medicalanticollisionbox", VariantSpec.NONE, -1, "collisionbox", "antibox", null, "1", "2");
-    public static final RegistryObject<IHGeoBlock> MEDICALBOX =
-            geo("medicalbox", VariantSpec.NONE, -1, "medibox", "medibox", null, "1", "2");
+    /**
+     * The two storage boxes are {@link IHContainerBlock}, not plain {@link IHGeoBlock} — as are the
+     * extractor above and the purifier box below:
+     * they hold an inventory and open a slot menu, so they need the container entity
+     * (D-011: inventory on the block entity, not raw NBT).
+     *
+     * <p>The slot counts are the box sizes from the upstream tile entities — 36 for the
+     * anti-collision box, 9 for the medical box — and the shared {@code StorageMenu} is
+     * parameterised by them. Registered with the empty-call fall-through menu factory so a
+     * box without its block entity (should not happen in practice) does not consume the
+     * click.
+     */
+    public static final RegistryObject<IHContainerBlock> MEDICALANTICOLLISIONBOX =
+            containerGeo("medicalanticollisionbox", VariantSpec.NONE, -1, "collisionbox", "antibox",
+                    null, "1", "2", 36, StorageMenuFactory::maybeCreate);
+    public static final RegistryObject<IHContainerBlock> MEDICALBOX =
+            containerGeo("medicalbox", VariantSpec.NONE, -1, "medibox", "medibox",
+                    null, "1", "2", 9, StorageMenuFactory::maybeCreate);
     public static final RegistryObject<IHGeoBlock> PATHOLOGICALEXAMINATIONTABLE =
             geo("pathologicalexaminationtable", VariantSpec.NONE, -1, "scan", "scan", "0", null, null,
                     BloodPanelMenuFactory::maybeCreate);
-    public static final RegistryObject<IHGeoBlock> PURIFYBOX =
-            geo("purifybox", VariantSpec.NONE, -1, "store", "store", null, "1", "2");
+    public static final RegistryObject<IHContainerBlock> PURIFYBOX =
+            containerGeo("purifybox", VariantSpec.NONE, -1, "store", "store", null, "1", "2",
+                    16, ContainerMenuFactory.factory(() -> MenuTypes.PURIFY_MENU.get(),
+                            MachineLayouts.PURIFY));
 
     private static RegistryObject<IHGeoBlock> geo(String name, VariantSpec variant, int geoVariant,
                                              String geoFile, String texture,
@@ -201,6 +247,23 @@ public final class ModBlocks {
         return REGISTRY.register(name, () -> new IHGeoBlock(machineProps(), variant,
                 geoVariant, geoFile, texture, idleAnimation, openAnimation, closeAnimation,
                 menuFactory));
+    }
+
+    /**
+     * Same as {@link #geo} but produces a {@link IHContainerBlock}: a geo block that also
+     * holds an inventory of the given size.
+     */
+    private static RegistryObject<IHContainerBlock> containerGeo(String name, VariantSpec variant,
+                                                            int geoVariant, String geoFile,
+                                                            String texture,
+                                                            String idleAnimation,
+                                                            String openAnimation,
+                                                            String closeAnimation,
+                                                            int containerSize,
+                                                            IHBlock.MenuFactory menuFactory) {
+        return REGISTRY.register(name, () -> new IHContainerBlock(machineProps(), variant,
+                geoVariant, geoFile, texture, idleAnimation, openAnimation, closeAnimation,
+                containerSize, menuFactory));
     }
 
     private static RegistryObject<Block> liquid(String name,

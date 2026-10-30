@@ -1,0 +1,4 @@
+{
+  "parent": "immersivehealth:displaysettings/inject_anticoagulant.item",
+  "textures": {"layer0": "immersivehealth:item/inject_anticoagulant"}
+}

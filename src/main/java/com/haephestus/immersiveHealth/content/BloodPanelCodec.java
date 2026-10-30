@@ -3,6 +3,7 @@ package com.haephestus.immersiveHealth.content;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
 import com.haephestus.immersiveHealth.sim.BloodPanel;
+import com.haephestus.immersiveHealth.sim.DisplayScale;
 import com.haephestus.immersiveHealth.sim.Starvation;
 
 import net.minecraft.nbt.CompoundTag;
@@ -34,6 +35,10 @@ import java.util.Map;
 public final class BloodPanelCodec {
 
     private BloodPanelCodec() {}
+
+    /** NBT keys for a row's safe band (D-030). Named once so the write and read cannot drift. */
+    private static final String ROW_FLOOR = "SafeFloor";
+    private static final String ROW_CEILING = "SafeCeiling";
 
     public static void writeSample(ItemStack stack, BloodPanel panel) {
         if (stack == null || stack.isEmpty() || panel == null) return;
@@ -74,6 +79,7 @@ public final class BloodPanelCodec {
         tag.putInt("Phase", panel.phase().ordinal());
         tag.putDouble("Atrophy", panel.atrophy());
         tag.putDouble("WorstDeficiency", panel.worstDeficiency());
+        tag.putInt("RadiationTier", panel.radiationTier());
     }
 
     private static CompoundTag writeRowTag(BloodPanel.Row row) {
@@ -84,17 +90,27 @@ public final class BloodPanelCodec {
         tag.putString("Unit", row.unit());
         tag.putDouble("Deficiency", row.deficiency());
         tag.putString("Note", row.note());
+        tag.putDouble(ROW_FLOOR, row.safeFloor());
+        tag.putDouble(ROW_CEILING, row.safeCeiling());
         return tag;
     }
 
     private static BloodPanel.Row readRowTag(CompoundTag tag) {
+        // A sample written before the safe band existed has no Floor/Ceiling keys. Read them
+        // with an honest default rather than letting getDouble return 0 — a zero ceiling would
+        // paint every row red on the old sample, which is the exact failure D-030 exists to fix.
+        double floor = tag.contains(ROW_FLOOR) ? tag.getDouble(ROW_FLOOR) : DisplayScale.DEFAULT_SAFE_FLOOR;
+        double ceiling = tag.contains(ROW_CEILING)
+                ? tag.getDouble(ROW_CEILING) : DisplayScale.DEFAULT_SAFE_CEILING;
         return new BloodPanel.Row(
                 tag.getString("Key"),
                 tag.getDouble("Amount"),
                 tag.getDouble("Capacity"),
                 tag.getString("Unit"),
                 tag.getDouble("Deficiency"),
-                tag.getString("Note"));
+                tag.getString("Note"),
+                floor,
+                ceiling);
     }
 
     @Nullable
@@ -132,9 +148,13 @@ public final class BloodPanelCodec {
 
         double atrophy = clamp01(tag.getDouble("Atrophy"));
         double worstDeficiency = clamp01(tag.getDouble("WorstDeficiency"));
+        // Absent on a sample written before the gauge existed: default to 0 (no alienation), not
+        // to a fabricated reading. getInt already returns 0 for a missing key, but the clamp in
+        // BloodPanel's constructor is what makes an out-of-range value from a foreign writer safe.
+        int radiationTier = tag.getInt("RadiationTier");
 
         return new BloodPanel(List.copyOf(macros), List.copyOf(micros), phase, atrophy,
-                worstDeficiency, Map.copyOf(syndromes));
+                worstDeficiency, Map.copyOf(syndromes), radiationTier);
     }
 
     public static void write(FriendlyByteBuf buf, BloodPanel panel) {
@@ -154,6 +174,7 @@ public final class BloodPanelCodec {
         buf.writeVarInt(panel.phase().ordinal());
         buf.writeDouble(panel.atrophy());
         buf.writeDouble(panel.worstDeficiency());
+        buf.writeVarInt(panel.radiationTier());
     }
 
     private static void writeRow(FriendlyByteBuf buf, BloodPanel.Row row) {
@@ -163,6 +184,8 @@ public final class BloodPanelCodec {
         buf.writeUtf(row.unit(), 8);
         buf.writeDouble(row.deficiency());
         buf.writeUtf(row.note(), 128);
+        buf.writeDouble(row.safeFloor());
+        buf.writeDouble(row.safeCeiling());
     }
 
     /**
@@ -209,7 +232,8 @@ public final class BloodPanelCodec {
         // bad number can never become a visible one.
         double atrophy = clamp01(buf.readDouble());
         double worstDeficiency = clamp01(buf.readDouble());
-        return new BloodPanel(macros, micros, phase, atrophy, worstDeficiency, syndromes);
+        int radiationTier = buf.readVarInt();
+        return new BloodPanel(macros, micros, phase, atrophy, worstDeficiency, syndromes, radiationTier);
     }
 
     /**
@@ -242,7 +266,8 @@ public final class BloodPanelCodec {
 
     private static BloodPanel.Row readRow(FriendlyByteBuf buf) {
         return new BloodPanel.Row(buf.readUtf(128), buf.readDouble(), buf.readDouble(),
-                buf.readUtf(8), buf.readDouble(), buf.readUtf(128));
+                buf.readUtf(8), buf.readDouble(), buf.readUtf(128),
+                buf.readDouble(), buf.readDouble());
     }
 
     /** Convenience for the fixed micronutrient order, so tests can build a panel without a player. */

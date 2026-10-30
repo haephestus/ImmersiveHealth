@@ -121,10 +121,11 @@ class DrinkParserTest {
     /** Negative amounts are clamped, not honoured — a typo must not drain a player. */
     @Test
     void negativesAreClampedToZero() {
+        // `thirst` is a deprecated key: still accepted so old pack configs parse, but parsed and
+        // ignored (D-051 folded the fast pool into the vascular space). Its value is not read here.
         DrinkDefinition d = DrinkParser.parseOne("a:b;hydration=-50;purity=-2;thirst=-1;protein=-3");
         assertEquals(0.0, d.hydration);
         assertEquals(0.0, d.purity);
-        assertEquals(0.0, d.thirst);
         assertEquals(0.0, d.protein);
     }
 
@@ -132,7 +133,19 @@ class DrinkParserTest {
     @Test
     void unitFieldsClamp() {
         assertEquals(1.0, DrinkParser.parseOne("a:b;purity=5").purity);
-        assertEquals(1.0, DrinkParser.parseOne("a:b;thirst=9").thirst);
+    }
+
+    /**
+     * The deprecated {@code thirst} key is accepted and ignored, so existing pack configs keep
+     * parsing. A future reader who deletes it from the parser will fail this test and find out why
+     * it was there.
+     */
+    @Test
+    void deprecatedThirstKeyIsAcceptedAndIgnored() {
+        DrinkDefinition withThirst = DrinkParser.parseOne("a:b;hydration=10;thirst=0.4");
+        DrinkDefinition withoutThirst = DrinkParser.parseOne("a:b;hydration=10");
+        assertEquals(10.0, withThirst.hydration);
+        assertEquals(withoutThirst.hydration, withThirst.hydration);
     }
 
     /**

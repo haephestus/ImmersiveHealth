@@ -70,7 +70,25 @@ public final class Musculature implements INBTSerializable<CompoundTag> {
 
         /** A copy raised by the given deltas (negative deltas are allowed and lower it). */
         public Development trained(double conditioningDelta, double strengthDelta) {
-            return new Development(conditioning + conditioningDelta, strength + strengthDelta);
+            return trained(conditioningDelta, strengthDelta, MAX);
+        }
+
+        /**
+         * A copy raised by the given deltas, but never past {@code ceiling}.
+         *
+         * <p>The ceiling is age's cap on potential (see {@code sim.Age}). It is applied <em>here,
+         * at the write</em> rather than by sweeping the groups afterwards, because this class
+         * promises that no path can store an out-of-range development and a ceiling enforced a tick
+         * later would break that promise. Negative deltas still lower freely: the ceiling bounds
+         * growth, never decay.
+         *
+         * @param ceiling the highest value growth may reach, clamped to [0,1]
+         */
+        public Development trained(double conditioningDelta, double strengthDelta, double ceiling) {
+            double cap = clampCeiling(ceiling);
+            return new Development(
+                    Math.min(cap, conditioning + conditioningDelta),
+                    Math.min(cap, strength + strengthDelta));
         }
     }
 
@@ -103,6 +121,32 @@ public final class Musculature implements INBTSerializable<CompoundTag> {
         groups.put(group, groups.get(group).trained(conditioningDelta, strengthDelta));
     }
 
+    /**
+     * Raise a group by the given deltas, never past the age ceiling (see {@code sim.Age}).
+     *
+     * @param ceiling the highest value this group's growth may reach, clamped to [0,1]
+     */
+    public void train(Group group, double conditioningDelta, double strengthDelta, double ceiling) {
+        groups.put(group, groups.get(group).trained(conditioningDelta, strengthDelta, ceiling));
+    }
+
+    /**
+     * Lower a group until it lies within the given ceiling. Never raises it.
+     *
+     * <p>Needed because the ceiling is config-driven and can fall between sessions: a body trained
+     * to full under {@code ageYears=30} is above the ceiling the moment the config says 60, and
+     * nothing else would bring it down — strength does not decay in the disuse pass. This is the
+     * one write that enforces the ceiling on development that was earned before it applied.
+     */
+    public void cap(Group group, double ceiling) {
+        Development d = groups.get(group);
+        double cap = clampCeiling(ceiling);
+        if (d.conditioning() > cap || d.strength() > cap) {
+            groups.put(group, new Development(
+                    Math.min(d.conditioning(), cap), Math.min(d.strength(), cap)));
+        }
+    }
+
     /** Lower a group by the given deltas (disuse). */
     public void decay(Group group, double conditioningDelta, double strengthDelta) {
         groups.put(group, groups.get(group).trained(-conditioningDelta, -strengthDelta));
@@ -128,6 +172,23 @@ public final class Musculature implements INBTSerializable<CompoundTag> {
     /** Melee force reads the arms. */
     public double meleeStrength() {
         return strength(Group.ARMS);
+    }
+
+    /**
+     * How much punishment a group's tissue can soak up, as a fraction in [0,1] — the read
+     * {@code sim.Absorption} builds a region's absorption capacity from (D-010).
+     *
+     * <p><b>Why the better of the two axes.</b> Only one axis is ever trained per group today:
+     * running raises CHEST and LEGS <em>conditioning</em>, landing hits raises ARMS
+     * <em>strength</em>. Reading a single named axis would leave half the groups permanently at
+     * zero — arms would never absorb through conditioning (never trained) and legs would never
+     * absorb through strength (never trained) — so a region's toughness is whatever adaptation
+     * its group has actually earned. A body that trained neither reads zero, which is the
+     * correct "no reward without training" reading rather than a baseline buff.
+     */
+    public double toughness(Group group) {
+        Development d = groups.get(group);
+        return Math.max(d.conditioning(), d.strength());
     }
 
     public void copyFrom(Musculature other) {
@@ -173,5 +234,9 @@ public final class Musculature implements INBTSerializable<CompoundTag> {
 
     private static double clamp(double v) {
         return v < MIN ? MIN : (v > MAX ? MAX : v);
+    }
+
+    private static double clampCeiling(double v) {
+        return clamp(v);
     }
 }

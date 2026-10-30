@@ -1,6 +1,6 @@
 package com.haephestus.immersiveHealth.sim;
 
-import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.capabilities.Thirst;
 
 /**
  * The cost of drawing blood, as pure rules.
@@ -12,40 +12,50 @@ import com.haephestus.immersiveHealth.capabilities.Nutrition;
  * <h2>Why drawing costs anything</h2>
  * A free sample makes the whole examination loop a formality — a player presses a button and
  * receives a full readout of their own body, which is exactly the information the table exists
- * to make them work for. Blood is protein-bearing tissue, and protein is already a tracked pool,
- * so the cost is charged there rather than being invented as a new resource.
+ * to make them work for.
  *
- * <p>This is deliberately <b>not</b> a blood-volume model. D-023 records blood volume as
- * unmodelled, and inventing it here would mean a second, contradictory answer to "how much blood
- * does a player have" — one in this class and one wherever volume eventually lives. Charging
- * protein is the honest approximation until volume is a real feature.
+ * <p><b>The cost is volume now, not protein.</b> D-023/D-029 charged a protein stand-in because
+ * blood volume was unmodelled; D-051 models it, so the stand-in is retired. A draw removes
+ * circulating volume isotonically — the same physical act as a small haemorrhage, just measured —
+ * so it is charged through {@link BodyVolumes#removeIsotonic}. That means the cost shows up as
+ * <b>hypovolemia</b> (and therefore thirst), which is the honest consequence: repeated sampling
+ * drains the vascular space the body defends first.
  */
 public final class BloodDraw {
 
-    /** Grams of protein a single draw costs. */
-    public static final double PROTEIN_COST_PER_DRAW = 1.5;
+    /** Litres of blood a single sample removes. A vial, not a wound. */
+    public static final double VOLUME_COST_LITRES = 0.25;
+
+    /**
+     * Total body water fraction below which a draw is refused.
+     *
+     * <p>A body that is already short of fluid cannot spare a sample. Refusing rather than
+     * draining to empty keeps the examination loop from being usable as a way to harm yourself
+     * when you can least afford it — the same "refuse, do not partially spend" rule the old
+     * protein cost used.
+     */
+    public static final double MIN_HYDRATION_FRACTION = 0.7;
 
     private BloodDraw() {}
 
     /**
      * Charges a draw against the body.
      *
-     * @return true if the draw happened, false if the player could not afford it
+     * @return true if the draw happened, false if the body could not afford it
      */
-    public static boolean draw(Nutrition nutrition) {
-        if (nutrition == null) return false;
-        if (nutrition.getProtein() < PROTEIN_COST_PER_DRAW) {
-            // Refusing rather than draining to zero or going negative. A draw that can be taken
-            // from a body with no protein left would let a malnourished player diagnose
-            // themselves for free, which is the exact thing the cost exists to prevent — and it
-            // would do so at the moment they can least afford it.
-            return false;
-        }
-        nutrition.spendProteinForHealing(PROTEIN_COST_PER_DRAW);
+    public static boolean draw(Thirst thirst) {
+        if (thirst == null) return false;
+        if (thirst.getHydrationFraction() < MIN_HYDRATION_FRACTION) return false;
+        BodyVolumes.State before = thirst.state();
+        BodyVolumes.State after = BodyVolumes.removeIsotonic(before, VOLUME_COST_LITRES);
+        // The model is the source of truth: if it removed nothing (an empty body that somehow
+        // passed the gate), do not report a draw that did not happen.
+        if (after.total() >= before.total()) return false;
+        thirst.setState(after);
         return true;
     }
 
-    public static boolean canDraw(Nutrition nutrition) {
-        return nutrition != null && nutrition.getProtein() >= PROTEIN_COST_PER_DRAW;
+    public static boolean canDraw(Thirst thirst) {
+        return thirst != null && thirst.getHydrationFraction() >= MIN_HYDRATION_FRACTION;
     }
 }

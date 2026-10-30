@@ -8,22 +8,22 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 /**
  * The client's copy of this player's water state.
  *
- * <p><b>Why this exists at all.</b> The two tiers live in a capability that only the server ticks
- * — {@code ThirstEvents} returns early on {@code isClientSide}. The capability is nonetheless
+ * <p><b>Why this exists at all.</b> The water state lives in a capability that only the server
+ * ticks — {@code ThirstEvents} returns early on {@code isClientSide}. The capability is nonetheless
  * <i>attached</i> on the client, because {@code AttachCapabilitiesEvent} fires on both sides. So
  * a client-side read of {@code getHydrationFraction()} returns a real, plausible-looking number
  * that never changes: whatever the field was constructed with, forever. Reading the capability
- * straight from a HUD would therefore render a permanently full reservoir and a permanently
+ * straight from a HUD would therefore render a permanently full body and a permanently
  * satisfied drive, which is not stale data, it is a lie the player cannot detect.
  *
  * <p>So the server pushes a snapshot instead, and everything client-side reads that. Values are
- * held as fractions rather than absolute amounts so the wire format does not have to carry pool
- * depths, and so a config change to pool size cannot desynchronise the display from the model.
+ * held as fractions rather than absolute amounts so the wire format does not have to carry body
+ * volumes, and so a config change cannot desynchronise the display from the model.
  *
- * @param hydrationFraction how full the reservoir is, 0..1
- * @param driveFraction     the visible thirst, 0..1 (D-050) — the reservoir deficit tempered by
- *                          the fast pool's relief, computed server-side. 1 means worst (parched
- *                          and dry-mouthed), 0 means completely untroubled
+ * @param hydrationFraction how full the body's water is, 0..1
+ * @param driveFraction     the visible thirst, 0..1 (D-051) — the worse of dehydration and
+ *                          hypovolemia, computed server-side. 1 means worst (parched and
+ *                          dry-mouthed, or bleeding out), 0 means completely untroubled
  * @param symptom           the tier the body is currently expressing, derived server-side from
  *                          both fractions so the client cannot disagree with the model
  */

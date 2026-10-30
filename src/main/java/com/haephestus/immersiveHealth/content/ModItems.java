@@ -15,28 +15,31 @@ import java.util.stream.Stream;
 
 import com.haephestus.immersiveHealth.client.item.IHGeoBlockGeoItem;
 import com.haephestus.immersiveHealth.client.item.IHGeoItem;
-import com.haephestus.immersiveHealth.content.instinct.AdrenalineInjectorItem;
-import com.haephestus.immersiveHealth.content.instinct.AdrenalineSyringeItem;
-import com.haephestus.immersiveHealth.content.instinct.AlcoholWipesItem;
-import com.haephestus.immersiveHealth.content.instinct.AnalgesicItem;
-import com.haephestus.immersiveHealth.content.instinct.AntibioticsItem;
+import com.haephestus.immersiveHealth.content.instinct.AntisepticItem;
 import com.haephestus.immersiveHealth.content.instinct.BandageItem;
-import com.haephestus.immersiveHealth.content.instinct.BloodSyringeItem;
-import com.haephestus.immersiveHealth.content.instinct.ChocolateBarItem;
-import com.haephestus.immersiveHealth.content.instinct.HomemadeBandageItem;
-import com.haephestus.immersiveHealth.content.instinct.MedkitBagItem;
-import com.haephestus.immersiveHealth.content.instinct.MilkItem;
-import com.haephestus.immersiveHealth.content.instinct.MorphineInjectorItem;
-import com.haephestus.immersiveHealth.content.instinct.MorphineSyringeItem;
-import com.haephestus.immersiveHealth.content.instinct.OrangeItem;
-import com.haephestus.immersiveHealth.content.instinct.SurvivalMedkitItem;
-import com.haephestus.immersiveHealth.content.instinct.TomatoSoupItem;
+import com.haephestus.immersiveHealth.content.instinct.BloodiedBandageItem;
+import com.haephestus.immersiveHealth.content.instinct.DisinfectionTapesItem;
+import com.haephestus.immersiveHealth.content.instinct.MedkitItem;
+import com.haephestus.immersiveHealth.content.instinct.PlasterItem;
+import com.haephestus.immersiveHealth.content.instinct.SplintItem;
+import com.haephestus.immersiveHealth.content.instinct.TourniquetItem;
+import com.haephestus.immersiveHealth.content.instinct.Treatment;
+import com.haephestus.immersiveHealth.content.medication.CoagulantKind;
+import com.haephestus.immersiveHealth.content.medication.CoagulantPowderItem;
+import com.haephestus.immersiveHealth.content.medication.CoagulantSolutionItem;
+import com.haephestus.immersiveHealth.content.medication.DrawHighDoseSyringeItem;
+import com.haephestus.immersiveHealth.content.medication.FilledCoagulantBottleItem;
+import com.haephestus.immersiveHealth.content.medication.FilledCoagulantSyringeItem;
+import com.haephestus.immersiveHealth.content.medication.Form;
+import com.haephestus.immersiveHealth.content.medication.GeoMedicationItem;
+import com.haephestus.immersiveHealth.content.medication.MedicationItem;
+import com.haephestus.immersiveHealth.content.medication.MedicationType;
 
 import java.util.function.Supplier;
 
 /**
  * A {@link BlockItem} for each of the 14 non-fluid blocks, plus a bucket for each of the 5
- * protoplasm fluids.
+ * protoplasm fluids, the Survival Instinct medical items, and the per-substance medications.
  *
  * <p><b>Names mirror the upstream registry names exactly</b> — including
  * {@code medicalanticollisionbox}, {@code p_antibiotic} and {@code pnerous} — rather than
@@ -49,12 +52,16 @@ import java.util.function.Supplier;
  * for exactly that. Handing them a {@code BlockItem} instead would point at a model that
  * does not exist, which logs "Unable to load model" five times at boot.
  *
- * <p><b>The remaining 50 gameplay items are not here yet</b> — the diseases and treatments.
- * Their models and textures are staged in the asset tree, but an item that does nothing
- * but sit in a creative tab is worse than an absent one, and what each one should do is
- * Phase 3 work. See D-020. 16 Survival Instinct medical items are ported with their real
- * classes (see {@code content.instinct}); the four food items carry real nutrition, the
- * rest are functional shells awaiting their effect wiring.
+ * <p><b>Medications are one item per substance.</b> The syringes, bottles, pills and powders in
+ * {@code content.medication} are real {@link MedicationItem}/{@link GeoMedicationItem}s: the
+ * item identity is the medication, so there is no NBT tag and no shared registry to resolve it
+ * through. This reverses the earlier "unified {@code medication} container" decision (D-071) —
+ * that container could not render distinct per-substance art (its form-to-geo map sent pill
+ * shapes at a {@code powder} geo with no texture) and its {@code create()} built unregistered
+ * item instances.
+ *
+ * <p><b>The staged items</b> — the reagents, empties and instruments — are registered but inert,
+ * and live in their own "not yet working" tab. See {@link ModTabs#stagedItems()}.
  */
 public final class ModItems {
 
@@ -76,7 +83,7 @@ public final class ModItems {
      * <p>See {@link IHGeoBlockGeoItem} for why these cannot use a static item model.
      */
     /**
-     * Registers one of the 61 staged items.
+     * Registers one of the staged items.
      *
      * <p>Plain {@link Item} with default properties and no behaviour. The name is
      * registered verbatim from upstream so {@code item.immersivehealth.<name>} resolves;
@@ -91,17 +98,17 @@ public final class ModItems {
     }
 
     /**
-     * Registers one of the 16 ported Survival Instinct items with its real class.
+     * Registers one of the ported Survival Instinct items with its real class.
      * Unlike {@link #staged}, these entries instantiate {@code content.instinct}
-     * subclasses, so the four food items carry real nutrition and the medical
-     * items are actual shells for the effect wiring that later slices add.
+     * subclasses, so the wound-care and medkit items are actual shells for the
+     * effect wiring that later slices add.
      */
     private static RegistryObject<Item> instinct(String name, Supplier<? extends Item> item) {
         return REGISTRY.register(name, item);
     }
 
     /**
-     * Registers one of the 22 staged items whose model is a geo model rather than a static
+     * Registers one of the staged items whose model is a geo model rather than a static
      * one — the syringes, bottles and instruments.
      *
      * <p><p>{@code geo} and {@code texture} are separate because upstream ships one geo
@@ -127,6 +134,29 @@ public final class ModItems {
             return new IHGeoBlockGeoItem(geo, geo.getGeo(), geo.getTexture(),
                     geo.getGeo(), geo.getIdleAnimation());
         });
+    }
+
+    /**
+     * Registers a per-substance medication rendered from a static item model.
+     *
+     * <p>Stack size is 1: these stand for discrete vials, ampoules, boxes and single-dose
+     * bottles. The {@code type} is {@code null} for the generic containers that carry no
+     * specific substance ({@code emptymedicinebottle}, {@code alcohol}); {@code form} is always known.
+     */
+    private static RegistryObject<Item> medication(String name, MedicationType type, Form form) {
+        return REGISTRY.register(name,
+                () -> new MedicationItem(new Item.Properties().stacksTo(1), type, form));
+    }
+
+    /**
+     * Registers a per-substance medication whose icon is a GeckoLib geo model. See the
+     * four-argument {@link #geoItem} for why {@code geo} and {@code texture} are separate names.
+     */
+    private static RegistryObject<Item> geoMedication(String name, String geo, String texture,
+                                                      String animation, MedicationType type,
+                                                      Form form) {
+        return REGISTRY.register(name, () -> new GeoMedicationItem(
+                new Item.Properties().stacksTo(1), geo, texture, animation, null, type, form));
     }
 
     // --- 4 single-model vanilla blocks ---
@@ -157,129 +187,242 @@ public final class ModItems {
     public static final RegistryObject<Item> PATHOLOGICALEXAMINATIONTABLE =
             geoItem("pathologicalexaminationtable", ModBlocks.PATHOLOGICALEXAMINATIONTABLE);
     public static final RegistryObject<Item> PURIFYBOX = geoItem("purifybox", ModBlocks.PURIFYBOX);
-    // --- Survival Instinct medical items (ported to ImmersiveHealth) ---
-    public static final RegistryObject<Item> ANTIBIOTICS = instinct("antibiotics", AntibioticsItem::new);
-    public static final RegistryObject<Item> MORPHINE_SYRINGE = instinct("morphine_syringe", MorphineSyringeItem::new);
-    public static final RegistryObject<Item> MORPHINE_INJECTOR = instinct("morphine_injector", MorphineInjectorItem::new);
-    public static final RegistryObject<Item> ADRENALINE_SYRINGE = instinct("adrenaline_syringe", AdrenalineSyringeItem::new);
-    public static final RegistryObject<Item> ADRENALINE_INJECTOR = instinct("adrenaline_injector", AdrenalineInjectorItem::new);
-    public static final RegistryObject<Item> BANDAGE = instinct("bandage", BandageItem::new);
-    public static final RegistryObject<Item> HOMEMADE_BANDAGE = instinct("homemade_bandage", HomemadeBandageItem::new);
-    public static final RegistryObject<Item> SURVIVAL_MEDKIT = instinct("survival_medkit", SurvivalMedkitItem::new);
-    public static final RegistryObject<Item> MEDKIT_BAG = instinct("medkit_bag", MedkitBagItem::new);
-    public static final RegistryObject<Item> ANALGESIC = instinct("analgesic", AnalgesicItem::new);
-    public static final RegistryObject<Item> ALCOHOL_WIPES = instinct("alcohol_wipes", AlcoholWipesItem::new);
-    public static final RegistryObject<Item> BLOOD_SYRINGE = instinct("blood_syringe", BloodSyringeItem::new);
 
-    // Food items (medical consumables with nutrition)
-    public static final RegistryObject<Item> CHOCOLATE_BAR = instinct("chocolate_bar", ChocolateBarItem::new);
-    public static final RegistryObject<Item> MILK = instinct("milk", MilkItem::new);
-    public static final RegistryObject<Item> TOMATO_SOUP = instinct("tomato_soup", TomatoSoupItem::new);
-    public static final RegistryObject<Item> ORANGE = instinct("orange", OrangeItem::new);
+    // --- Survival Instinct medical items (ported to ImmersiveHealth) ---
+    public static final RegistryObject<Item> BANDAGE = instinct("bandage", () -> new BandageItem(new Item.Properties().stacksTo(16)));
+    // (The upstream "Homemade Bandage" duplicate was removed on request: it was a second
+    // bandage with the same sprite, same behaviour and no separate tier. One bandage item.)
+    // The used bandage. No use() of its own: it is what the panel's Remove operation hands back
+    // when a bandage comes off a wound (see ApplyTreatmentToRegionPacket#remove). A dirty
+    // dressing is not a dressing, so it is an identityless item rather than a BandageItem —
+    // washing it in a wash station is the cleaning pipeline, and this item carries it.
+    public static final RegistryObject<Item> BLOODIED_BANDAGE =
+            instinct("bloodied_bandage", () -> new BloodiedBandageItem(new Item.Properties().stacksTo(16)));
+    // A plaster: a single-use adhesive patch for a scrape. Held on the same dressing model
+    // as a bandage but consumed outright, so it has its own item and its own treatment.
+    public static final RegistryObject<Item> PLASTER =
+            instinct("plaster", () -> new PlasterItem(new Item.Properties().stacksTo(16)));
+    // The splint. Already existed as a geo item; it just gained behaviour, so its registration
+    // is unchanged in name and asset (bonefix) and only the class moved from IHGeoItem to the
+    // SplintItem subclass that adds the treatment use().
+    public static final RegistryObject<Item> BONEFIXATIONBANDS =
+            instinct("bonefixationbands", () -> new SplintItem(new Item.Properties().stacksTo(16)));
+    // The emergency stop and the chemical stop. Both classes existed (and WoundCare had the rules)
+    // but neither was ever registered, so the whole tourniquet/clotting feature was unreachable.
+    // Registered here; lang keys and models already existed.
+    public static final RegistryObject<Item> TOURNIQUET = instinct("tourniquet", () -> new TourniquetItem(new Item.Properties().stacksTo(16)));
+    // The coagulation pair, end of the injection pipeline: each holds up to four syringe
+    // doses in its stack NBT (ContainerDoses) and empties into `emptyinjectionbottle`.
+    // clotting_agent keeps its registry id (the panel flow consumes it by identity).
+    public static final RegistryObject<Item> CLOTTING_AGENT =
+            instinct("clotting_agent", () -> new FilledCoagulantBottleItem(
+                    new Item.Properties().stacksTo(16), CoagulantKind.PROCOAGULANT));
+    public static final RegistryObject<Item> ANTICOAGULANT =
+            instinct("anticoagulant", () -> new FilledCoagulantBottleItem(
+                    new Item.Properties().stacksTo(16), CoagulantKind.ANTICOAGULANT));
+    // The pipeline's upstream stages per drug: powder, dissolved solution (a real fluid
+    // bucket — see ModFluids), and the filled syringe that runs Treatment on use.
+    public static final RegistryObject<Item> PROCOAGULANT_POWDER =
+            instinct("procoagulant_powder", () -> new CoagulantPowderItem(
+                    new Item.Properties().stacksTo(16), CoagulantKind.PROCOAGULANT));
+    public static final RegistryObject<Item> ANTICOAGULANT_POWDER =
+            instinct("anticoagulant_powder", () -> new CoagulantPowderItem(
+                    new Item.Properties().stacksTo(16), CoagulantKind.ANTICOAGULANT));
+    public static final RegistryObject<Item> PROCOAGULANT_SOLUTION =
+            instinct("procoagulant_solution", () -> new CoagulantSolutionItem(
+                    ModFluids.PROCOAGULANT, CoagulantKind.PROCOAGULANT,
+                    new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> ANTICOAGULANT_SOLUTION =
+            instinct("anticoagulant_solution", () -> new CoagulantSolutionItem(
+                    ModFluids.ANTICOAGULANT, CoagulantKind.ANTICOAGULANT,
+                    new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> PROCOAGULANT_SYRINGE =
+            instinct("procoagulant_syringe", () -> new FilledCoagulantSyringeItem(
+                    new Item.Properties().stacksTo(1), CoagulantKind.PROCOAGULANT,
+                    "inject", "inject_procoagulant", "inject", null));
+    public static final RegistryObject<Item> ANTICOAGULANT_SYRINGE =
+            instinct("anticoagulant_syringe", () -> new FilledCoagulantSyringeItem(
+                    new Item.Properties().stacksTo(1), CoagulantKind.ANTICOAGULANT,
+                    "inject", "inject_anticoagulant", "inject", null));
+    // The two medkits are the same item class with a different slot count; the count is
+    // the only thing that differs between them, so it is a constructor argument rather than a
+    // subclass. Right-clicking one opens a filtered inventory (see MedkitItem/MedkitMenu).
+    public static final RegistryObject<Item> MEDKIT_BAG = instinct("medkit_bag", () -> new MedkitItem(4));
+    public static final RegistryObject<Item> SURVIVAL_MEDKIT = instinct("survival_medkit", () -> new MedkitItem(8));
+    public static final RegistryObject<Item> DISINFECTIONTAPES = instinct("disinfectiontapes", DisinfectionTapesItem::new);
+    // Asset-complete but previously unregistered: the upstream antiseptic wipe. The flat-sprite
+    // counterpart of the disinfection tape — same topical prevention (D-074), different model kind.
+    public static final RegistryObject<Item> ALCOHOL_WIPES =
+            instinct("alcohol_wipes", AntisepticItem::new);
 
     // ---------------------------------------------------------------------
-    // 61 staged items: registered and visible, but not yet functional.
+    // Medications: one item per substance.
     //
-    // These are upstream's medicines, syringes, bottles, powders and
-    // instruments. Every model and lang key already exists and resolves
-    // (all 61 use vanilla item/generated, no geo), so registering them is
-    // purely mechanical and makes the ported content reachable.
+    // The item identity is the medication, so the form is a constructor argument and the
+    // substance is either a MedicationType or null for a generic container. This replaced a
+    // single NBT-driven `medication` item that could not render distinct per-substance art —
+    // see the class comment. Behaviour lives in MedicationBehaviour.
+    // ---------------------------------------------------------------------
+
+    // Static-model medications (vanilla item/generated).
+    public static final RegistryObject<Item> ALCOHOL = medication("alcohol", null, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> BROADSPECTRUMANTIBIOTICSINJECTION =
+            medication("broadspectrumantibioticsinjection", MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.INJECTION);
+    public static final RegistryObject<Item> COLDRESISTANTGLYCEROL =
+            medication("coldresistantglycerol", MedicationType.COLDRESIST, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> DEXTROMETHORPHAN =
+            medication("dextromethorphan", MedicationType.DEXTROMETHORPHAN, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> FESTERBLOCKERINJECTION =
+            medication("festerblockerinjection", null, Form.INJECTION);
+    public static final RegistryObject<Item> IBRU = medication("ibru", MedicationType.IBUPROFEN, Form.TABLET);
+    public static final RegistryObject<Item> IBUPROFEN = medication("ibuprofen", MedicationType.IBUPROFEN, Form.TABLET);
+    public static final RegistryObject<Item> LAMIVUDINE = medication("lamivudine", MedicationType.LAMIVUDINE, Form.CAPSULE);
+    public static final RegistryObject<Item> LAMIVUDINEPOWDER =
+            medication("lamivudinepowder", MedicationType.LAMIVUDINE, Form.POWDER);
+    public static final RegistryObject<Item> MAO_BINHIBITOR = medication("mao_binhibitor", MedicationType.MAO_B_INHIBITOR, Form.TABLET);
+    public static final RegistryObject<Item> MAOBPOWDER = medication("maobpowder", MedicationType.MAO_B_INHIBITOR, Form.POWDER);
+    public static final RegistryObject<Item> PNEROUSSEDATIVE = medication("pneroussedative", null, Form.TABLET);
+    public static final RegistryObject<Item> RADIATIONBOTTLE =
+            medication("radiationbottle", MedicationType.RADIATION_TREATMENT, Form.BOTTLE);
+    public static final RegistryObject<Item> REFRESHINGCANDY =
+            medication("refreshingcandy", MedicationType.REFRESHING_CANDY, Form.TABLET);
+    public static final RegistryObject<Item> RIBAVIRININJECTION =
+            medication("ribavirininjection", MedicationType.RIBAVIRIN, Form.INJECTION);
+    public static final RegistryObject<Item> SCORCHEDBAMBOO = medication("scorchedbamboo", null, Form.POWDER);
+    public static final RegistryObject<Item> SOULSPROUTPOWDER = medication("soulsproutpowder", null, Form.POWDER);
+    // Zombie-flesh powder: the antiserum's crude precursor — crafting-only stock, registered as
+    // a null-type POWDER so its use path is the generic "taken, no pharmacology" no-op rather
+    // than an accidental grind-free cure.
+    public static final RegistryObject<Item> ZOMBIEDFLESHPOWDER =
+            medication("zombifiedfleshpowder", null, Form.POWDER);
+
+    // Geo-model medications (GeckoLib icons).
+    public static final RegistryObject<Item> BROADSPECTRUMANTIBIOTICSSYRINGE =
+            geoMedication("broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics", "inject",
+                    MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.SYRINGE);
+    public static final RegistryObject<Item> COLDRESIST =
+            geoMedication("coldresist", "bottle", "bottle7", null, MedicationType.COLDRESIST, Form.BOTTLE);
+    public static final RegistryObject<Item> CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE =
+            geoMedication("contaminated_broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics_2", null,
+                    MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.SYRINGE);
+    public static final RegistryObject<Item> CONTAMINATEDFESTERBLOCKERSPRINGE =
+            geoMedication("contaminatedfesterblockerspringe", "inject", "radiation2", null, null, Form.SYRINGE);
+    public static final RegistryObject<Item> CONTAMINATEDRIBAVIRINSYRINGES =
+            geoMedication("contaminatedribavirinsyringes", "inject", "inject2.5", null, MedicationType.RIBAVIRIN, Form.SYRINGE);
+    // The zombification cure: derived antiserum in a syringe. Shares the ribavirin inject geo
+    // with its own brown recolour (inject_zombicide); the contaminated variant is what a
+    // dirty bench leaves behind — same pattern as the ribavirin pair.
+    public static final RegistryObject<Item> ZOMBICIDEANTISERUMSYRINGE =
+            geoMedication("zombicideantiserumsyringe", "inject", "inject_zombicide", null,
+                    MedicationType.ZOMBICIDE_ANTISERUM, Form.SYRINGE);
+    public static final RegistryObject<Item> CONTAMINATEDZOMBICIDESYRINGES =
+            geoMedication("contaminatedzombicidesyringes", "inject", "inject_zombicide2", null,
+                    MedicationType.ZOMBICIDE_ANTISERUM, Form.SYRINGE);
+    // The antiserum in injection-bottle form, same sprite pattern as ribavirininjection.
+    public static final RegistryObject<Item> ZOMBICIDEANTISERUMINJECTION =
+            medication("zombicideantiseruminjection", MedicationType.ZOMBICIDE_ANTISERUM, Form.INJECTION);
+    public static final RegistryObject<Item> DEXTROMETHORPHANBOTTLE =
+            geoMedication("dextromethorphanbottle", "bottle", "bottle2", null, MedicationType.DEXTROMETHORPHAN, Form.BOTTLE);
+    public static final RegistryObject<Item> FESTERBLOCKERSPRINGE =
+            geoMedication("festerblockerspringe", "inject", "radiation", null, null, Form.SYRINGE);
+    public static final RegistryObject<Item> EMPTYHIGHDOSESYRINGE =
+            instinct("emptyhighdosesyringe", () -> new DrawHighDoseSyringeItem(
+                    new Item.Properties().stacksTo(1), "inject", "einject", "inject", null));
+    public static final RegistryObject<Item> IBUPROFENBOTTLE =
+            geoMedication("ibuprofenbottle", "bottle", "bottle3", null, MedicationType.IBUPROFEN, Form.BOTTLE);
+    public static final RegistryObject<Item> LAMIVUDINEBOTTLES =
+            geoMedication("lamivudinebottles", "bottle", "bottle4", null, MedicationType.LAMIVUDINE, Form.BOTTLE);
+    public static final RegistryObject<Item> LMAOBINHIBITORBOTTLE =
+            geoMedication("lmaobinhibitorbottle", "bottle", "bottle5", null, MedicationType.MAO_B_INHIBITOR, Form.BOTTLE);
+    public static final RegistryObject<Item> EMPTYMEDICINEBOTTLE =
+            geoMedication("emptymedicinebottle", "bottle", "bottle", "bottle", null, Form.BOTTLE);
+    public static final RegistryObject<Item> NEROUSSEDATIVE =
+            geoMedication("neroussedative", "oral", "oralnerous", null, null, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> EMPTYORALLIQUIDBOTTLE =
+            geoMedication("emptyoralliquidbottle", "oral", "eoral", null, null, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> REFRESHINGCANDYBOTTLE =
+            geoMedication("refreshingcandybottle", "bottle", "bottle6", null, MedicationType.REFRESHING_CANDY, Form.BOTTLE);
+    public static final RegistryObject<Item> RIBAVIRINSYRINGE =
+            geoMedication("ribavirinsyringe", "inject", "inject2", null, MedicationType.RIBAVIRIN, Form.SYRINGE);
+    public static final RegistryObject<Item> TARGETAGENT =
+            geoMedication("targetagent", "oral", "oral", "oral", MedicationType.TARGET_AGENT, Form.ORAL_LIQUID);
+    // Asset-complete medications (previously unregistered)
+    public static final RegistryObject<Item> ANALGESIC =
+            medication("analgesic", MedicationType.PARACETAMOL, Form.TABLET);
+    // Albendazole antiparasitic.
+    public static final RegistryObject<Item> METRONIDAZOLE_ORALLIQUIDBOTTLE =
+            geoMedication("metronidazole_oralliquidbottle", "oral", "metronidazoleeoral", null,
+                    MedicationType.METRONIDAZOLE, Form.ORAL_LIQUID);
+    public static final RegistryObject<Item> METRONIDAZOLE_HIGHDOSESYRINGE =
+            geoMedication("metronidazole_highdosesyringe", "inject", "inject_metronidazole", null,
+                    MedicationType.METRONIDAZOLE, Form.HIGH_DOSE_INJECTION);
+    public static final RegistryObject<Item> CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE =
+            geoMedication("contaminated_metronidazole_highdosesyringe", "inject", "inject_metronidazole", null,
+                    MedicationType.METRONIDAZOLE, Form.HIGH_DOSE_INJECTION);
+    public static final RegistryObject<Item> ANTIBIOTICS =
+            medication("antibiotics", MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.TABLET);
+
+    // High-dose syringe geo items
+    public static final RegistryObject<Item> MORPHINE_HIGHDOSESYRINGE =
+            geoMedication("morphine_highdosesyringe", "inject", "inject_morphine", null,
+                    MedicationType.MORPHINE, Form.SYRINGE);
+    public static final RegistryObject<Item> CONTAMINATED_MORPHINE_HIGHDOSESYRINGE =
+            geoMedication("contaminated_morphine_highdosesyringe", "inject", "inject_morphine", null,
+                    MedicationType.MORPHINE, Form.SYRINGE);
+    public static final RegistryObject<Item> ADRENALINE_HIGHDOSESYRINGE =
+            geoMedication("adrenaline_highdosesyringe", "inject", "inject_adrenaline", null,
+                    MedicationType.ADRENALINE, Form.SYRINGE);
+    public static final RegistryObject<Item> CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE =
+            geoMedication("contaminated_adrenaline_highdosesyringe", "inject", "inject_adrenaline", null,
+                    MedicationType.ADRENALINE, Form.SYRINGE);
+    public static final RegistryObject<Item> PAINKILLER_PILL =
+            medication("painkiller_pill", MedicationType.PARACETAMOL, Form.TABLET);
+    public static final RegistryObject<Item> ANTIBIOTIC_CAPSULE =
+            medication("antibiotic_capsule", MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.CAPSULE);
+
+
+    // ---------------------------------------------------------------------
+    // Staged items: registered and visible, but not yet functional.
     //
-    // They live in their own "not yet working" tab rather than being mixed
-    // in with the blocks. That is deliberate: a syringe you can pick up but
-    // cannot inject is incomplete content, and burying that in the main tab
-    // would misrepresent what the mod does. As each item gains behaviour,
-    // move it — one line here plus one in ModTabs — into the working tab.
+    // Upstream's reagents, empties and instruments. Every model and lang key already exists
+    // and resolves, so registering them is purely mechanical and makes the ported content
+    // reachable.
+    //
+    // They live in their own "not yet working" tab rather than being mixed in with the working
+    // content. That is deliberate: an item you can pick up but cannot use is incomplete content,
+    // and burying that in the main tab would misrepresent what the mod does. As each item gains
+    // behaviour, move it — one line here plus one in ModTabs — into the working tab.
     //
     // Naming mirrors upstream exactly (including the misspelled
     // `contaminatedfesterblockerspringe` and the `springe` suffix) so the
     // lang keys stay valid and the namespace rewrite stays reversible.
     // ---------------------------------------------------------------------
-    public static final RegistryObject<Item> ALCOHOL = staged("alcohol");
+    // Asset-complete but previously unregistered. Staged: drawing/filling a syringe is not built
+    // yet (it belongs with the blood-taking needle and the samples), so it is registered inert.
     public static final RegistryObject<Item> BLOODSAMPLES = staged("bloodsamples");
+    // (The anticoagulant is no longer staged: it is the injection-bottle counterpart of
+    // clotting_agent, wired through the coagulant pipeline above.)
     public static final RegistryObject<BloodTakingNeedleItem> BLOODTAKINGNEEDLE =
             REGISTRY.register("bloodtakingneedle",
                     () -> new BloodTakingNeedleItem(new Item.Properties().stacksTo(1)));
-    public static final RegistryObject<Item> BONEFIXATIONBANDS =
-            geoItem("bonefixationbands", "bonefix", "bonefix", "bonefix");
     public static final RegistryObject<Item> BREATHMASK_HELMET = staged("breathmask_helmet");
-    public static final RegistryObject<Item> BROADSPECTRUMANTIBIOTICSINJECTION = staged("broadspectrumantibioticsinjection");
-    public static final RegistryObject<Item> BROADSPECTRUMANTIBIOTICSSYRINGE =
-            geoItem("broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics", "inject");
     public static final RegistryObject<Item> CAN = staged("can");
-    public static final RegistryObject<Item> COLDRESIST =
-            geoItem("coldresist", "bottle", "bottle7", null);
-    public static final RegistryObject<Item> COLDRESISTANTGLYCEROL = staged("coldresistantglycerol");
-    public static final RegistryObject<Item> CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE =
-            geoItem("contaminated_broadspectrumantibioticssyringe", "inject", "broad-spectrum_antibiotics_2", null);
-    public static final RegistryObject<Item> CONTAMINATEDFESTERBLOCKERSPRINGE =
-            geoItem("contaminatedfesterblockerspringe", "inject", "radiation2", null);
-    public static final RegistryObject<Item> CONTAMINATEDRIBAVIRINSYRINGES =
-            geoItem("contaminatedribavirinsyringes", "inject", "inject2.5", null);
     public static final RegistryObject<Item> CONTAMINATEDSYRINGES =
             geoItem("contaminatedsyringes", "inject", "broken", null);
-    public static final RegistryObject<Item> DEXTROMETHORPHAN = staged("dextromethorphan");
-    public static final RegistryObject<Item> DEXTROMETHORPHANBOTTLE =
-            geoItem("dextromethorphanbottle", "bottle", "bottle2", null);
-    public static final RegistryObject<Item> DISEASEICON = staged("diseaseicon");
-    public static final RegistryObject<Item> DISINFECTIONTAPES =
-            geoItem("disinfectiontapes", "bengdai", "bengdai", "bengdai");
     public static final RegistryObject<Item> DP = staged("dp");
     public static final RegistryObject<Item> EMPTYINJECTIONBOTTLE = staged("emptyinjectionbottle");
     public static final RegistryObject<Item> EMPTYTUBE = staged("emptytube");
     public static final RegistryObject<Item> ENERGYCAN = staged("energycan");
-    public static final RegistryObject<Item> FESTERBLOCKERINJECTION = staged("festerblockerinjection");
-    public static final RegistryObject<Item> FESTERBLOCKERSPRINGE =
-            geoItem("festerblockerspringe", "inject", "radiation", null);
-    public static final RegistryObject<Item> H_1 = staged("h_1");
-    public static final RegistryObject<Item> H_2 = staged("h_2");
-    public static final RegistryObject<Item> H_3 = staged("h_3");
-    public static final RegistryObject<Item> H_4 = staged("h_4");
-    public static final RegistryObject<Item> H_5 = staged("h_5");
-    public static final RegistryObject<Item> H_6 = staged("h_6");
-    public static final RegistryObject<Item> H_7 = staged("h_7");
-    public static final RegistryObject<Item> HIGHDOSESYRINGE =
-            geoItem("highdosesyringe", "inject", "einject", "inject");
-    public static final RegistryObject<Item> IBRU = staged("ibru");
-    public static final RegistryObject<Item> IBUPROFEN = staged("ibuprofen");
-    public static final RegistryObject<Item> IBUPROFENBOTTLE =
-            geoItem("ibuprofenbottle", "bottle", "bottle3", null);
-    public static final RegistryObject<Item> LAMIVUDINE = staged("lamivudine");
-    public static final RegistryObject<Item> LAMIVUDINEBOTTLES =
-            geoItem("lamivudinebottles", "bottle", "bottle4", null);
-    public static final RegistryObject<Item> LAMIVUDINEPOWDER = staged("lamivudinepowder");
     public static final RegistryObject<Item> LARGETOOLKIT = staged("largetoolkit");
-    public static final RegistryObject<Item> LMAOBINHIBITORBOTTLE =
-            geoItem("lmaobinhibitorbottle", "bottle", "bottle5", null);
-    public static final RegistryObject<Item> MAO_BINHIBITOR = staged("mao_binhibitor");
-    public static final RegistryObject<Item> MAOBPOWDER = staged("maobpowder");
-    public static final RegistryObject<Item> MEDIBOTTLE =
-            geoItem("medibottle", "bottle", "bottle", "bottle");
-    public static final RegistryObject<Item> NEROUSSEDATIVE =
-            geoItem("neroussedative", "oral", "oralnerous", null);
     public static final RegistryObject<Item> OPENEDENERGYCAN = staged("openedenergycan");
-    public static final RegistryObject<Item> ORALLIQUIDBOTTLE =
-            geoItem("oralliquidbottle", "oral", "eoral", null);
-    public static final RegistryObject<Item> PNEROUSSEDATIVE = staged("pneroussedative");
     public static final RegistryObject<Item> PROTOPLASMOF_ANTIBIOTIC = staged("protoplasmof_antibiotic");
     public static final RegistryObject<Item> PROTOPLASMOFBLOCKER = staged("protoplasmofblocker");
     public static final RegistryObject<Item> PROTOPLASMOFLUNGPURIFYING = staged("protoplasmoflungpurifying");
     public static final RegistryObject<Item> PROTOPLASMOFTARGETPROTEIN = staged("protoplasmoftargetprotein");
-    public static final RegistryObject<Item> RADIATIONBOTTLE = staged("radiationbottle");
-    public static final RegistryObject<Item> REFRESHINGCANDY = staged("refreshingcandy");
-    public static final RegistryObject<Item> REFRESHINGCANDYBOTTLE =
-            geoItem("refreshingcandybottle", "bottle", "bottle6", null);
-    public static final RegistryObject<Item> RIBAVIRININJECTION = staged("ribavirininjection");
-    public static final RegistryObject<Item> RIBAVIRINSYRINGE =
-            geoItem("ribavirinsyringe", "inject", "inject2", null);
-    public static final RegistryObject<Item> SCORCHEDBAMBOO = staged("scorchedbamboo");
-    public static final RegistryObject<Item> SOULSPROUTPOWDER = staged("soulsproutpowder");
     public static final RegistryObject<Item> STATEDETECTOR =
             geoItem("statedetector", "statedetector", "statedetector0", "statedetector");
     public static final RegistryObject<Item> SURGICALINSTRUMENTS =
             geoItem("surgicalinstruments", "surg", "surg", "surg");
-    public static final RegistryObject<Item> TARGETAGENT =
-            geoItem("targetagent", "oral", "oral", "oral");
 
     // --- 5 protoplasm buckets ---
     public static final RegistryObject<Item> P_ANTIBIOTIC_BUCKET = bucket("p_antibiotic_bucket", ModFluids.P_ANTIBIOTIC);
@@ -301,6 +444,21 @@ public final class ModItems {
     private static RegistryObject<Item> bucket(String name,
                                                net.minecraftforge.registries.RegistryObject<net.minecraft.world.level.material.Fluid> fluid) {
         return REGISTRY.register(name, () -> new BucketItem(fluid, new Item.Properties().stacksTo(1)));
+    }
+
+    /**
+     * Resolves a coagulant solution bucket by the <em>field</em> name for
+     * {@link com.haephestus.immersiveHealth.content.ModFluids}' bucket supplier. The coagulant
+     * buckets live under pipeline names (<code>procoagulant_solution</code>), not the
+     * {@code <fluid>_bucket} convention the five protoplasm buckets follow, so they cannot go
+     * through the name lookup in {@link #bucket(String)}.
+     */
+    public static Item coagulantSolution(String field) {
+        return switch (field) {
+            case "PROCOAGULANT_SOLUTION" -> PROCOAGULANT_SOLUTION.get();
+            case "ANTICOAGULANT_SOLUTION" -> ANTICOAGULANT_SOLUTION.get();
+            default -> throw new IllegalArgumentException("unknown coagulant solution: " + field);
+        };
     }
 
     /**

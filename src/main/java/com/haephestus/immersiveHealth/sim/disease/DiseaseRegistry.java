@@ -11,11 +11,17 @@ import java.util.Optional;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Anaemia;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Beriberi;
 import com.haephestus.immersiveHealth.sim.disease.conditions.BoneDislocation;
+import com.haephestus.immersiveHealth.sim.disease.conditions.CarbohydrateDeficiency;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Cholera;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Dysentery;
+import com.haephestus.immersiveHealth.sim.disease.conditions.FatDeficiency;
 import com.haephestus.immersiveHealth.sim.disease.conditions.Influenza;
 import com.haephestus.immersiveHealth.sim.disease.conditions.MineralWeakness;
+import com.haephestus.immersiveHealth.sim.disease.conditions.Obesity;
+import com.haephestus.immersiveHealth.sim.disease.conditions.ProteinDeficiency;
+import com.haephestus.immersiveHealth.sim.disease.conditions.Underweight;
 import com.haephestus.immersiveHealth.sim.disease.conditions.WoundInfection;
+import com.haephestus.immersiveHealth.sim.disease.conditions.Zombification;
 
 /**
  * The set of diseases the model knows, indexed by id and partitioned by how they exist.
@@ -69,12 +75,18 @@ public final class DiseaseRegistry {
         return new DiseaseRegistry(List.of(
                 new WoundInfection(),
                 new Influenza(),
+                new Zombification(),
                 new BoneDislocation(),
                 new Cholera(),
                 new Dysentery(),
                 new Anaemia(),
                 new Beriberi(),
-                new MineralWeakness()));
+                new MineralWeakness(),
+                new ProteinDeficiency(),
+                new CarbohydrateDeficiency(),
+                new FatDeficiency(),
+                new Underweight(),
+                new Obesity()));
     }
 
     /** The disease with this id, or a loud failure. */

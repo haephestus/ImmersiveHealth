@@ -1,6 +1,7 @@
 package com.haephestus.immersiveHealth.sim;
 
-import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.capabilities.Thirst;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,63 +12,55 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The draw cost, which is the only thing stopping the examination loop being a formality.
+ *
+ * <p>The cost is circulating volume now (D-051), not a protein stand-in: a draw is a small
+ * isotonic haemorrhage, so it must show up as hypovolemia and preserve concentration.
  */
 class BloodDrawTest {
 
-    private Nutrition nutrition;
+    private Thirst thirst;
 
     @BeforeEach
     void setUp() {
-        nutrition = new Nutrition();
-        nutrition.setProtein(50.0);
+        thirst = new Thirst(); // nominal, fully hydrated
     }
 
     @Test
-    @DisplayName("a draw charges exactly one draw's worth of protein")
+    @DisplayName("a draw charges exactly one draw's worth of volume")
     void chargesExactlyTheCost() {
-        assertTrue(BloodDraw.draw(nutrition));
-        assertEquals(50.0 - BloodDraw.PROTEIN_COST_PER_DRAW, nutrition.getProtein(), 1e-9);
+        double before = thirst.getTotalWater();
+        assertTrue(BloodDraw.draw(thirst));
+        assertEquals(before - BloodDraw.VOLUME_COST_LITRES, thirst.getTotalWater(), 1e-9);
     }
 
     @Test
-    @DisplayName("a draw at exactly the cost succeeds, not off-by-one below it")
-    void exactCostSucceeds() {
-        nutrition.setProtein(BloodDraw.PROTEIN_COST_PER_DRAW);
-        assertTrue(BloodDraw.draw(nutrition));
-        assertEquals(0.0, nutrition.getProtein(), 1e-9);
+    @DisplayName("a draw is isotonic: it moves volume, not concentration")
+    void drawPreservesOsmolality() {
+        assertTrue(BloodDraw.draw(thirst));
+        assertEquals(BodyVolumes.NOMINAL_OSMOLALITY, thirst.signals().osmolality(), 1e-9);
     }
 
     @Test
-    @DisplayName("one gram short of the cost is refused")
-    void belowCostRefused() {
-        nutrition.setProtein(BloodDraw.PROTEIN_COST_PER_DRAW - 0.001);
-        assertFalse(BloodDraw.draw(nutrition));
+    @DisplayName("a draw comes out of the vascular space first, so it reads as hypovolemia")
+    void drawDrainsTheVascularSpaceFirst() {
+        double vascularBefore = thirst.getVascular();
+        assertTrue(BloodDraw.draw(thirst));
+        assertEquals(vascularBefore - BloodDraw.VOLUME_COST_LITRES, thirst.getVascular(), 1e-9);
+        assertTrue(thirst.signals().hypovolemia() > 0.0);
     }
 
     @Test
-    @DisplayName("a refused draw leaves protein untouched")
-    void refusedDrawDoesNotPartiallySpend() {
-        // Nutrition.spendProteinForHealing clamps and spends whatever is there, so it would
-        // happily take 1.4g from a pool that cannot cover 1.5g. The affordability guard in
-        // sim.BloodDraw is the only thing preventing a half-price scan.
-        nutrition.setProtein(0.4);
-        assertFalse(BloodDraw.draw(nutrition));
-        assertEquals(0.4, nutrition.getProtein(), 1e-9);
-    }
-
-    @Test
-    @DisplayName("a draw cannot be taken from an empty pool")
-    void emptyPoolRefused() {
-        nutrition.setProtein(0.0);
-        assertFalse(BloodDraw.draw(nutrition));
-    }
-
-    @Test
-    @DisplayName("canDraw agrees with draw")
-    void canDrawAgreesWithDraw() {
-        nutrition.setProtein(BloodDraw.PROTEIN_COST_PER_DRAW);
-        assertTrue(BloodDraw.canDraw(nutrition));
-        assertEquals(BloodDraw.canDraw(nutrition), BloodDraw.draw(nutrition));
+    @DisplayName("a dehydrated body is refused, and a refused draw changes nothing")
+    void dehydratedBodyRefused() {
+        // Drive the body down below the affordability floor, then try to sample it.
+        Thirst dry = new Thirst();
+        dry.setState(new BodyVolumes.State(
+                BodyVolumes.VASCULAR_SETPOINT, BodyVolumes.TISSUE_SETPOINT * 0.4,
+                BodyVolumes.NOMINAL_SOLUTE * 0.6));
+        assertTrue(dry.getHydrationFraction() < BloodDraw.MIN_HYDRATION_FRACTION);
+        double before = dry.getTotalWater();
+        assertFalse(BloodDraw.draw(dry));
+        assertEquals(before, dry.getTotalWater(), 1e-9, "a refused draw must not partially spend");
     }
 
     @Test
@@ -78,12 +71,27 @@ class BloodDrawTest {
     }
 
     @Test
-    @DisplayName("a draw does not touch carbohydrate or fat")
-    void drawIsProteinOnly() {
-        nutrition.setCarbohydrate(50.0);
-        nutrition.setFat(50.0);
-        BloodDraw.draw(nutrition);
-        assertEquals(50.0, nutrition.getCarbohydrate(), 1e-9);
-        assertEquals(50.0, nutrition.getFat(), 1e-9);
+    @DisplayName("canDraw agrees with draw on a healthy body")
+    void canDrawAgreesWithDraw() {
+        assertTrue(BloodDraw.canDraw(thirst));
+        assertEquals(BloodDraw.canDraw(thirst), BloodDraw.draw(thirst));
+    }
+
+    @Test
+    @DisplayName("repeated draws stop at the refusal floor rather than draining to zero")
+    void repeatedDrawsStopAtTheFloor() {
+        int drawn = 0;
+        while (BloodDraw.canDraw(thirst)) {
+            assertTrue(BloodDraw.draw(thirst));
+            drawn++;
+            assertTrue(drawn < 1000, "the body must stop being drawable long before it empties");
+        }
+        assertFalse(BloodDraw.canDraw(thirst));
+        // The gate is checked before each draw, so the last accepted draw can carry the body up to
+        // one draw's worth below the floor — never more.
+        double floor = BloodDraw.MIN_HYDRATION_FRACTION
+                - BloodDraw.VOLUME_COST_LITRES / BodyVolumes.NOMINAL_TOTAL - 1e-9;
+        assertTrue(thirst.getHydrationFraction() >= floor,
+                "a draw never takes the body below the floor by more than one draw's worth");
     }
 }

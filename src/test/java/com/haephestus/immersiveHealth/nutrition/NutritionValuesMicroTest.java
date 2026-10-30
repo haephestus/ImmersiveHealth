@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
+import com.haephestus.immersiveHealth.capabilities.Nutrition;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,27 @@ class NutritionValuesMicroTest {
         }
 
         assertFalse(micro.isDeficient(Micronutrient.IRON), "three meals must clear iron deficiency");
+    }
+
+    @Test
+    @DisplayName("food sodium is credited, in grams — the store's own unit (D-031)")
+    void foodSodiumIsCreditedInGrams() {
+        // The regression this pins: sodium was the one store with no food source at all, so it
+        // only ever fell and a normal diet guaranteed hyponatraemia. The table publishes
+        // milligrams, the store holds grams, and sodiumGrams() is the single conversion — so the
+        // intake path must credit that figure and must not divide by 1000 a second time.
+        NutritionValues.Values cookie = NutritionValues.byKey("minecraft:cookie");
+        assertTrue(cookie.modelsSodium(), "cookie sodium is a measurement, so it must be modelled");
+        assertEquals(290.0, cookie.sodiumMilligrams(), EPS);
+        assertEquals(0.29, cookie.sodiumGrams(), EPS, "mg column divided by 1000, once");
+
+        Micronutrients micro = new Micronutrients();
+        micro.set(Micronutrient.SODIUM, 0);
+
+        micro.add(Micronutrient.SODIUM, cookie.sodiumGrams());
+
+        assertEquals(0.29, micro.get(Micronutrient.SODIUM), EPS,
+                "one cookie's sodium must land in the store, not be rounded away");
     }
 
     @Test
@@ -468,5 +490,63 @@ class NutritionValuesMicroTest {
         assertFalse(half.modelsZinc(), "nor an iodine one — the 3-argument row claims macros only");
         assertFalse(half.modelsIodine());
         assertEquals(NutritionValues.Values.NOT_MODELLED, half.iron());
+    }
+
+    @Test
+    @DisplayName("an unmodelled fibre column adds nothing and does not poison the average (D-026)")
+    void unmodelledFibreDoesNotPoisonTheIntakeAverage() {
+        // Sugar is the sharp case: 100 g of carbohydrate and no fibre row at all, so its Values
+        // carries fiberGrams = NaN. addNutrition used to forward that straight into
+        // FibreIntake.intake, where Math.max(0, NaN) is NaN — so one sugar meal left the rolling
+        // average NaN permanently, because every later operation on NaN returns NaN and
+        // tickFibre decays NaN back to NaN. D-026 says an unmodelled column contributes nothing;
+        // that contract now holds per column, since a row can be modelled for macros and
+        // unmodelled for fibre. The measured macronutrient must still be credited.
+        NutritionValues.Values sugar = NutritionValues.byKey("minecraft:sugar");
+        assertFalse(sugar.modelsFiber(), "sugar's fibre is unmodelled, not measured as zero");
+        assertTrue(Double.isNaN(sugar.fiberGrams()));
+
+        Nutrition n = new Nutrition();
+        n.setCarbohydrate(0.0); // a fresh body is full, so drain it to observe crediting at all
+        n.addNutrition(sugar.protein(), sugar.carbohydrate(), sugar.fat(), sugar.fiberGrams());
+
+        assertFalse(Double.isNaN(n.getFibreGramsPerDay()), "the average must stay a real number");
+        assertEquals(0.0, n.getFibreGramsPerDay(), EPS, "an unmodelled column adds nothing");
+        assertEquals(100.0, n.getCarbohydrate(), EPS, "while the measured macro is still credited");
+    }
+
+    @Test
+    @DisplayName("a measured fibre column still raises the average")
+    void measuredFibreStillRaisesTheAverage() {
+        // The guard must skip only NaN, never a genuine measurement — including a genuine 0.0,
+        // which is the D-026 distinction the fibre column exists to make.
+        NutritionValues.Values wheat = NutritionValues.byKey("minecraft:wheat");
+        assertTrue(wheat.modelsFiber(), "wheat's 6 g fibre is a measurement");
+
+        Nutrition n = new Nutrition();
+        n.addNutrition(wheat.protein(), wheat.carbohydrate(), wheat.fat(), wheat.fiberGrams());
+
+        assertTrue(n.getFibreGramsPerDay() > 0.0, "6 g of wheat fibre must move the average off zero");
+    }
+
+    @Test
+    @DisplayName("a table-less food with only an estimated fibre column still credits that one column")
+    void estimatedFibreCreditsWithNoMacrosAtAll() {
+        // The property the widened intake gate relies on. detectIntake used to require a macro > 0,
+        // so a food with no table row at all — macros NaN, fibre an estimate from its tag (D-032) —
+        // was skipped before addNutrition was even called, which is why the doctrine's headline
+        // case, "foods with no table row", could never fire. With an all-NaN macro triple the guard
+        // must credit nothing for those three columns and still land the one modelled column.
+        Nutrition n = new Nutrition();
+        n.setProtein(0.0);
+        n.setCarbohydrate(0.0);
+        n.setFat(0.0);
+
+        n.addNutrition(Double.NaN, Double.NaN, Double.NaN, 2.0);
+
+        assertEquals(0.0, n.getProtein(), EPS, "an unmodelled macro column adds nothing");
+        assertEquals(0.0, n.getCarbohydrate(), EPS);
+        assertEquals(0.0, n.getFat(), EPS);
+        assertTrue(n.getFibreGramsPerDay() > 0.0, "the one modelled column must still land");
     }
 }

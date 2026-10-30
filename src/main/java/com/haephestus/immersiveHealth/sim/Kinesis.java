@@ -86,6 +86,28 @@ public final class Kinesis {
     }
 
     /**
+     * How much a fit body's stride costs relative to an untrained one, from running conditioning.
+     *
+     * <p><b>Anchored at the untrained body.</b> The multiplier is 1.0 at conditioning 0 and falls to
+     * {@code 1 - efficiencyGain} at conditioning 1 — the same "training is a reward, never a debt"
+     * rule as {@link #speedMultiplier} and {@code CombatForce}. An earlier stub proposed anchoring at
+     * the fittest body ({@code 0.6 + 0.4 * conditioning}), which would have made everyone 40%
+     * cheaper the moment the coupling landed; the elite endpoint is identical, only the reference
+     * point moves to the body that has trained nothing.
+     *
+     * <p>Fitness buys a cheaper stride, not a faster tank — see
+     * {@code KinesisModifiers#staminaRegenMultiplier}, which deliberately does not read conditioning.
+     * Stacking both would compound into a trained player who cannot be tired.
+     *
+     * @param conditioning   0 (untrained) to 1 (fully trained); clamps outside that range
+     * @param efficiencyGain the fraction of the untrained cost that training can remove (0.4 = 40%)
+     * @return 1.0 untrained, {@code 1 - efficiencyGain} at full conditioning
+     */
+    public static double drainEfficiency(double conditioning, double efficiencyGain) {
+        return 1.0 - clamp01(conditioning) * Math.max(0.0, efficiencyGain);
+    }
+
+    /**
      * Endurance duration at the given conditioning, as a linear ramp between the unfit and elite
      * endpoints, then clamped to a hard cap.
      *

@@ -25,6 +25,7 @@ import com.haephestus.immersiveHealth.content.DrinkEffects;
 import com.haephestus.immersiveHealth.sim.DrinkDefinition;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.network.IHNetwork;
+import com.haephestus.immersiveHealth.sim.BodyVolumes;
 import com.haephestus.immersiveHealth.sim.Hydration;
 import com.haephestus.immersiveHealth.sim.SymptomScaling;
 
@@ -101,8 +102,9 @@ public class ThirstEvents {
                     * ColdSweatCompat.thirstDrainMultiplier(player);
 
             Hydration.Symptom symptom = Hydration.tick(thirst, activity, baseDrain,
-                    new Hydration.PercolationTuning(
-                            IHConfig.HYDRATION_PERCOLATION_RATE.get()));
+                    new BodyVolumes.Tuning(
+                            IHConfig.HYDRATION_SHIFT_RATE.get(),
+                            IHConfig.HYDRATION_DIURESIS_RATE.get()));
 
             express(symptom, player);
             syncToClient(player, thirst, symptom);
@@ -133,12 +135,10 @@ public class ThirstEvents {
 
         IHNetwork.sendHydration(serverPlayer,
                 thirst.getHydrationFraction(),
-                // The visible drive, not the raw fast pool (D-050): osmolality tempered by the
-                // pool's relief. Sending the pool alone would show the player "water in my
-                // mouth" and hide the deficit that is actually making them dizzy.
-                Hydration.driveFraction(
-                        Hydration.deficit(thirst.getHydration(), thirst.getMaxHydration()),
-                        thirst.getThirstFraction()),
+                // The visible drive, read off the body (D-051): the worse of dehydration and
+                // hypovolemia. A wound raises it this tick, because it happens in the vascular
+                // compartment the drive reads — no second pool to wait on.
+                Hydration.driveFraction(thirst.signals()),
                 symptom.ordinal());
     }
 
@@ -181,8 +181,8 @@ public class ThirstEvents {
      * which is both the closest vanilla proxy for a spinning head and stronger, so the tiers stay
      * visually distinct.
      *
-     * <p><b>Nausea does not start until DIZZY.</b> The two mouth tiers are warnings, not
-     * punishments — they carry no queasiness at all. Nausea is the symptom players notice and
+     * <p><b>Nausea does not start until DIZZY.</b> The mouth tier is a warning, not a
+     * punishment — it carries no queasiness at all. Nausea is the symptom players notice and
      * blame on the mod, so it is held back until circulating volume has actually fallen
      * ({@link Hydration#DIZZY_DRIVE}), which is the point at which "the room is spinning" is the
      * physically honest reading. An earlier onset made a merely dry body feel seasick.
@@ -210,13 +210,10 @@ public class ThirstEvents {
 
             // Rising concentration, mouth only. Deliberately no effect: a dry throat is a warning
             // on the panel, not a debuff, and it does NOT carry queasiness — see the class note
-            // on why nausea is held back to DIZZY.
+            // on why nausea is held back to DIZZY. This is the ladder's only cost-free tier; the
+            // appetite-loss HUNGER signal that used to sit above it was removed (its green
+            // particle swirl was unwanted — diseases keep their own hunger).
             case DRY_THROAT -> { }
-
-            // A throat dry long enough to hurt. Appetite loss is the honest second signal: a
-            // cough and a dry mouth both put you off food. Still no nausea — the body is
-            // uncomfortable but the blood is not yet concentrated enough to make it sick.
-            case DRY_COUGH -> scaled(player, MobEffects.HUNGER, ladder, 120, 0);
 
             // Falling circulating volume. This is where queasiness starts, and it is finally
             // justified: the darkening/tunnelling of BLINDNESS reads as the room spinning, and
@@ -239,7 +236,6 @@ public class ThirstEvents {
                 scaled(player, MobEffects.BLINDNESS, ladder, 100, 0);
                 scaled(player, MobEffects.WEAKNESS, ladder, 200, 1);
                 scaled(player, MobEffects.MOVEMENT_SLOWDOWN, ladder, 200, 0);
-                scaled(player, MobEffects.HUNGER, ladder, 300, 0);
             }
         }
     }
@@ -350,11 +346,9 @@ public class ThirstEvents {
         var thirstOpt = player.getCapability(ThirstProvider.THIRST).resolve();
         if (thirstOpt.isEmpty()) return false;
         var thirst = thirstOpt.get();
-        // Both tiers must be unsatisfied before drinking is refused. Checking only the reservoir
-        // would leave a parched player with a full tank unable to drink, which is the exact
-        // disagreement between the two tiers that the model exists to represent.
-        if (thirst.getHydration() >= thirst.getMaxHydration()
-                && thirst.getThirst() <= 0.0) return false; // nothing to gain from a sip
+        // A body at or above nominal has nothing to gain from a sip. The compartment model has no
+        // separate fast pool to leave unsatisfied, so total body water is the whole test.
+        if (thirst.getHydrationFraction() >= 1.0) return false;
 
         Hydration.drink(thirst, IHConfig.OPEN_WATER_HYDRATION.get());
         player.swing(InteractionHand.MAIN_HAND);

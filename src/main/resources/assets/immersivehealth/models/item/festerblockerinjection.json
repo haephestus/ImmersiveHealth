@@ -1,6 +1,6 @@
 {
   "parent": "item/generated",
   "textures": {
-    "layer0": "immersivehealth:item/fester"
+    "layer0": "immersivehealth:item/festerblockerinjection"
   }
 }

@@ -85,7 +85,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/emptoral"
+		  "layer0": "immersivehealth:item/emptyoralliquidbottle"
 		},
 		"gui_light": "front"
 	  }

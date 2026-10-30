@@ -112,48 +112,18 @@ class NutritionNbtTest {
     }
 
     @Test
-    @DisplayName("the intake cursor is transient and never written to disk")
-    void theIntakeCursorIsNotPersisted() {
-        // It is an event-detection cursor, not physiology. Persisting it would suppress
-        // the first meal after a reload whenever the saved food level happened to match
-        // the current one, which is a silent "my food did nothing" bug.
-        Nutrition n = new Nutrition();
-        n.setProtein(10.0);
-        n.setLastFoodLevel(17);
-
-        CompoundTag tag = new CompoundTag();
-        n.saveNBTData(tag);
-
-        assertFalse(tag.contains("lastFoodLevel"),
-                "a transient cursor must not reach disk: " + tag);
-        assertEquals(17, n.getLastFoodLevel(), "but it survives in memory");
-
-        Nutrition loaded = new Nutrition();
-        loaded.loadNBTData(tag);
-        assertEquals(-1, loaded.getLastFoodLevel(),
-                "and a freshly loaded body re-observes instead of crediting a phantom meal");
-    }
-
-    @Test
-    @DisplayName("copyFrom carries the pools but not the cursor")
-    void copyFromCarriesPoolsNotTheCursor() {
+    @DisplayName("copyFrom carries the fibre average, a metabolic state like the macros")
+    void copyFromCarriesTheFibreAverage() {
+        // The rolling average is the same kind of metabolic state as the three macro pools, and
+        // D-024 keeps nutrition across death. Leaving it behind reset a three-day reading (D-032)
+        // to zero while the macros it accompanied survived — the opposite of "a deep copy".
         Nutrition old = new Nutrition();
-        old.setMaxProtein(80.0);
-        old.setProtein(12.0);
-        old.setCarbohydrate(0.0);
-        old.setFat(200.0);
-        old.setLastFoodLevel(17);
+        old.setFibreGramsPerDay(7.25);
 
         Nutrition fresh = new Nutrition();
         fresh.copyFrom(old);
 
-        assertEquals(80.0, fresh.getMaxProtein(), EPS);
-        assertEquals(12.0, fresh.getProtein(), EPS);
-        assertEquals(0.0, fresh.getCarbohydrate(), EPS);
-        assertEquals(200.0, fresh.getFat(), EPS);
-        assertEquals(-1, fresh.getLastFoodLevel(),
-                "an event cursor means nothing on a different player object, and carrying "
-                        + "it over would swallow the first meal after respawn");
+        assertEquals(7.25, fresh.getFibreGramsPerDay(), EPS);
     }
 
     @Test
@@ -205,6 +175,37 @@ class NutritionNbtTest {
 
         n.drainBase(-1.0, -1.0, -1.0);
         assertEquals(0.0, n.getProtein(), EPS, "and a negative config rate does not refill it");
+    }
+
+    @Test
+    @DisplayName("a save carrying a NaN fibre average loads without the poison (D-026)")
+    void aPoisonedFibreAverageDoesNotReload() {
+        // The rolling fibre average used to be reachable as NaN: a food whose fibre column was
+        // unmodelled fed FibreIntake.intake a NaN, and Math.max(0, NaN) is NaN. saveNBTData
+        // writes fibreGramsPerDay verbatim and tickFibre decays NaN back to NaN, so the poison
+        // persisted across sessions forever. The intake guard stops new poison; this guard
+        // discards any already written to disk instead of reloading a double that can never
+        // recover. Missing tag already means 0, and a non-finite tag means the same thing.
+        CompoundTag tag = new CompoundTag();
+        tag.putDouble("fibreGramsPerDay", Double.NaN);
+
+        Nutrition loaded = new Nutrition();
+        loaded.loadNBTData(tag);
+
+        assertFalse(Double.isNaN(loaded.getFibreGramsPerDay()),
+                "a NaN on disk must not become a NaN in the body");
+        assertEquals(0.0, loaded.getFibreGramsPerDay(), EPS,
+                "with no real reading the average is the documented 0, not a fabricated value");
+    }
+
+    @Test
+    @DisplayName("the fibre setter ignores a non-finite value rather than storing it")
+    void fibreSetterIgnoresNaN() {
+        Nutrition n = new Nutrition();
+        n.setFibreGramsPerDay(4.5);
+        n.setFibreGramsPerDay(Double.NaN);
+
+        assertEquals(4.5, n.getFibreGramsPerDay(), EPS, "a NaN set must leave the reading alone");
     }
 
     private static Nutrition roundTrip(Nutrition original) {

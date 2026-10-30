@@ -209,6 +209,69 @@ public final class DiseaseEngine {
         return any;
     }
 
+    /**
+     * Prevents one disease on a body region before it presents — removes incubating cases only.
+     *
+     * <p><b>Not {@link #treat}, and deliberately so.</b> {@code treat} is the systemic cure:
+     * class-gated, it reduces severity and can empty a case outright. This is the topical
+     * antiseptic: aimed at a single named disease, scoped to the region it was applied to, and
+     * effective only while the case is still incubating. A presenting infection has taken, and a
+     * lotion on the skin does not reach it — that is why an established wound infection needs an
+     * antibiotic and not a wipe. Cleaning a wound stops it getting infected; it does not un-infect
+     * it.
+     *
+     * <p>Region is identity, not proximity: a case on another region is out of a topical agent's
+     * reach, and a case that has spread body-wide (a {@code null} region) is never caught by a
+     * {@code null}-region call here, because only the exact region matches.
+     *
+     * @param disease the disease to prevent (by identity — one disease, not its whole cause)
+     * @param region  the region cleaned; matched exactly
+     * @return true if at least one incubating case was prevented
+     */
+    public boolean prevent(DiseaseState state, Disease disease, @Nullable BodyRegion region) {
+        boolean any = false;
+        for (Condition condition : List.copyOf(state.conditions())) {
+            if (condition.disease() != disease
+                    || !condition.isIncubating()
+                    || condition.region() != region) {
+                continue;
+            }
+            state.remove(condition);
+            any = true;
+        }
+        return any;
+    }
+
+    /**
+     * Resolves a named condition on one region outright — a mechanical reduction, not a cure by
+     * class.
+     *
+     * <p><b>Not {@link #treat}, and not {@link #prevent}.</b> {@code treat} is class-gated and
+     * body-wide: an antibiotic acts on every bacterial case at once. {@code prevent} is topical and
+     * reaches only an incubating case. This is neither — it targets one disease by identity on one
+     * region and removes it whatever its phase, because a dislocation has no incubation and no class
+     * that fixes it: a bone is put back in place, once, on the limb it is on. The splint reaches the
+     * model through here, exactly as the antiseptic reaches it through {@code prevent}.
+     *
+     * <p>Region is identity, not proximity: only the exact region is reduced, so splinting the left
+     * leg does nothing for a shoulder.
+     *
+     * @param disease the disease to resolve (by identity — one disease, not its whole cause)
+     * @param region  the region treated; matched exactly
+     * @return true if a case was resolved
+     */
+    public boolean resolve(DiseaseState state, Disease disease, @Nullable BodyRegion region) {
+        boolean any = false;
+        for (Condition condition : List.copyOf(state.conditions())) {
+            if (condition.disease() != disease || condition.region() != region) {
+                continue;
+            }
+            state.remove(condition);
+            any = true;
+        }
+        return any;
+    }
+
     private void contributeSeeded(DiseaseState state, Host host, SyndromeSink sink) {
         for (Condition condition : state.conditions()) {
             Disease disease = condition.disease();

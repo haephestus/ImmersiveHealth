@@ -22,9 +22,10 @@ import com.google.gson.JsonParser;
  * two sources, so a pack override and the built-in default cannot drift in behaviour.
  *
  * <p>The JSON is deliberately small and total: an object with an optional {@code display} and an
- * optional {@code effects} array. A missing field is a default, not an error — a syndrome with no
- * effects is the tracked-but-silent case the model deliberately supports. A malformed field, by
- * contrast, throws, because silently dropping a symptom named in a pack would hide the mistake.
+ * optional {@code debuffs} array of namespaced {@link Debuff} ids. A missing field is a default,
+ * not an error — a syndrome with no debuffs is the tracked-but-silent case the model deliberately
+ * supports. A malformed field throws: a debuff id that names nothing in the vocabulary
+ * ({@link Debuffs}) is a mistake, not a default, and silently dropping it would hide it.
  */
 public final class SyndromeData {
 
@@ -39,31 +40,35 @@ public final class SyndromeData {
     public static SyndromeDef parse(String id, JsonObject json) {
         String display = json.has("display") ? json.get("display").getAsString() : id;
 
-        List<SymptomTier> tiers = new ArrayList<>();
-        if (json.has("effects")) {
-            JsonArray effects = json.getAsJsonArray("effects");
-            for (JsonElement element : effects) {
-                tiers.add(parseTier(id, element.getAsJsonObject()));
+        List<Debuff> debuffs = new ArrayList<>();
+        if (json.has("debuffs")) {
+            for (JsonElement element : json.getAsJsonArray("debuffs")) {
+                debuffs.add(parseDebuff(id, element));
             }
         }
-        return new SyndromeDef(new Syndrome(id), display, tiers);
+        return new SyndromeDef(new Syndrome(id), display, debuffs);
     }
 
-    private static SymptomTier parseTier(String syndromeId, JsonObject json) {
-        double threshold = require(json, "threshold", syndromeId).getAsDouble();
-        String effect = require(json, "effect", syndromeId).getAsString();
-        int amplifier = json.has("amplifier") ? json.get("amplifier").getAsInt() : 0;
-        int duration = json.has("duration") ? json.get("duration").getAsInt() : 200;
-        return new SymptomTier(threshold, effect, amplifier, duration);
-    }
-
-    private static JsonElement require(JsonObject json, String field, String syndromeId) {
-        JsonElement value = json.get(field);
-        if (value == null || value.isJsonNull()) {
+    /**
+     * Resolves one debuff name, loudly refusing one the vocabulary does not know.
+     *
+     * <p>A syndrome naming a debuff the vocabulary has no definition for would silently lose that
+     * symptom at the game boundary (the applier skips an unknown key). Failing here instead is the
+     * same contract every other malformed field keeps: a pack's mistake is a load error, not a
+     * quieter body.
+     */
+    private static Debuff parseDebuff(String syndromeId, JsonElement element) {
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isString()) {
             throw new IllegalArgumentException(
-                    "syndrome " + syndromeId + " effect is missing required field '" + field + "'");
+                    "syndrome " + syndromeId + " debuff must be a string id");
         }
-        return value;
+        String debuffId = element.getAsString();
+        Debuff debuff = new Debuff(debuffId);
+        if (!Debuffs.knows(debuff)) {
+            throw new IllegalArgumentException(
+                    "syndrome " + syndromeId + " names unknown debuff: " + debuffId);
+        }
+        return debuff;
     }
 
     /**

@@ -80,7 +80,7 @@
 	  "gui": {
 		"parent": "item/generated",
 		"textures": {
-		  "layer0": "immersivehealth:item/lamb"
+		  "layer0": "immersivehealth:item/lamivudinebottles"
 		},
 		"gui_light": "front"
 	  }

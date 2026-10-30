@@ -1,10 +1,10 @@
 package com.haephestus.immersiveHealth.client.screens;
 
-import com.haephestus.immersiveHealth.DisplayScale;
 import com.haephestus.immersiveHealth.client.menu.NutrientMenu;
 import com.haephestus.immersiveHealth.content.BloodPanelCodec;
 import com.haephestus.immersiveHealth.content.ModItems;
 import com.haephestus.immersiveHealth.sim.BloodPanel;
+import com.haephestus.immersiveHealth.sim.DisplayScale;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -196,7 +196,8 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
             String panelKey = panelKeyFor(rows[slot].labelKey());
             if (panelKey == null) continue; // not modelled
             BloodPanel.Row row = byKey.get(panelKey);
-            if (row != null) out[slot] = DisplayScale.toReadout(row.fraction());
+            if (row != null) out[slot] = DisplayScale.toReadout(
+                    row.fraction(), row.safeFloor(), row.safeCeiling());
         }
         return out;
     }
@@ -212,11 +213,6 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
             }
         }
         return null;
-    }
-
-    /** TODO: radiation tiers from Injury. Order matches the original gauge conditions. */
-    private double[] alienationAttributes() {
-        return new double[]{0, 0, 0, 0};
     }
 
     // ---- render -----------------------------------------------------------------------------
@@ -251,7 +247,7 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
             if (!Double.isNaN(lv[slot])) drawBar(g, ox, oy + BAR_Y[slot], lv[slot]);
         }
 
-        drawAlienation(g, ox, oy);
+        drawAlienation(g, ox, oy, panel);
         RenderSystem.disableBlend();
 
         for (int slot = 0; slot < 7; slot++) {
@@ -262,6 +258,8 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
                     Component.translatable("gui.immersivehealth.nutrient.label_" + r.labelKey()),
                     ox + 154, oy + labelY(slot), colour, false);
         }
+
+        drawCompositionReadout(g, panel, ox, oy);
 
         // Hover tooltip over a bar strip.
         for (int slot = 0; slot < 7; slot++) {
@@ -294,14 +292,65 @@ public class NutrientScreen extends Screen implements MenuAccess<NutrientMenu> {
         if (v >= 90) blit(g, "bar4", ox + 156, y, 140, 7);
     }
 
-    private void drawAlienation(GuiGraphics g, int ox, int oy) {
-        double[] a = alienationAttributes();
-        double tumor = a[0], cancer = a[1], parasite = a[2], ender = a[3];
-        blit(g, "forbar", ox + 18, oy + 181, 16, 17);
-        if (tumor > 0 || cancer == 1 || ender == 1) blit(g, "forbar", ox + 33, oy + 181, 16, 17);
-        if (tumor == 2 || cancer == 1 || parasite == 1 || ender == 1)
-            blit(g, "forbar", ox + 48, oy + 181, 16, 17);
-        if (cancer == 1) blit(g, "forbar", ox + 63, oy + 181, 16, 17);
+    /**
+     * Body mass and BMI, drawn beside the plate (D-061).
+     *
+     * <p>Deliberately <b>not</b> a slot: the plate's seven rows are all taken by nutrient tracks,
+     * and a body's mass is not a nutrient you have a track of — so it sits beside the plate as a
+     * plain reading, where a measurement belongs. Omitted when the held sample predates
+     * composition, so an old sample renders exactly as it did rather than inventing a body.
+     *
+     * <p>Only the BMI carries colour: out-of-band is {@code deficiency}, and an out-of-band BMI
+     * turns amber so the consequence conditions behind it are visible without a second legend.
+     */
+    private void drawCompositionReadout(GuiGraphics g, @Nullable BloodPanel panel, int ox, int oy) {
+        if (panel == null) return;
+        BloodPanel.Row mass = null;
+        BloodPanel.Row bmi = null;
+        for (BloodPanel.Row row : panel.macronutrients()) {
+            if ("panel.immersivehealth.body_mass".equals(row.translationKey())) mass = row;
+            else if ("panel.immersivehealth.bmi".equals(row.translationKey())) bmi = row;
+        }
+        if (mass == null && bmi == null) return;
+
+        int x = ox + W + 8;
+        int y = oy + 4;
+        if (mass != null) {
+            g.drawString(this.font,
+                    Component.translatable("panel.immersivehealth.body_mass"),
+                    x, y, COLOUR_MUTED, false);
+            g.drawString(this.font,
+                    Component.literal(String.format(Locale.ROOT, "%.1f kg", mass.amount())),
+                    x, y + 10, 0xFFFFFFFF, false);
+            y += 26;
+        }
+        if (bmi != null) {
+            g.drawString(this.font,
+                    Component.translatable("panel.immersivehealth.bmi"),
+                    x, y, COLOUR_MUTED, false);
+            int colour = bmi.deficiency() > 0 ? 0xFFFFAA55 : 0xFFFFFFFF;
+            g.drawString(this.font,
+                    Component.literal(String.format(Locale.ROOT, "%.1f", bmi.amount())),
+                    x, y + 10, colour, false);
+        }
+    }
+
+    /**
+     * The alienation gauge (D-033): radiation lights the four-slot bar.
+     *
+     * <p>The reading is the sample's {@link com.haephestus.immersiveHealth.sim.RadiationExposure
+     * radiation tier}, captured when the sample was drawn. Before, this method was a copy of
+     * Health &amp; Disease's original condition table — tumour/cancer/parasite/ender — which lit
+     * segments from disease flags this mod does not own and left radiation, which it does, with no
+     * gauge at all. Tier {@code t} lights the first {@code t} segments; a body with no committed
+     * radiation damage lights none.
+     */
+    private void drawAlienation(GuiGraphics g, int ox, int oy, @Nullable BloodPanel panel) {
+        if (panel == null) return;
+        int tier = panel.radiationTier();
+        for (int i = 0; i < tier && i < 4; i++) {
+            blit(g, "forbar", ox + 18 + i * 15, oy + 181, 16, 17);
+        }
     }
 
     // ---- input ------------------------------------------------------------------------------

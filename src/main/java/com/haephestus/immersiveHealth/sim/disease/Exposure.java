@@ -34,6 +34,15 @@ public record Exposure(Kind kind,
         CONTAMINATED_DRINK,
         /** Airborne or surface contact with a pathogen, e.g. a sick mob or a crowded interior. */
         PATHOGEN_CONTACT,
+        /**
+         * An infection committed by an external disease system (ImmersiveZombies via Core's
+         * infection packet): the pathogen was already handed over, not merely contacted. This is
+         * not a roll candidate — the external system already rolled; the seeding here is a
+         * registration of a result, which is why {@link #magnitude} is always 1 and only the
+         * pathogen-seeding diseases accept it. {@link Kind#PATHOGEN_CONTACT} remains strictly
+         * environmental: a sick mob in the same room does not seed an external-packet disease.
+         */
+        PATHOGEN_SEED,
         /** Contact with a parasite or its vector. */
         PARASITE_CONTACT,
         /** Absorbed ionising dose crossed a threshold. */
@@ -57,6 +66,15 @@ public record Exposure(Kind kind,
     public static Exposure contaminatedWound(BodyRegion region, Set<WoundType> wounds,
                                              double magnitude, double contamination) {
         return new Exposure(Kind.WOUND, magnitude, region, wounds, contamination);
+    }
+
+    /**
+     * An infection already committed by an external system: full magnitude, no region, no
+     * contamination. The commit means the seeding roll has already happened — the exposure's
+     * job here is only to carry "this is a foreign pathogen packet" into the registry walk.
+     */
+    public static Exposure pathogenSeed() {
+        return new Exposure(Kind.PATHOGEN_SEED, 1.0, null, Set.of(), 0.0);
     }
 
     /**

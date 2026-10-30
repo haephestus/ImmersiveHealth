@@ -101,8 +101,10 @@ public class NutritionDataLoader extends SimpleJsonResourceReloadListener {
                 number(json, "sodium_mg"),
                 number(json, "fiber_g"),
                 // A datapack row is always a measurement. The estimated flag exists for the
-                // tag-derived fallback only, which this loader never produces — so a pack
-                // author cannot accidentally ship a guess wearing a measurement's authority.
+                // tag-derived fallback only, and derived for the recipe-deriver (D-075) —
+                // neither is ever produced by this loader, so a pack author cannot
+                // accidentally ship a guess wearing a measurement's authority.
+                false,
                 false);
     }
 

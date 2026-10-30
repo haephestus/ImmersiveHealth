@@ -29,7 +29,8 @@ import com.haephestus.immersiveHealth.capabilities.Nutrition;
  *
  * <p><b>Fractures are deliberately not repaired.</b> A fractured region needs real
  * fracture healing with its own curve; a flat protein-gated tick would heal a compound
- * fracture as fast as a paper cut. That is its own feature (injury-types-and-bleeding).
+ * fracture as fast as a paper cut. That is {@code BoneHealing}, which runs as a separate
+ * pass over the same protein pool and is the only path that clears a fracture.
  *
  * <p><b>Repair does NOT require a wound, and that is a decision, not an omission.</b>
  * Taken literally, "only a wounded region may be repaired" strands five categories of
@@ -150,6 +151,9 @@ public final class TissueRepair {
             // not full — that is the whole point of the recoverable-deficit bound above.
             if (state.getHealth() >= state.getMaxHealth()) {
                 state.getWounds().clear();
+                // Closed tissue cannot bleed. If this is left set, the region would keep
+                // draining the body through a wound that no longer exists.
+                state.setBleeding(0f);
             }
         }
         return healed;

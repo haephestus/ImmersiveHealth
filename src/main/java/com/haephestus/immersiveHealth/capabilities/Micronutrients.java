@@ -39,12 +39,14 @@ import net.minecraftforge.common.util.INBTSerializable;
  * and iodine — are all plain milligram stores; iodine's 0.15 mg RDA is small the way B12's is,
  * but 0.15 still formats legibly under the mg label, so no second unit is needed for it.
  *
- * <p><b>These stores are read but not yet acted on.</b> They are drained every tick and credited
+ * <p><b>These stores have three consumers.</b> They are drained every tick and credited
  * from food by {@code NutritionEvents}, they persist, and the examination table and nutrition
- * panel display them — but <b>nothing in the sim changes behaviour because of them yet.</b> No
- * deficiency has a consequence: anaemia does not cap endurance, B1 does not sap strength. That
- * is deliberate and unfinished, not an oversight; it is the "read-only numbers on a screen"
- * state, and the consumers are the next slices.
+ * panel display them. They act on the body through the D-060 ledger — each deficiency
+ * presents its syndrome as debuffs (D-044) — through the spending paths that charge a store
+ * outright (bone healing spends calcium and vitamin D), and since D-063 through the intake
+ * gate: {@link #macroAbsorptionFactor} scales what a deficient body takes up. What remains
+ * open is a per-store effect the syndrome ladder does not already carry, and starting one
+ * here would be the second, parallel effect path D-060 forbids — so it is not started.
  *
  * <p>Saved to disk via {@link #saveNBTData} / {@link #loadNBTData}, exactly as
  * {@link Nutrition} is.
@@ -421,6 +423,30 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
         this.amounts.put(n, Math.max(0, this.amounts.get(n) - Math.max(0, rate)));
     }
 
+    /**
+     * Takes a fixed amount out of a store and returns what was actually taken.
+     *
+     * <p>The counterpart to {@link Nutrition#spendProteinForHealing}, for the same reason that
+     * exists: a consumer needs to be able to say "this repair costs X of this nutrient" and
+     * learn how much of it the pool could actually pay, not merely that it could not. Charging
+     * the requested amount when the store is short would silently invent nutrient the body
+     * never had, and a caller that cannot tell the difference cannot bill the work it did.
+     *
+     * <p>Unlike {@link #drain}, which takes one tick's contribution and is called with a
+     * config rate, this takes an amount the caller derived from work being done — so it
+     * returns the amount taken rather than the store's new value.
+     *
+     * @param n      which store to charge, in {@code n}'s own unit
+     * @param amount amount to take; a negative amount is treated as zero
+     * @return the amount actually removed, 0 when the store is empty
+     */
+    public double spend(Micronutrient n, double amount) {
+        double requested = Math.max(0, amount);
+        double taken = Math.min(this.amounts.get(n), requested);
+        this.amounts.put(n, this.amounts.get(n) - taken);
+        return taken;
+    }
+
     // --- intake ---
 
     /**
@@ -521,6 +547,42 @@ public class Micronutrients implements INBTSerializable<CompoundTag> {
      */
     public double worstDisturbance() {
         return Math.max(worstDeficiency(), worstExcess());
+    }
+
+    // --- absorption gate (D-063) ---
+
+    /**
+     * What fraction of a meal's macronutrients this body can actually take up, 0..1 —
+     * the "silent hunger" half of D-063.
+     *
+     * <p><b>The worst hole is the hole the meal leaks through.</b> This reads
+     * {@link #worstDeficiency()} rather than a curated "metabolic cofactor" list: a curated
+     * list would be a second, unvalidated estimate of the same quantity, and it is already the
+     * number the panel's summary line reports, so one read means one number everywhere.
+     *
+     * <p><b>Macronutrients only.</b> The micronutrient credit in
+     * {@code NutritionEvents.addMicronutrients} is deliberately left unscaled: a body short of
+     * B1 has to be able to fix that by eating B1, and gating vitamins on vitamin deficiency
+     * would make the shortfall self-sealing. That also keeps D-008's no-spiral promise honest —
+     * the gate slows a refill, it never blocks eating and never empties a store the food was
+     * meant to fill.
+     *
+     * <p><b>{@code drag} comes in as an argument, not read from config here.</b> Same reason
+     * every other balance number in this package is passed in: this class must construct in a
+     * JUnit test with no Forge config context loaded. It is explicitly <b>not</b>
+     * {@code micronutrientSymptomStrength} — muting a presentation must not feed the body
+     * better (D-063), so the two are separate knobs with separate names.
+     *
+     * <p>The shape is D-010's: a derived factor, hard-bounded rather than open-ended, with the
+     * balance number supplied by config. What is gated is this project's <em>nutrient</em>
+     * intake path, not D-010's damage absorption — see D-063's amendment.
+     *
+     * @param drag what a fully depleted store costs, 0..1; {@code <= 0} disables the gate
+     * @return 1.0 for a body with nothing deficient, down to {@code 1 - drag} at worst
+     */
+    public double macroAbsorptionFactor(double drag) {
+        if (!(drag > 0)) return 1.0;
+        return Math.max(0.0, 1.0 - drag * worstDeficiency());
     }
 
     // --- NBT ---

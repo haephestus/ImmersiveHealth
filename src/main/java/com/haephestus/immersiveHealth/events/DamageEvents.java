@@ -7,6 +7,7 @@ import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.damage.DamageSourceClassifier;
 import com.haephestus.immersiveHealth.damage.HitLocationResolver;
+import com.haephestus.immersiveHealth.sim.Absorption;
 import com.haephestus.immersiveHealth.sim.BodyDamage;
 import com.haephestus.immersiveHealth.sim.DamageProfile;
 
@@ -61,20 +62,47 @@ public class DamageEvents {
         BodyRegion region = HitLocationResolver.resolve(player, source);
         DamageProfile profile = DamageSourceClassifier.classify(source, attacker);
 
-        BodyDamage.Result result = BodyDamage.apply(injury, region, amount, profile);
+        // Absorption comes off the hit BEFORE the region does — the reward for training the region,
+        // and the reason this lives here rather than inside BodyDamage. BodyDamage is the same path
+        // for tourniquet necrosis and starvation, and a trained body cannot soak up its own tissue
+        // dying for want of blood or food. Gated by enableMusculature; with it off nothing was ever
+        // trained, so every pool reads zero and this is a no-op either way.
+        float absorbed = IHConfig.ENABLE_MUSCULATURE.get()
+                ? Absorption.absorb(injury.get(region), amount)
+                : 0f;
+        float remaining = amount - absorbed;
+
+        if (remaining <= 0f) {
+            // The pool soaked the whole hit. Nothing about the region changed, so this must NOT
+            // reach BodyDamage: that would stamp the profile's wounds onto tissue the blow never
+            // opened and report wound exposure to the disease model for a hit that broke no skin.
+            // Vanilla still has to be cancelled or it would take the damage itself and leave the
+            // mirror disagreeing with a body that correctly took nothing.
+            event.setCanceled(true);
+            BodyMirror.syncAggregate(player, injury);
+            return;
+        }
+
+        BodyDamage.Result result = BodyDamage.apply(injury, region, remaining, profile);
 
         // The bridge to the disease model: the wound this hit just opened is the exposure a wound
         // infection can take hold from. Skipped for a lethal hit inside the call. The exposure is
         // built from the result, so it cannot disagree with the injury that was actually dealt.
         DiseaseEvents.exposeWound(player, result, profile);
 
-        if (result.isLethal()) {
-            // A vital region hit zero. Hand the kill back to vanilla so the death
-            // sequence — animation, drops, advancement, death message — is the real one
-            // rather than a hand-rolled imitation. Inflate the amount past whatever
-            // vanilla health currently reads so it cannot survive a hit that has already
-            // been accounted for in the body.
-            event.setAmount(Math.max(event.getAmount(), player.getHealth()) + 1f);
+        if (injury.isDead()) {
+            // A vital region is at zero. Injury#isDead is the authority on death — not this
+            // hit's transition and not vanilla health — so the decision is the body's own
+            // statement ("a vital region is empty") rather than "did this particular blow
+            // empty it". Hand the kill back to vanilla so the death sequence — animation,
+            // drops, advancement, death message — is the real one rather than a hand-rolled
+            // imitation.
+            //
+            // The amount comes from the body, never from player.getHealth(): the mirror is a
+            // presentation of the aggregate, and reading it back here would make vanilla health
+            // an input to the decision (D-001). syncAggregate below pins health to the
+            // aggregate, so one past the aggregate is always fatal.
+            event.setAmount(injury.getAggregateHealth() + 1f);
             BodyMirror.syncAggregate(player, injury);
             return; // deliberately NOT cancelled — vanilla must run to kill them
         }
