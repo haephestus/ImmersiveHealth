@@ -27,7 +27,7 @@ class MedicationTreatmentTest {
         assertEquals(TreatmentClass.ANTIBIOTIC,
                 MedicationType.BROAD_SPECTRUM_ANTIBIOTIC.treatmentClass());
         assertEquals(TreatmentClass.ANTIVIRAL, MedicationType.RIBAVIRIN.treatmentClass());
-        assertEquals(TreatmentClass.ANTIVIRAL, MedicationType.LAMIVUDINE.treatmentClass());
+        assertEquals(TreatmentClass.ANTIRETROVIRAL, MedicationType.LAMIVUDINE.treatmentClass());
         // The fester-blocker and radiation arms were one drug (potassium iodide), so there
         // is no separate Fester Blocker substance: those items deliver POTASSIUM_IODIDE,
         // which maps to RADIOPROTECTANT.
@@ -64,11 +64,12 @@ class MedicationTreatmentTest {
                     break;
                 }
             }
-            // Two deliberate exceptions, both declared with no cause listing them:
-            // SYMPTOMATIC exists so symptom relief has a name, and ANTIDOTE exists for the
+            // Three deliberate exceptions, all declared with no cause listing them:
+            // SYMPTOMATIC exists so symptom relief has a name, ANTIDOTE exists for the
             // diseases that no synthetic drug reaches (zombification declares it per-disease —
-            // a pathogen-derived antiserum is not a cause-wide answer).
-            if (kind != TreatmentClass.SYMPTOMATIC && kind != TreatmentClass.ANTIDOTE) {
+            // a pathogen-derived antiserum is not a cause-wide answer), and ANTIRETROVIRAL
+            // is reserved for future HIV treatment — no disease in the registry lists it yet.
+            if (kind != TreatmentClass.SYMPTOMATIC && kind != TreatmentClass.ANTIDOTE && kind != TreatmentClass.ANTIRETROVIRAL) {
                 assertTrue(answerable,
                         type + " maps to " + kind + ", which no cause can ever need");
             }

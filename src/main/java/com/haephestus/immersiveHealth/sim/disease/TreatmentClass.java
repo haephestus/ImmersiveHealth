@@ -18,6 +18,11 @@ public enum TreatmentClass {
     ANTIBIOTIC,
     /** Stalls viral replication. The answer to {@link Cause#VIRAL}. */
     ANTIVIRAL,
+    /** Suppresses retroviral replication. Reserved for the HIV family — lamivudine maps here,
+     * and no disease in the registry lists it yet (HIV itself is not modelled), so the
+     * antiretroviral pipeline cannot be diverted onto influenza, where ribavirin is the
+     * necessary medicine instead. */
+    ANTIRETROVIRAL,
     /** Kills parasites. The answer to {@link Cause#PARASITIC}. */
     ANTIPARASITIC,
     /** Replaces the store whose absence <em>is</em> the disease. The answer to nutritional deficiency. */

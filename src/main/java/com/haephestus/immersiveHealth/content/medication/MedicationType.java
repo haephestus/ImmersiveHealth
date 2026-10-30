@@ -16,7 +16,7 @@ public enum MedicationType {
     // =========================================================================
     BROAD_SPECTRUM_ANTIBIOTIC("Broad-Spectrum Antibiotic", 0xFF00CC66, Category.ANTIBIOTIC),
     RIBAVIRIN("Ribavirin", 0xFF00AA88, Category.ANTIVIRAL),
-    LAMIVUDINE("Lamivudine", 0xFF0088AA, Category.ANTIVIRAL),
+    LAMIVUDINE("Lamivudine", 0xFF0088AA, Category.ANTIRETROVIRAL),
     ZOMBICIDE_ANTISERUM("Zombicide Antiserum", 0xFFB98336, Category.VACCINE),
     METRONIDAZOLE("Metronidazole", 0xFFF4A7B9, Category.ANTIPARASITIC),
 
@@ -125,8 +125,8 @@ public enum MedicationType {
     ENERGY_METABOLISM("Energy Metabolism (B-Complex, Fe, Mg)", 0xFFFFAA88, Category.MULTIVITAMIN);
 
     public enum Category {
-        ANTIBIOTIC, ANTIVIRAL, ANALGESIC, ANTITUSSIVE, MUCOLYTIC, DECONGESTANT,
-        OPIOID, EMERGENCY, SEDATIVE, CNS_MODULATOR, COLD_RELIEF, RADIATION,
+        ANTIBIOTIC, ANTIVIRAL, ANTIRETROVIRAL, ANALGESIC, ANTITUSSIVE, MUCOLYTIC,
+        DECONGESTANT, OPIOID, EMERGENCY, SEDATIVE, CNS_MODULATOR, COLD_RELIEF, RADIATION,
         VITAMIN, MINERAL, MULTIVITAMIN, MULTIMINERAL, MULTIVITAMIN_MINERAL,
         /**
          * A biological prepared from or against a specific pathogen — the {@link
@@ -182,6 +182,7 @@ public enum MedicationType {
         return switch (category) {
             case ANTIBIOTIC -> TreatmentClass.ANTIBIOTIC;
             case ANTIVIRAL -> TreatmentClass.ANTIVIRAL;
+            case ANTIRETROVIRAL -> TreatmentClass.ANTIRETROVIRAL;
             case VACCINE -> TreatmentClass.ANTIDOTE;
             case ANTIPARASITIC -> TreatmentClass.ANTIPARASITIC;
             case RADIATION -> TreatmentClass.RADIOPROTECTANT;
