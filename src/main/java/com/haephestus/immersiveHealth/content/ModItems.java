@@ -393,8 +393,11 @@ public final class ModItems {
     public static final RegistryObject<Item> TARGETAGENT =
             geoMedication("targetagent", "oral", "oral", "oral", MedicationType.TARGET_AGENT, Form.ORAL_LIQUID);
     // Asset-complete medications (previously unregistered)
-    public static final RegistryObject<Item> ANALGESIC =
-            medication("analgesic", MedicationType.PARACETAMOL, Form.TABLET);
+    // Target-protein agent — the protoplasm pipeline's downstream drug.
+    // (The duplicate pill batch is gone: painkiller_pill and analgesic delivered the same
+    // PARACETAMOL tablet as two items, and antibiotic_capsule duplicated the antibiotics
+    // tablet — both were inventory clutter, so ibuprofen is now the mod's only analgesic
+    // and the broad-spectrum antibiotic has one oral form, the antibiotics tablet.
     // Albendazole antiparasitic: the ORAL liquid bottle. Four doses in the bottle (NBT),
     // then it drains into EMPTYMEDICINEBOTTLE — a bottle worth refilling, not trash.
     public static final RegistryObject<Item> METRONIDAZOLE_ORALLIQUIDBOTTLE =
@@ -439,10 +442,6 @@ public final class ModItems {
     public static final RegistryObject<Item> CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE =
             geoMedication("contaminated_adrenaline_highdosesyringe", "inject", "inject_adrenaline", null,
                     MedicationType.ADRENALINE, Form.SYRINGE);
-    public static final RegistryObject<Item> PAINKILLER_PILL =
-            medication("painkiller_pill", MedicationType.PARACETAMOL, Form.TABLET);
-    public static final RegistryObject<Item> ANTIBIOTIC_CAPSULE =
-            medication("antibiotic_capsule", MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.CAPSULE);
 
 
     // ---------------------------------------------------------------------

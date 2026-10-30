@@ -25,7 +25,6 @@ public enum MedicationType {
     // ANALGESICS / PAIN / FEVER
     // =========================================================================
     IBUPROFEN("Ibuprofen", 0xFFCC3333, Category.ANALGESIC),
-    PARACETAMOL("Paracetamol / Acetaminophen", 0xFFDD5555, Category.ANALGESIC),
     ASPIRIN("Aspirin", 0xFFEE7777, Category.ANALGESIC),
     NAPROXEN("Naproxen", 0xFFBB4444, Category.ANALGESIC),
     MORPHINE("Morphine", 0xFF880000, Category.OPIOID),

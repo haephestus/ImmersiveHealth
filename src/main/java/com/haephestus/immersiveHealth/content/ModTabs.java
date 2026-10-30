@@ -146,13 +146,11 @@ public final class ModTabs {
             ModItems.CONTAMINATED_MORPHINE_HIGHDOSESYRINGE.get(),
             ModItems.ADRENALINE_HIGHDOSESYRINGE.get(),
             ModItems.CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE.get(),
-            ModItems.ANALGESIC.get(),
-            ModItems.PAINKILLER_PILL.get(),
+            // Metronidazole: the antiparasitic course (oral liquid + high-dose syringe).
             ModItems.METRONIDAZOLE_ORALLIQUIDBOTTLE.get(),
             ModItems.METRONIDAZOLE_HIGHDOSESYRINGE.get(),
             ModItems.CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE.get(),
             ModItems.ANTIBIOTICS.get(),
-            ModItems.ANTIBIOTIC_CAPSULE.get(),
             // Cough suppression.
             ModItems.DEXTROMETHORPHAN.get(),
             ModItems.DEXTROMETHORPHANBOTTLE.get(),
