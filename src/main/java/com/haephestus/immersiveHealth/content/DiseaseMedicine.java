@@ -37,11 +37,12 @@ import java.util.Map;
  * registered but has no behaviour, so the board names the medicine the model wants without
  * claiming it can be used.
  *
- * <p><b>Two classes are deliberately unmapped.</b> {@code ANTIPARASITIC} and
- * {@code RADIOPROTECTANT} have no item in the mod yet; a disease needing one shows no medicine
- * rather than a wrong guess. {@code PARASITIC}, {@code NEOPLASTIC} and {@code ENVIRONMENTAL}
- * diseases are not in the shipped registry, so nothing reaches those arms today — mapped the
- * moment an item exists.
+ * <p><b>Two classes are deliberately unmapped today.</b> {@code ANTIPARASITIC} has no item,
+ * and {@code RADIOPROTECTANT} has no disease — potassium iodide (radiationbottle) and the
+ * fester-blocker syringes already deliver it, but no radiation-sickness disease lists it yet,
+ * so the board never screens the class. {@code PARASITIC}, {@code NEOPLASTIC} and
+ * {@code ENVIRONMENTAL} diseases are not in the shipped registry either; mapped the moment
+ * both an item and a disease exist.
  */
 public final class DiseaseMedicine {
 
@@ -56,6 +57,11 @@ public final class DiseaseMedicine {
         BY_CLASS.put(TreatmentClass.ANTIVIRAL, ModItems.RIBAVIRININJECTION);
         BY_CLASS.put(TreatmentClass.ANTIDOTE, ModItems.ZOMBICIDEANTISERUMSYRINGE);
         BY_CLASS.put(TreatmentClass.SURGICAL, ModItems.SURGICALINSTRUMENTS);
+        // Potassium iodide: the radioprotectant arm. It is a single drug that does two
+        // things — blocks radioactive iodine uptake (radiation) and swabs a wound to stop it
+        // festering (the fester-blocker syringes) — so the fester items and the radiation
+        // bottle share one substance and one class rather than two separate ones.
+        BY_CLASS.put(TreatmentClass.RADIOPROTECTANT, ModItems.RADIATIONBOTTLE);
         // No ANTISEPTIC entry: the tape prevents, it does not cure, and no cause lists the class —
         // so the board would never screen it. The map deliberately names no item for a class it
         // cannot offer as medicine, exactly as it has no NUTRITIONAL entry (no such item exists).

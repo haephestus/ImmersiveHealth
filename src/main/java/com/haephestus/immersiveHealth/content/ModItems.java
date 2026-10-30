@@ -273,7 +273,7 @@ public final class ModItems {
     public static final RegistryObject<Item> DEXTROMETHORPHAN =
             medication("dextromethorphan", MedicationType.DEXTROMETHORPHAN, Form.ORAL_LIQUID);
     public static final RegistryObject<Item> FESTERBLOCKERINJECTION =
-            medication("festerblockerinjection", null, Form.INJECTION);
+            medication("festerblockerinjection", MedicationType.POTASSIUM_IODIDE, Form.INJECTION);
     // Ibuprofen, one substance two roles (the LAMIVUDINE / LAMIVUDINEPOWDER pattern):
     // ibru is the powder stock and ibuprofen the taken pill, so the pair is not
     // two identical tablets. ibru's art is the amber powder heap (generator: ibru.png).
@@ -286,7 +286,7 @@ public final class ModItems {
     public static final RegistryObject<Item> MAOBPOWDER = medication("maobpowder", MedicationType.MAO_B_INHIBITOR, Form.POWDER);
     public static final RegistryObject<Item> PNEROUSSEDATIVE = medication("pneroussedative", null, Form.TABLET);
     public static final RegistryObject<Item> RADIATIONBOTTLE =
-            medication("radiationbottle", MedicationType.RADIATION_TREATMENT, Form.BOTTLE);
+            medication("radiationbottle", MedicationType.POTASSIUM_IODIDE, Form.BOTTLE);
     public static final RegistryObject<Item> REFRESHINGCANDY =
             medication("refreshingcandy", MedicationType.REFRESHING_CANDY, Form.TABLET);
     public static final RegistryObject<Item> RIBAVIRININJECTION =
@@ -332,7 +332,8 @@ public final class ModItems {
                     MedicationType.BROAD_SPECTRUM_ANTIBIOTIC, Form.SYRINGE);
     // (See the block comment above: no MedicationType yet, so this delivers nothing.)
     public static final RegistryObject<Item> CONTAMINATEDFESTERBLOCKERSPRINGE =
-            geoMedication("contaminatedfesterblockerspringe", "inject", "radiation2", null, null, Form.SYRINGE);
+            geoMedication("contaminatedfesterblockerspringe", "inject", "radiation2", null,
+                    MedicationType.POTASSIUM_IODIDE, Form.SYRINGE);
     // CONTAMINATED antiviral syringe (ribavirin) — one dose, same as the clean twin.
     public static final RegistryObject<Item> CONTAMINATEDRIBAVIRINSYRINGES =
             geoMedication("contaminatedribavirinsyringes", "inject", "inject2.5", null, MedicationType.RIBAVIRIN, Form.SYRINGE);
@@ -357,7 +358,8 @@ public final class ModItems {
     public static final RegistryObject<Item> DEXTROMETHORPHANBOTTLE =
             geoMedication("dextromethorphanbottle", "bottle", "bottle2", null, MedicationType.DEXTROMETHORPHAN, Form.BOTTLE);
     public static final RegistryObject<Item> FESTERBLOCKERSPRINGE =
-            geoMedication("festerblockerspringe", "inject", "radiation", null, null, Form.SYRINGE);
+            geoMedication("festerblockerspringe", "inject", "radiation", null,
+                    MedicationType.POTASSIUM_IODIDE, Form.SYRINGE);
     // THE DRAIN HUB: the empty variant every spent syringe/injection leaves behind
     // (see MedicationBehaviour.emptyVariant). Three consumers feed it or feed FROM it:
     // 1. sterile-refill — smelting `contaminatedsyringes` yields this (recipe

@@ -28,7 +28,10 @@ class MedicationTreatmentTest {
                 MedicationType.BROAD_SPECTRUM_ANTIBIOTIC.treatmentClass());
         assertEquals(TreatmentClass.ANTIVIRAL, MedicationType.RIBAVIRIN.treatmentClass());
         assertEquals(TreatmentClass.ANTIVIRAL, MedicationType.LAMIVUDINE.treatmentClass());
-        assertEquals(TreatmentClass.ANTIVIRAL, MedicationType.FESTER_BLOCKER.treatmentClass());
+        // The fester-blocker and radiation arms were one drug (potassium iodide), so there
+        // is no separate Fester Blocker substance: those items deliver POTASSIUM_IODIDE,
+        // which maps to RADIOPROTECTANT.
+        assertEquals(TreatmentClass.RADIOPROTECTANT, MedicationType.POTASSIUM_IODIDE.treatmentClass());
     }
 
     @Test

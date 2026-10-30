@@ -17,7 +17,6 @@ public enum MedicationType {
     BROAD_SPECTRUM_ANTIBIOTIC("Broad-Spectrum Antibiotic", 0xFF00CC66, Category.ANTIBIOTIC),
     RIBAVIRIN("Ribavirin", 0xFF00AA88, Category.ANTIVIRAL),
     LAMIVUDINE("Lamivudine", 0xFF0088AA, Category.ANTIVIRAL),
-    FESTER_BLOCKER("Fester Blocker", 0xFF8800CC, Category.ANTIVIRAL),
     ZOMBICIDE_ANTISERUM("Zombicide Antiserum", 0xFFB98336, Category.VACCINE),
     METRONIDAZOLE("Metronidazole", 0xFFF4A7B9, Category.ANTIPARASITIC),
 
@@ -73,7 +72,6 @@ public enum MedicationType {
     // =========================================================================
     // RADIATION / SPECIAL
     // =========================================================================
-    RADIATION_TREATMENT("Radiation Treatment (Prussian Blue)", 0xFFCC8800, Category.RADIATION),
     POTASSIUM_IODIDE("Potassium Iodide", 0xFF88AA00, Category.RADIATION),
     DTPA("DTPA (Chelation)", 0xFF66CC88, Category.RADIATION),
 
