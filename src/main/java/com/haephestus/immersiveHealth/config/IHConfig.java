@@ -48,6 +48,7 @@ public final class IHConfig {
     public static final ForgeConfigSpec.BooleanValue ALLOW_DAYTIME_SLEEP;
     public static final ForgeConfigSpec.IntValue SLEEP_THRESHOLD_TICKS;
     public static final ForgeConfigSpec.DoubleValue SLEEP_WAKE_ENDURANCE_BONUS;
+    public static final ForgeConfigSpec.DoubleValue SLEEP_HEAL_HP_PER_REGION;
 
     // --- tooltips (presentation only; the values themselves live in the datapack) ---
     public static final ForgeConfigSpec.BooleanValue SHOW_NUTRITION_TOOLTIPS;
@@ -280,6 +281,19 @@ public final class IHConfig {
                         "actually worth; Better Days nights earn most of their value per-tick instead.",
                         "Small next to the regen rates: it is a completion payment, not the main source.")
                 .defineInRange("sleepWakeEnduranceBonus", 10.0, 0.0, 1000.0);
+        SLEEP_HEAL_HP_PER_REGION = b.comment("HP restored per damaged region, once, when a full",
+                        "night of sleep completes. This is the overnight compression the wounds need:",
+                        "a skipped night runs no player ticks, so nothing else would advance, while",
+                        "the same night in bed awake would earn rate x ~600 s of passive repair.",
+                        "The default (3.0) is exactly that — 0.005 HP/s of healHpPerPass over a",
+                        "vanilla night — so sleeping is legitimate time passing, not a free second",
+                        "medicine system. Still a real repair pass: it spends protein the same way",
+                        "the awake passes do, is bounded by the recoverable deficit, and clears",
+                        "wounds only where it fills. Bone repair does not run here (its union is",
+                        "already a multi-day clock); this is flesh only. 0 disables.",
+                        "Naps (below sleepThresholdTicks, no completed night) get nothing, matching",
+                        "the fatigue trajectory: only a full night compresses days.")
+                .defineInRange("sleepHealHpPerRegion", 3.0, 0.0, 1000.0);
         ENABLE_TRAUMA = b.comment("Psychological trauma: accumulates on death, decays while you live well.",
                         "See features/psychological-trauma in the Steward vault for the full model.")
                 .define("enableTrauma", true);
@@ -858,8 +872,18 @@ public final class IHConfig {
 
         HEAL_INTERVAL_TICKS = b.comment("Ticks between repair passes (20 = once per second)")
                 .defineInRange("healIntervalTicks", 20, 1, 100000);
-        HEAL_HP_PER_PASS = b.comment("HP restored per repair pass, per damaged region")
-                .defineInRange("healHpPerPass", 0.05, 0.0, 1000.0);
+        HEAL_HP_PER_PASS = b.comment("HP restored per repair pass, per damaged region.",
+                        "CALIBRATION — this number is the difference between a bruise and a wound.",
+                        "At 0.005 HP/s a 12 HP chest takes ~40 real minutes (~2 game-days) to fill,",
+                        "which is the 'days, not minutes' pacing the clinical model promises and the",
+                        "same tier the fracture union already runs at. Bandaging stops the bleeding",
+                        "immediately — only the road back to 100% is slow. Sleep grants the ticks",
+                        "this rate would have earned overnight (sleepHealHpPerRegion), and the",
+                        "medications family is the lever for buying hours back at a cost.",
+                        "Protein economy recheck: 0.005 HP/s x 0.8 g/HP = 0.24 g/min, comfortably",
+                        "inside the 0.18 g/min idle drain of a fed player — the slow rate did not",
+                        "make full repair unaffordable, it made it unhurried.")
+                .defineInRange("healHpPerPass", 0.005, 0.0, 1000.0);
         PROTEIN_PER_HP = b.comment("Grams of protein charged per HP restored")
                 .defineInRange("proteinPerHp", 0.8, 0.0, 1000.0);
         ATROPHY_RECOVERY_PER_TICK = b.comment("Atrophy recovered per tick once muscle is no longer being catabolised",

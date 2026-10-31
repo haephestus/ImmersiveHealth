@@ -15,8 +15,14 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.FatigueProvider;
+import com.haephestus.immersiveHealth.capabilities.Injury;
+import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
 import com.haephestus.immersiveHealth.capabilities.KinesisCapabilityProvider;
+import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.capabilities.NutritionProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.events.BodyMirror;
+import com.haephestus.immersiveHealth.sim.TissueRepair;
 
 /**
  * SLEEP mechanics: allowing naps, and paying the recovery a REAL night is worth.
@@ -93,13 +99,36 @@ public class SleepEvents {
         // worth a lump on top of the per-tick accrual. Both are config-gated like the per-tick
         // paths so a server that disabled a system cannot be surprised by this handler.
         if (IHConfig.ENABLE_FATIGUE.get()) {
-            player.getCapability(FatigueProvider.FATIGUE).resolve()
+            player.getCapability(FatigueProvider.FATIGUE)
+                    .resolve()
                     .ifPresent(f -> f.setFatigue(0.0));
         }
         if (IHConfig.ENABLE_ENDURANCE.get()) {
             player.getCapability(KinesisCapabilityProvider.ENDURANCE).resolve()
                     .ifPresent(e -> e.setEndurance(
                             e.getEndurance() + IHConfig.SLEEP_WAKE_ENDURANCE_BONUS.get()));
+        }
+
+        // Overnight wound compression. Vanilla's night-skip runs no player ticks while it
+        // jumps the clock, so the flesh pools would otherwise stay frozen across the very
+        // hours that make "take days to heal" survivable. This pays one repair pass worth
+        // a night's passive rate (see sleepHealHpPerRegion) — through the same TissueRepair
+        // pass the awake path uses, so the protein bill, the recoverable-deficit bound and
+        // the wounds-clear-on-fill rule are all the real ones. Bone is deliberately not
+        // advanced here: its union is already a multi-day clock and one night should not
+        // cover a fracture, which is the whole reason splints and the consolidation
+        // slowdown exist.
+        if (IHConfig.ENABLE_INJURIES.get() && IHConfig.SLEEP_HEAL_HP_PER_REGION.get() > 0.0) {
+            Injury injury = player.getCapability(InjuryProvider.INJURY).orElse(null);
+            Nutrition nutrition = player.getCapability(NutritionProvider.NUTRITION).orElse(null);
+            if (injury != null && nutrition != null && !injury.isDead()) {
+                float healed = TissueRepair.healPass(injury, nutrition,
+                        IHConfig.SLEEP_HEAL_HP_PER_REGION.get().floatValue(),
+                        IHConfig.PROTEIN_PER_HP.get());
+                if (healed > 0f) {
+                    BodyMirror.syncAggregate(player, injury);
+                }
+            }
         }
     }
 

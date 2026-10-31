@@ -65,9 +65,12 @@ import com.haephestus.immersiveHealth.capabilities.Nutrition;
  *
  * <p><b>The number the balance pass reasons about is the product, not either rate.</b> At
  * the shipped defaults a full 20 HP body costs 20 x 0.8 = 16 g against a 120 g pool, so
- * 7.5 full repairs per pool; and repairing costs 0.04 g/pass = 2.4 g/min, which is 13x the
- * 0.18 g/min idle drain. Raising the heal rate without rechecking the pool depth produces
- * an unsurvivable economy, which is why both rates are config.
+ * 7.5 full repairs per pool; and repairing costs 0.004 g/pass = 0.24 g/min, which is
+ * comfortably inside the 0.18 g/min idle drain — the DAYS-pacing heal rate (see
+ * healHpPerPass in IHConfig) slowed the clock without pricing anyone out of it, but
+ * a wound now spends a real stretch of game time soft. Both rates stay config, and the
+ * sleep-once-per-night lump (sleepHealHpPerRegion) is the pass that stands in for the
+ * ticks a skipped night never ran.
  */
 public final class TissueRepair {
 
