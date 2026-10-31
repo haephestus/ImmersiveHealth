@@ -157,6 +157,9 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue DIRTY_WATER_SICKNESS_CHANCE;
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_SICKNESS_CHANCE;
     public static final ForgeConfigSpec.BooleanValue SHOW_THIRST_HUD;
+    public static final ForgeConfigSpec.BooleanValue SHOW_HEALTH_BAR;
+    public static final ForgeConfigSpec.BooleanValue SHOW_HUNGER_BAR;
+    public static final ForgeConfigSpec.BooleanValue SHOW_EXPERIENCE_HUD;
 
     // ---- injury / wound care ----
     public static final ForgeConfigSpec.DoubleValue INJURY_SYMPTOM_STRENGTH;
@@ -725,6 +728,30 @@ public final class IHConfig {
                         "reading rather than a drive. Turning this off does not disable the water",
                         "system; the body keeps draining and the symptoms keep applying.")
                 .define("showThirstHud", true);
+        SHOW_HEALTH_BAR = b.comment("Leave the vanilla HP bar visible on screen.",
+                        "Vanilla's bar sums the player's body health, scaled down by the Injury",
+                        "model; it is a snapshot and becomes stale the moment anything moves it.",
+                        "Turning this off gives the full Injury panel as the source of truth.",
+                        "Enabled by default: most players want to see the bar until the body heals;",
+                        "turning it off is a weight-loss, not a feature choice.")
+                .define("showHealthBar", true);
+        SHOW_HUNGER_BAR = b.comment("Leave the vanilla hunger bar visible on screen.",
+                        "Vanilla's bar is a separately stored ticker: it is worth many ticks of",
+                        "gameplay before it forces a meal, and losing it costs real fatigue in the",
+                        "kinesis system. Enabling lets the model's nutrition panel be the single",
+                        "feeding screen.",
+                        "The mod 'owns' hunger through the injury/wound model; turning off the",
+                        "bar does not disable food requirements, just decouples the presentation.")
+                .define("showHungerBar", true);
+        SHOW_EXPERIENCE_HUD = b.comment("Put the hydration bar in the experience slot, tint blue.",
+                        "Vanilla's experience bar at the bottom-right becomes the body's water",
+                        "reservoir: full = hydrated, empty = parched, blue-tinted fill. The fill",
+                        "direction is left-to-right (full = right end filled), matching how the",
+                        "vascular compartment reads upward from the surface.",
+                        "The thirst DRIVE still draws its own bar above the food bar if",
+                        "showThirstHud is on; both bars can coexist. Turn off either to restore",
+                        "the corresponding vanilla bar.")
+                .define("showExperienceHud", true);
         b.pop(); // thirst
 
         b.comment("Injury: what wounds cost while they bleed, and what mending a bone takes.",
