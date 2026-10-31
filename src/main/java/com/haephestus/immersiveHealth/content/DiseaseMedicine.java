@@ -65,6 +65,8 @@ public final class DiseaseMedicine {
         // No ANTISEPTIC entry: the tape prevents, it does not cure, and no cause lists the class —
         // so the board would never screen it. The map deliberately names no item for a class it
         // cannot offer as medicine, exactly as it has no NUTRITIONAL entry (no such item exists).
+        // Metronidazole (oral liquid) is the treatment for dysentery's parasitic form.
+        BY_CLASS.put(TreatmentClass.ANTIPARASITIC, ModItems.METRONIDAZOLE_ORALLIQUIDBOTTLE);
         BY_CLASS.put(TreatmentClass.SYMPTOMATIC, ModItems.IBUPROFEN);
     }
 

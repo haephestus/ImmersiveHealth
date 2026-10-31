@@ -1,5 +1,7 @@
 package com.haephestus.immersiveHealth.sim.disease.conditions;
 
+import java.util.Set;
+import com.haephestus.immersiveHealth.sim.disease.TreatmentClass;
 import com.haephestus.immersiveHealth.capabilities.BodyRegion;
 import com.haephestus.immersiveHealth.sim.disease.Cause;
 import com.haephestus.immersiveHealth.sim.disease.Exposure;
@@ -36,6 +38,13 @@ public final class Dysentery extends SeededDisease {
     @Override
     public String display() {
         return "Dysentery";
+    }
+
+    @Override
+    public Set<TreatmentClass> treatableBy() {
+        // Dysentery is bacterial, but the amoebic form (Entamoeba) is treated with metronidazole.
+        // Include both ANTIBIOTIC and ANTIPARASITIC to cover both forms.
+        return Set.of(TreatmentClass.ANTIBIOTIC, TreatmentClass.ANTIPARASITIC);
     }
 
     @Override

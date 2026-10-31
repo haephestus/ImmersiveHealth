@@ -73,16 +73,6 @@ public final class ModItems {
     }
 
     /**
-     * A {@link BlockItem} for a GeckoLib block, rendered from its geo model.
-     *
-     * <p>The geo/texture/animation names are read off the block rather than repeated here,
-     * so the item and the block can never disagree about which model they render. The
-     * animation file is keyed by geo name, matching the convention the block renderer and
-     * {@code IHGeoModel} already use.
-     *
-     * <p>See {@link IHGeoBlockGeoItem} for why these cannot use a static item model.
-     */
-    /**
      * Registers one of the staged items.
      *
      * <p>Plain {@link Item} with default properties and no behaviour. The name is
@@ -111,7 +101,7 @@ public final class ModItems {
      * Registers one of the staged items whose model is a geo model rather than a static
      * one — the syringes, bottles and instruments.
      *
-     * <p><p>{@code geo} and {@code texture} are separate because upstream ships one geo
+     * <p>{@code geo} and {@code texture} are separate because upstream ships one geo
      * <em>shape</em> per family but many texture variants: {@code geo/bottle.geo.json} with
      * {@code textures/item/bottle2..bottle7.png}, and likewise {@code inject} with
      * {@code inject2..inject8}, {@code oral} with {@code oral2}/{@code oral3}. Their item
@@ -128,6 +118,16 @@ public final class ModItems {
                 new Item.Properties(), geo, texture, animation, null));
     }
 
+    /**
+     * A {@link BlockItem} for a GeckoLib block, rendered from its geo model.
+     *
+     * <p>The geo/texture/animation names are read off the block rather than repeated here,
+     * so the item and the block can never disagree about which model they render. The
+     * animation file is keyed by geo name, matching the convention the block renderer and
+     * {@code IHGeoModel} already use.
+     *
+     * <p>See {@link IHGeoBlockGeoItem} for why these cannot use a static item model.
+     */
     private static RegistryObject<Item> geoItem(String name, Supplier<? extends IHGeoBlock> block) {
         return REGISTRY.register(name, () -> {
             IHGeoBlock geo = block.get();
@@ -298,6 +298,31 @@ public final class ModItems {
     // than an accidental grind-free cure.
     public static final RegistryObject<Item> ZOMBIEDFLESHPOWDER =
             medication("zombifiedfleshpowder", null, Form.POWDER);
+
+    // ---------------------------------------------------------------------
+    // SUPPLEMENTS: the nutritional family. Delivery credits micronutrient stores
+    // (MedicationBehaviour.deliver -> Supplements.credit) rather than running a disease
+    // Treatment. Tablets are static-model; injections are geo and share the `inject` shape.
+    //
+    // ASSETS NEEDED: item models + lang for every id below, plus
+    // textures/item/inject_multivitamin.png, inject_multimineral.png and
+    // inject_complete_supplement.png for the geo injections (a missing texture renders as the GeckoLib purple fallback).
+    // ---------------------------------------------------------------------
+    public static final RegistryObject<Item> MULTIVITAMIN_TABLET =
+            medication("multivitamin_tablet", MedicationType.MULTIVITAMIN, Form.TABLET);
+    public static final RegistryObject<Item> MULTIVITAMIN_INJECTION =
+            geoMedication("multivitamin_injection", "inject", "inject_multivitamin", null,
+                    MedicationType.MULTIVITAMIN, Form.INJECTION);
+    public static final RegistryObject<Item> MULTIMINERAL_TABLET =
+            medication("multimineral_tablet", MedicationType.MULTIMINERAL, Form.TABLET);
+    public static final RegistryObject<Item> MULTIMINERAL_INJECTION =
+            geoMedication("multimineral_injection", "inject", "inject_multimineral", null,
+                    MedicationType.MULTIMINERAL, Form.INJECTION);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_TABLET =
+            medication("complete_supplement_tablet", MedicationType.MULTIVITAMIN_MINERAL, Form.TABLET);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_INJECTION =
+            geoMedication("complete_supplement_injection", "inject", "inject_complete_supplement", null,
+                    MedicationType.MULTIVITAMIN_MINERAL, Form.INJECTION);
 
     // ------------------------------------------------------------------
     // IN-GAME: pre-filled syringes (one dose, then an empty syringe).

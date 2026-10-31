@@ -175,6 +175,14 @@ public final class ModTabs {
             // Refreshing candy — the treat pair.
             ModItems.REFRESHINGCANDY.get(),
             ModItems.REFRESHINGCANDYBOTTLE.get(),
+            // Supplements — the nutritional family (MedicationType.isSupplement()). Each
+            // supplement is a tablet plus an injection, grouped per compound.
+            ModItems.MULTIVITAMIN_TABLET.get(),
+            ModItems.MULTIVITAMIN_INJECTION.get(),
+            ModItems.MULTIMINERAL_TABLET.get(),
+            ModItems.MULTIMINERAL_INJECTION.get(),
+            ModItems.COMPLETE_SUPPLEMENT_TABLET.get(),
+            ModItems.COMPLETE_SUPPLEMENT_INJECTION.get(),
             // Generic containers — no specific substance.
             ModItems.ALCOHOL.get(),
             ModItems.EMPTYMEDICINEBOTTLE.get(),
