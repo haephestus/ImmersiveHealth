@@ -492,6 +492,7 @@
   "gui.immersivehealth.body.not_bleeding": "Not bleeding",
   "gui.immersivehealth.body.fractured": "Fractured bone",
   "gui.immersivehealth.body.splinted": "Splinted",
+  "gui.immersivehealth.body.bone_health": "Bone: %s / %s",
   "gui.immersivehealth.body.bone_intact": "Bone intact",
   "gui.immersivehealth.body.dressing": "Dressing: %s",
   "gui.immersivehealth.body.no_wounds": "No visible wounds",

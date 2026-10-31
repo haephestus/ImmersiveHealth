@@ -426,6 +426,16 @@ public class BodySenseScreen extends Screen {
         }
         ty += 12;
 
+        // The bone pool itself, then the state line that interprets it. Numbers first so the
+        // fracture/splint status reads against a figure, not against black: "splinted" is a plan
+        // of action, but 2.1 / 6.0 is what tells the player the leg was NOT at full bone when the
+        // splint went on, and watching the pool fill is what makes multi-day union legible.
+        boolean boneFull = limb.boneHealth() >= limb.boneMaxHealth() - 0.01f;
+        g.drawString(font, Component.translatable("gui.immersivehealth.body.bone_health",
+                String.format("%.1f", limb.boneHealth()), String.format("%.1f", limb.boneMaxHealth())),
+                tx, ty, boneFull ? TEXT_DIM : TEXT, false);
+        ty += 12;
+
         if (limb.splinted()) {
             g.drawString(font, Component.translatable("gui.immersivehealth.body.splinted"),
                     tx, ty, HEAL_GREEN, false);
