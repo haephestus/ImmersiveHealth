@@ -60,17 +60,6 @@ public final class BodyMirror {
 
         float scaled = injury.getAggregateHealth() / aggregateMax * player.getMaxHealth();
 
-        // TEMPORARY DIAGNOSTIC: remove once the death loop is found.
-        if (scaled <= 0f) {
-            ImmersiveHealth.LOGGER.warn(
-                    "[BodyMirror] writing health 0 for {}: aggMax={} agg={} dead={}",
-                    player.getName().getString(),
-                    aggregateMax,
-                    injury.getAggregateHealth(),
-                    injury.isDead(),
-                    new Throwable("who called syncAggregate"));
-        }
-
         if (Math.abs(player.getHealth() - scaled) > EPSILON) {
             player.setHealth(scaled);
         }
