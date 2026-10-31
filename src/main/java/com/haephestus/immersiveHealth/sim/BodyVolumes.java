@@ -76,6 +76,17 @@ public final class BodyVolumes {
     public static final double NOMINAL_TOTAL = VASCULAR_SETPOINT + TISSUE_SETPOINT;
 
     /**
+     * The fraction of nominal total water at or above which the transcapillary refill runs at
+     * the full configured shift rate. Below it the refill slows linearly with the water the
+     * body actually holds ({@link #redistribute}): a hemorrhage that has paid litres out of the
+     * tissue reservoir cannot re-arm plasma at full speed, and drinking back the deficit is
+     * what restores the full rate. Positioned so that ordinary play — which keeps the body inside a
+     * couple litres of nominal between drinks — never leaves the full-rate regime; only the
+     * deep-hemorrhage burn (and true dehydration) do.
+     */
+    public static final double REFILL_FULL_RATE_FRACTION = 0.95;
+
+    /**
      * Solute at rest. Equal to {@link #NOMINAL_TOTAL} by construction, so healthy plasma reads
      * osmolality exactly {@code 1.0}. The absolute unit is arbitrary; only the ratio matters.
      */
@@ -237,11 +248,24 @@ public final class BodyVolumes {
      * both conserved — internal redistribution changes <em>where</em> the water is, never how much
      * there is or how concentrated. If the vascular space is empty of a deficit the body cannot
      * fill (the tissue has run dry), it simply moves what is available; it never invents water.
+     *
+     * <p><b>The refill is priced by the body's water status.</b> A body at or above the full-rate
+     * fraction of its water refills at the full shift rate — that is the maintained regime the
+     * thirst loop keeps everyone inside, and a wound defended there reads as shock first, thirst
+     * second. Below it the shift slows linearly with what is left: a body that has paid out liters
+     * of interstitial fluid (a deep hemorrhage burn) refills its plasma slowly, and only real
+     * volume — drinking, after the bleed is stopped — brings the full-rate refill back. That is
+     * the difference between "bandage stops the dying" and "the body actually recovers":
+     * resuscitation is a volume you deliver, not a switch you flip. Rate-limited below
+     * {@link #REFILL_FULL_RATE_FRACTION}; never above it, so ordinary play is untouched.
      */
     public static State redistribute(State state, Tuning tuning) {
         double gap = VASCULAR_SETPOINT - state.vascular();
         if (gap > 0.0) {
-            double move = Math.min(gap, Math.min(tuning.shiftRatePerTick(), state.tissue()));
+            double afford = Math.min(1.0,
+                    state.total() / (NOMINAL_TOTAL * REFILL_FULL_RATE_FRACTION));
+            double move = Math.min(gap,
+                    Math.min(tuning.shiftRatePerTick() * afford, state.tissue()));
             return new State(state.vascular() + move, state.tissue() - move, state.solute());
         }
         if (gap < 0.0) {

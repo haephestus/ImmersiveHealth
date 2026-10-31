@@ -100,6 +100,49 @@ class BodyVolumesTest {
                 "a wound is still an emergency a tick after it opens");
     }
 
+    // ---- the refill is priced by the body's water status (the resuscitation rule) ------------
+
+    @Test
+    void aShortBodyRefillsPlasmaSlowly() {
+        // A deep hemorrhage burn: 14 L of body water gone, tissue paid out defending.
+        // That body is below the full-rate fraction, so redistribution slows with what is
+        // left — resuscitation is a volume you deliver, not a switch you flip.
+        BodyVolumes.State burnt = BodyVolumes.removeIsotonic(BodyVolumes.nominal(), 14.0);
+        assertEquals(28.0, burnt.total(), 1e-9, "the burn this test simulates");
+        BodyVolumes.State oneTick = BodyVolumes.redistribute(burnt, TUNING);
+        double expected = TUNING.shiftRatePerTick() * (28.0 / BodyVolumes.NOMINAL_TOTAL
+                / BodyVolumes.REFILL_FULL_RATE_FRACTION);
+        assertEquals(burnt.vascular() + expected, oneTick.vascular(), 1e-9,
+                "the deficit refills at the throttled rate");
+        assertTrue(oneTick.vascular() - burnt.vascular() < TUNING.shiftRatePerTick(),
+                "throttled refill is strictly slower than the maintained-regime refill");
+    }
+
+    @Test
+    void aShortBodyStillClimbsOutOfShockEventually() {
+        // Slower, never stuck: the throttle prices the speed, it does not refuse the move.
+        // The body never reaches its former tissue setpoint — the water that bled out is
+        // gone — but the vascular space returns to its own setpoint (if slowly), so the
+        // shock ladder retreats as the player drinks, at the pace the body can afford.
+        BodyVolumes.State burnt = BodyVolumes.removeIsotonic(BodyVolumes.nominal(), 14.0);
+        BodyVolumes.State recovered = run(burnt, 0.0, 1500);
+        assertEquals(5.0, recovered.vascular(), 1e-9, "the plasma volume is re-armed");
+        assertEquals(23.0, recovered.tissue(), 1e-9, "at the reservoir's expense — it stays paid out");
+        assertEquals(28.0, recovered.total(), 1e-9, "redistribution creates nothing");
+    }
+
+    @Test
+    void theKneeLeavesTheMaintainedRegimeUntouched() {
+        // A body sitting exactly at the fraction boundary still refills at full rate: the
+        // throttle is water the body is SHORT of, not a tax on having any. The existing
+        // rate-limit test (total 41) pins the same property one litre in.
+        BodyVolumes.State atTheKnee = BodyVolumes.removeIsotonic(BodyVolumes.nominal(),
+                BodyVolumes.NOMINAL_TOTAL * (1.0 - BodyVolumes.REFILL_FULL_RATE_FRACTION));
+        BodyVolumes.State oneTick = BodyVolumes.redistribute(atTheKnee, TUNING);
+        assertEquals(atTheKnee.vascular() + TUNING.shiftRatePerTick(), oneTick.vascular(), 1e-9,
+                "full rate at the knee: ordinary play is not throttled");
+    }
+
     @Test
     void redistributionConservesWaterAndSolute() {
         BodyVolumes.State before = BodyVolumes.removeIsotonic(BodyVolumes.nominal(), 1.0);
