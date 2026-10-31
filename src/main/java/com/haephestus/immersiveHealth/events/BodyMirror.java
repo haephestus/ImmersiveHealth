@@ -1,5 +1,6 @@
 package com.haephestus.immersiveHealth.events;
 
+import com.haephestus.immersiveHealth.ImmersiveHealth;
 import com.haephestus.immersiveHealth.capabilities.Injury;
 
 import net.minecraft.world.entity.player.Player;
@@ -42,12 +43,34 @@ public final class BodyMirror {
      * bar caps below full, which is intended. {@code setHealth} clamps to max on its own,
      * and the comparison guard avoids a redundant assignment every tick (which would
      * otherwise retrigger attribute-change side effects on the client sync).
+     *
+     * <p><b>Uninitialised body guard.</b> An aggregate max of zero or less means the injury
+     * data is missing or mis-sized, not that the body is dead. Writing 0 health in that case
+     * would kill the player on every respawn, so the mirror leaves vanilla health alone.
      */
     public static void syncAggregate(Player player, Injury injury) {
         float aggregateMax = injury.getAggregateMaxHealth();
-        float scaled = aggregateMax <= 0f
-                ? 0f
-                : injury.getAggregateHealth() / aggregateMax * player.getMaxHealth();
+
+        if (aggregateMax <= 0f) {
+            ImmersiveHealth.LOGGER.warn(
+                    "[BodyMirror] aggregateMax={} for {}; skipping mirror write (injury not initialised?)",
+                    aggregateMax, player.getName().getString());
+            return;
+        }
+
+        float scaled = injury.getAggregateHealth() / aggregateMax * player.getMaxHealth();
+
+        // TEMPORARY DIAGNOSTIC: remove once the death loop is found.
+        if (scaled <= 0f) {
+            ImmersiveHealth.LOGGER.warn(
+                    "[BodyMirror] writing health 0 for {}: aggMax={} agg={} dead={}",
+                    player.getName().getString(),
+                    aggregateMax,
+                    injury.getAggregateHealth(),
+                    injury.isDead(),
+                    new Throwable("who called syncAggregate"));
+        }
+
         if (Math.abs(player.getHealth() - scaled) > EPSILON) {
             player.setHealth(scaled);
         }

@@ -102,7 +102,6 @@ public class DamageEvents {
             // presentation of the aggregate, and reading it back here would make vanilla health
             // an input to the decision (D-001). syncAggregate below pins health to the
             // aggregate, so one past the aggregate is always fatal.
-            event.setAmount(injury.getAggregateHealth() + 1f);
             BodyMirror.syncAggregate(player, injury);
             return; // deliberately NOT cancelled — vanilla must run to kill them
         }
