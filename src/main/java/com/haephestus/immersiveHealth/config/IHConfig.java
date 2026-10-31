@@ -124,6 +124,7 @@ public final class IHConfig {
     public static final ForgeConfigSpec.DoubleValue HYDRATION_SHIFT_RATE;
     public static final ForgeConfigSpec.DoubleValue HYDRATION_DIURESIS_RATE;
     public static final ForgeConfigSpec.DoubleValue OPEN_WATER_HYDRATION;
+    public static final ForgeConfigSpec.DoubleValue GUT_ABSORPTION_LITRES_PER_TICK;
     public static final ForgeConfigSpec.DoubleValue SYMPTOM_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue CONFUSION_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue MICRONUTRIENT_SYMPTOM_STRENGTH;
@@ -610,6 +611,18 @@ public final class IHConfig {
                         "right-click). 100 units is a full nominal body (~42 L), so a default sip is",
                         "a small top-up rather than a meal.")
                 .defineInRange("openWaterHydration", 8.0, 0.0, 1000.0);
+        GUT_ABSORPTION_LITRES_PER_TICK = b.comment("How fast the gut empties into the body,",
+                        "litres per tick. Drinks bank in the gut (Thirst gutWater) and are fed to",
+                        "the compartments at this rate, so a drink's relief spreads over minutes",
+                        "instead of the whole bottle arriving in the vascular space in one tick.",
+                        "The default 0.001 is 1.2 L/min: an open-water sip (~3.4 L) processes over",
+                        "~3 minutes, a full water bottle (30 units = 12.6 L) over ~10. There is no",
+                        "stomach cap and no overflow loss — drink sizes are convenience",
+                        "abstractions, and taxing them by volume would silently reshape the item",
+                        "economy; pacing is the lever.",
+                        "0 disables absorption (the gut holds everything, nothing reaches the",
+                        "body) — a debugging gate, not a balance setting.")
+                .defineInRange("gutAbsorptionLitresPerTick", 0.001, 0.0, 1000.0);
         SYMPTOM_STRENGTH = b.comment("How strongly dehydration symptoms express themselves.",
                         "0.0 disables the symptom effects entirely — the body still dehydrates and",
                         "still reads 'SEVERELY DEHYDRATED' on the panel, you just stop feeling sick.",

@@ -11,9 +11,13 @@ import com.haephestus.immersiveHealth.capabilities.Thirst;
  *
  * <h2>What changed from the two-pool model</h2>
  * D-050 tracked a fast "thirst" pool that produced immediate relief; D-051 folds that into the
- * <b>vascular</b> compartment, because intake already lands there first (see
- * {@link BodyVolumes#drink}). There is no second pool to temper the drive. The drive is now read
- * straight off the body:
+ * <b>vascular</b> compartment, because absorption already lands there first (see
+ * {@link BodyVolumes#drink}). The gut buffer added later sits <em>in front of</em> the body:
+ * {@link #drink} banks intake there and {@link #tick} feeds it in at a fixed rate, so the
+ * vascular space no longer receives a whole drink in one tick — but it is still the first
+ * compartment anything absorbed reaches. There is no second pool to temper the drive. The drive
+ * is read straight off the body, excluding the gut, because a full stomach is not a hydrated
+ * body:
  *
  * <ul>
  *   <li><b>Dehydration</b> — total body water below nominal. Slow, homeostatic (below).</li>
@@ -200,10 +204,19 @@ public final class Hydration {
     // ---- the tick -------------------------------------------------------------------------
 
     /**
-     * Applies a plain-water drink, in legacy 0..100 units. Pure water carries no solute, so it
-     * dilutes the body and the excess is excreted by dilute diuresis over the following ticks —
-     * exactly what {@link BodyVolumes#correctDilution} exists for. A drink with its own
-     * electrolytes is {@link #drink(Thirst, double, double) the other overload}.
+     * Applies a plain-water drink, in legacy 0..100 units. The water does <b>not</b> land in the
+     * body: it banks in the gut, and {@link #tick(Thirst, Activity, double, BodyVolumes.Tuning,
+     * double)} feeds it into the compartments at the configured absorption rate. This is what
+     * makes a drink "felt as it absorbs" — the relief spreads over minutes — instead of the old
+     * whole-bottle teleport into the vascular space. There is no volume cap and no overflow loss:
+     * the shipped drink amounts are convenience abstractions (a 30-unit bottle is ~12.6 L), so
+     * losing the excess would silently reshape the item economy. A large drink simply takes
+     * longer to process.
+     *
+     * <p>Pure water carries no solute, so what arrives dilutes the body and the excess is
+     * excreted by dilute diuresis over the following ticks — exactly what
+     * {@link BodyVolumes#correctDilution} exists for. A drink with its own electrolytes is
+     * {@link #drink(Thirst, double, double) the other overload}.
      */
     public static void drink(Thirst thirst, double amountUnits) {
         drink(thirst, amountUnits, 0.0);
@@ -213,32 +226,56 @@ public final class Hydration {
      * Applies a drink that carries its own osmotic load, in legacy 0..100 units of water plus a
      * solute contribution in {@link BodyVolumes} units.
      *
-     * <p>The water still lands in the vascular space first — that is the immediate relief — but
-     * because it arrives with solute it does not dilute, so the body keeps it instead of dumping
-     * it. This is the "absorption is osmolality-driven" half of the hydration spec: a drink whose
-     * electrolytes hold its water is retained, and one that does not is excreted. The load is
-     * computed from the drink's composition by {@link Electrolytes#soluteUnits}; the caller passes
-     * only water for a plain drink.
+     * <p>Both land in {@link Thirst#setGut the gut}, not the body — see the one-argument
+     * overload for why. The solute travels <em>with</em> the water rather than ahead of it: when
+     * absorption moves a fraction of the gut water, that same fraction of solute moves with it,
+     * so what the body receives keeps the drink's composition. This is the "absorption is
+     * osmolality-driven" half of the hydration spec: a drink whose electrolytes hold its water is
+     * retained, and one that does not is excreted. The load is computed from the drink's
+     * composition by {@link Electrolytes#soluteUnits}; the caller passes only water for a plain
+     * drink.
      */
     public static void drink(Thirst thirst, double amountUnits, double soluteUnits) {
-        thirst.setState(BodyVolumes.drink(thirst.state(), unitsToLitres(amountUnits),
-                Math.max(0.0, soluteUnits)));
+        double amount = Math.max(0.0, amountUnits);
+        // Everything stacks: a queue, not a mixer — two drinks drunk back to back keep both
+        // their waters, and the proportional-solute bookkeeping below guarantees the gut's
+        // concentration only ever changes by drinks arriving or absorption leaving, never by
+        // aggregation splicing two different drinks' loads together.
+        thirst.setGut(thirst.getGutWater() + unitsToLitres(amount),
+                thirst.getGutSolute() + Math.max(0.0, soluteUnits));
     }
 
     /**
      * Advances the body one tick and returns the symptom to express.
      *
-     * <p>The loss is computed from the body's current total water (a fuller body loses more), then
-     * {@link BodyVolumes#tick} runs the physiology: insensible water loss (which concentrates),
-     * redistribution toward the vascular setpoint, then the kidney's corrections. The symptom is
-     * read from the resulting state, so a drink taken earlier is felt as it redistributes.
+     * <p>First the gut feeds: up to {@code gutAbsorptionLitresPerTick} litres of its contents
+     * (with the solute dissolved in them) enter the body through the same door a drink used to
+     * use, {@link BodyVolumes#drink} — so absorption dilutes and redistributes exactly like a
+     * slow drink rather than creating a second, parallel intake pathway with its own rules.
+     * Then the loss is computed from the body's now-current total water (a fuller body loses
+     * more), and {@link BodyVolumes#tick} runs the physiology: insensible water loss (which
+     * concentrates), redistribution toward the vascular setpoint, then the kidney's corrections.
+     * The symptom is read from the resulting state, so a drink taken a minute ago is still
+     * arriving and is felt as it redistributes.
      *
-     * @param drainUnitsPerTick loss in legacy units, before the activity multiplier
-     * @param tuning            the compartment rates; see {@link BodyVolumes.Tuning}
+     * @param drainUnitsPerTick          loss in legacy units, before the activity multiplier
+     * @param tuning                     the compartment rates; see {@link BodyVolumes.Tuning}
+     * @param gutAbsorptionLitresPerTick how fast the gut empties into the body; 0 leaves the gut
+     *                                   untouched (the degenerate "never absorbs" gate)
      */
     public static Symptom tick(Thirst thirst, Activity activity, double drainUnitsPerTick,
-                               BodyVolumes.Tuning tuning) {
+                               BodyVolumes.Tuning tuning, double gutAbsorptionLitresPerTick) {
         BodyVolumes.State state = thirst.state();
+        double gutWater = thirst.getGutWater();
+        if (gutWater > 0.0) {
+            double moved = Math.min(gutWater, Math.max(0.0, gutAbsorptionLitresPerTick));
+            // The site-the-drink's-own-concentration rule: absorbing a fraction of the water
+            // carries that fraction of the solute, so the fluid the body receives keeps the
+            // gut's composition. A trace residue is clamped by setGut, not trusted to cancel.
+            double concentration = thirst.getGutSolute() / gutWater;
+            state = BodyVolumes.drink(state, moved, moved * concentration);
+            thirst.setGut(gutWater - moved, thirst.getGutSolute() - moved * concentration);
+        }
         double fraction = fraction(state.total(), BodyVolumes.NOMINAL_TOTAL);
         double lossLitres = unitsToLitres(hydrationDrain(fraction, activity, drainUnitsPerTick));
         BodyVolumes.State next = BodyVolumes.tick(state, lossLitres, tuning);

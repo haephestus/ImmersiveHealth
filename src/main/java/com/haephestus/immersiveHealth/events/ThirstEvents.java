@@ -104,7 +104,12 @@ public class ThirstEvents {
             Hydration.Symptom symptom = Hydration.tick(thirst, activity, baseDrain,
                     new BodyVolumes.Tuning(
                             IHConfig.HYDRATION_SHIFT_RATE.get(),
-                            IHConfig.HYDRATION_DIURESIS_RATE.get()));
+                            IHConfig.HYDRATION_DIURESIS_RATE.get()),
+                    // The gut feeds on the same cadence as the drain, so a drink's relief and the
+                    // body's loss are two halves of the same tick. Nothing special-cases sleep:
+                    // a sleeping player's gut drains overnight, which is the honest behaviour —
+                    // the body processes what was drunk before bed even though the clock skips.
+                    IHConfig.GUT_ABSORPTION_LITRES_PER_TICK.get());
 
             express(symptom, player);
             syncToClient(player, thirst, symptom);

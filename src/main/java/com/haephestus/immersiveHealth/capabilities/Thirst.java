@@ -36,7 +36,32 @@ public class Thirst implements INBTSerializable<CompoundTag> {
     /** Osmotic load, normalised so a healthy body reads osmolality 1.0. */
     private double solute = BodyVolumes.NOMINAL_SOLUTE;
 
-    /** A fresh, healthy body: isotonic, fully perfused. */
+    /**
+     * Water sitting in the gut awaiting absorption, litres. <b>Not body water</b> — it is on its
+     * way in, and every read of total body water, fraction, signals and symptoms deliberately
+     * excludes it, because a full stomach is not a hydrated body. {@code Hydration.drink} banks
+     * here and {@code Hydration.tick} feeds it into the compartments at the configured
+     * absorption rate, so a drink is felt as it is absorbed rather than teleporting into the
+     * vascular space whole.
+     *
+     * <p>It holds whatever a drink delivered — no volume cap, no overflow loss. The shipped
+     * drink sizes (a 30-unit water bottle is ~12.6 L) are convenience abstractions, so a
+     * physiological stomach cap would silently tax the default item economy into the ground and
+     * a cap with instant bypass would keep exactly the spike this buffer exists to remove.
+     * Pacing is the lever; a large drink simply takes longer to process.
+     */
+    private double gutWater = 0.0;
+
+    /**
+     * Solute dissolved in {@link #gutWater}, in {@link BodyVolumes} units. It is stored as an
+     * absolute amount rather than a concentration so that
+     * {@code solute = gutConcentration × gutWater} stays exact while the water drains, and it
+     * travels with the water that carries it: when a fraction of the gut water is absorbed, the
+     * same fraction of the solute goes with it.
+     */
+    private double gutSolute = 0.0;
+
+    /** A fresh, healthy body: isotonic, fully perfused, empty stomach. */
     public Thirst() {}
 
     /** The immutable value the pure model operates on. */
@@ -61,6 +86,24 @@ public class Thirst implements INBTSerializable<CompoundTag> {
 
     public double getSolute() {
         return solute;
+    }
+
+    public double getGutWater() {
+        return gutWater;
+    }
+
+    public double getGutSolute() {
+        return gutSolute;
+    }
+
+    /**
+     * Replaces the gut contents. The single mutation point for the gut, mirroring
+     * {@link #setState}: Hydration computes the next values and writes them whole, so the water
+     * and its dissolved solute cannot drift apart.
+     */
+    public void setGut(double water, double soluteUnits) {
+        this.gutWater = Math.max(0.0, water);
+        this.gutSolute = Math.max(0.0, soluteUnits);
     }
 
     /** Total body water, litres. */
@@ -92,17 +135,27 @@ public class Thirst implements INBTSerializable<CompoundTag> {
      * {@code CapabilityEvents} already got this wrong once with the old two pools: it copied only
      * the value it knew about, so a new field would have silently reset on respawn. The three
      * move together, so they are copied together.
+     *
+     * <p>The gut is the deliberate exception, and it is a decision, not the same oversight: the
+     * body being cloned <em>is</em> the dead one, and its stomach contents die with it. The
+     * respawn top-up in {@code CapabilityEvents} restores the compartments directly, so gut
+     * carry-over would only hand a fresh body a free drink — and "you died, the stomach goes"
+     * matches how the capability treats everything else the corpse owned.
      */
     public void copyFrom(Thirst other) {
         this.vascular = other.vascular;
         this.tissue = other.tissue;
         this.solute = other.solute;
+        this.gutWater = 0.0;
+        this.gutSolute = 0.0;
     }
 
     public void saveNBTData(CompoundTag tag) {
         tag.putDouble("vascular", vascular);
         tag.putDouble("tissue", tissue);
         tag.putDouble("solute", solute);
+        tag.putDouble("gutWater", gutWater);
+        tag.putDouble("gutSolute", gutSolute);
     }
 
     /**
@@ -128,6 +181,11 @@ public class Thirst implements INBTSerializable<CompoundTag> {
             this.tissue = BodyVolumes.TISSUE_SETPOINT;
             this.solute = BodyVolumes.NOMINAL_SOLUTE;
         }
+        // The gut keys are independent of the compartment scheme: legacy saves simply read as
+        // having an empty stomach. Solute without water cannot sit in the gut, so an empty
+        // stomach drops any residue with it.
+        this.gutWater = Math.max(0.0, tag.getDouble("gutWater"));
+        this.gutSolute = this.gutWater > 0 ? Math.max(0.0, tag.getDouble("gutSolute")) : 0.0;
         // Guard against a hand-edited or truncated tag producing an invalid state.
         this.setState(new BodyVolumes.State(
                 Math.max(0.0, this.vascular), Math.max(0.0, this.tissue), Math.max(0.0, this.solute)));

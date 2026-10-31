@@ -82,10 +82,21 @@ class ElectrolytesTest {
 
     // ---- the behavioural difference the model exposes ---------------------------------------
 
+    /**
+     * Feeds the entire gut into the body in one tick. These tests are about the <em>chemistry</em>
+     * of what arrives (dilution, retention, excretion), not the pacing of the delivery — pacing is
+     * pinned in {@link HydrationTest}. Driving it one-shot keeps the subject clean: same
+     * {@code BodyVolumes.drink} entry point the per-tick absorption uses, without waiting ticks.
+     */
+    private static void absorbAll(Thirst t) {
+        Hydration.tick(t, Hydration.Activity.RESTING, 0.0, TUNING, t.getGutWater());
+    }
+
     @Test
     void plainWaterDilutesTheBody() {
         Thirst t = new Thirst();
-        Hydration.drink(t, 30.0, 0.0); // 12.6 L of pure water
+        Hydration.drink(t, 30.0, 0.0); // 12.6 L of pure water, banked in the gut
+        absorbAll(t);
         assertTrue(BodyVolumes.osmolality(t.state()) < BodyVolumes.NOMINAL_OSMOLALITY,
                 "pure water has no solute, so it lowers osmolality");
     }
@@ -99,6 +110,8 @@ class ElectrolytesTest {
         // large, and that is exactly the scale caveat recorded on Electrolytes.
         Hydration.drink(plain, 30.0, 0.0);
         Hydration.drink(ors, 30.0, Hydration.unitsToLitres(30.0));
+        absorbAll(plain);
+        absorbAll(ors);
         assertTrue(BodyVolumes.osmolality(ors.state()) > BodyVolumes.osmolality(plain.state()),
                 "the electrolyte drink must concentrate relative to plain water");
         assertEquals(BodyVolumes.NOMINAL_OSMOLALITY, BodyVolumes.osmolality(ors.state()), 1e-9,
@@ -116,6 +129,8 @@ class ElectrolytesTest {
         Thirst ors = new Thirst();
         Hydration.drink(plain, units, 0.0);
         Hydration.drink(ors, units, Hydration.unitsToLitres(units));
+        absorbAll(plain);
+        absorbAll(ors);
 
         for (int i = 0; i < 6_000; i++) {
             plain.setState(BodyVolumes.tick(plain.state(), 0.0, TUNING));

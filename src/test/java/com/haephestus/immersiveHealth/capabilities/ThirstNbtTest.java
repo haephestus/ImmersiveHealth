@@ -123,4 +123,63 @@ class ThirstNbtTest {
         assertEquals(0.0, loaded.getTissue(), EPS);
         assertEquals(0.0, loaded.getSolute(), EPS);
     }
+
+    @Test
+    @DisplayName("the gut contents persist with the body")
+    void gutContentsRoundTrip() {
+        // In progress: a player logs out mid-absorption, logs back in — the stomach keeps its
+        // contents and keeps feeding, instead of either dumping it into the body at once or
+        // silently losing the drink.
+        Thirst t = new Thirst();
+        t.setGut(1.7, 0.9);
+        Thirst restored = roundTrip(t);
+        assertEquals(1.7, restored.getGutWater(), EPS, "gut water");
+        assertEquals(0.9, restored.getGutSolute(), EPS, "gut solute");
+        assertSameCompartments(new Thirst(), restored);
+    }
+
+    @Test
+    @DisplayName("a legacy two-pool save loads with an empty gut")
+    void legacySaveHasAnEmptyGut() {
+        CompoundTag legacy = new CompoundTag();
+        legacy.putDouble("hydration", 50.0);
+
+        Thirst loaded = new Thirst();
+        loaded.loadNBTData(legacy);
+
+        assertEquals(0.0, loaded.getGutWater(), EPS,
+                "the migration must not invent stomach contents");
+        assertEquals(0.0, loaded.getGutSolute(), EPS);
+    }
+
+    @Test
+    @DisplayName("solute without water cannot survive a load")
+    void gutSoluteWithoutWaterDropsToZero() {
+        // A solute residue with no water carrying it is not a state this model permits; rather
+        // than trusting every writer to keep the pairing, the load asserts it.
+        CompoundTag tag = new Thirst().serializeNBT();
+        tag.putDouble("gutWater", 0.0);
+        tag.putDouble("gutSolute", 0.9);
+
+        Thirst loaded = new Thirst();
+        loaded.loadNBTData(tag);
+
+        assertEquals(0.0, loaded.getGutWater(), EPS);
+        assertEquals(0.0, loaded.getGutSolute(), EPS);
+    }
+
+    @Test
+    @DisplayName("copyFrom discards the gut: the corpse's stomach dies with it")
+    void copyFromDropsTheGut() {
+        // The intentional opposite of the compartments, which DO copy. The respawn top-up in
+        // CapabilityEvents restores body water directly, so a carried-over gut would only hand
+        // the fresh body a free drink — and dying drops the rest of what you carried anyway.
+        Thirst dead = new Thirst();
+        dead.setGut(2.0, 1.0);
+        Thirst respawned = new Thirst();
+        respawned.copyFrom(dead);
+        assertEquals(0.0, respawned.getGutWater(), EPS, "no free drink from the corpse");
+        assertEquals(0.0, respawned.getGutSolute(), EPS);
+        assertSameCompartments(dead, respawned);
+    }
 }

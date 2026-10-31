@@ -36,11 +36,20 @@ class HydrationTest {
         return run(t, activity, ticks, BASE_DRAIN);
     }
 
-    /** Runs {@code ticks} ticks with an explicit drain. Pass 0 to freeze the body's water. */
     private static Thirst run(Thirst t, Hydration.Activity activity, int ticks,
                               double drainPerTick) {
+        return run(t, activity, ticks, drainPerTick, 0.0);
+    }
+
+    /**
+     * Runs {@code ticks} ticks with an explicit drain. Pass 0 to freeze the body's water. The
+     * gut absorption rate is explicit: 0 keeps the gut frozen, which is what the drain-focused
+     * tests want — a gut is always empty in them until one is deliberately filled.
+     */
+    private static Thirst run(Thirst t, Hydration.Activity activity, int ticks,
+                              double drainPerTick, double absorptionPerTick) {
         for (int i = 0; i < ticks; i++) {
-            Hydration.tick(t, activity, drainPerTick, TUNING);
+            Hydration.tick(t, activity, drainPerTick, TUNING, absorptionPerTick);
         }
         return t;
     }
@@ -171,14 +180,68 @@ class HydrationTest {
     }
 
     @Test
-    void drinkingEasesTheDriveAndRaisesTotalWater() {
+    void aDrinkBanksInTheGutAndDoesNotMoveTheBodyYet() {
+        // The whole point of the gut buffer: the old path teleported a drink into the vascular
+        // space in the tick it was swallowed, so chugging a canteen was an instant shock cure.
         Thirst t = at(4.0, 20.0, 24.0);
-        double before = Hydration.driveFraction(t.signals());
-        double waterBefore = t.getTotalWater();
+        double before = t.getTotalWater();
         Hydration.drink(t, 20.0); // legacy units; ~8.4 L
-        assertTrue(t.getTotalWater() > waterBefore, "a drink adds water to the body");
-        assertTrue(Hydration.driveFraction(t.signals()) < before,
-                "and eases the drive, because intake lands in the vascular space first");
+        assertEquals(before, t.getTotalWater(), 1e-9,
+                "a drink is not body water until it is absorbed");
+        assertEquals(Hydration.unitsToLitres(20.0), t.getGutWater(), 1e-9,
+                "it waits in the gut instead");
+    }
+
+    @Test
+    void absorptionFeedsTheBodyThroughTheSameSlowDoor() {
+        // One tick of absorption moves exactly the configured slice, water AND its dissolved
+        // solute proportionally, through BodyVolumes.drink — the same entry point the old instant
+        // path used, so absorption is just a drink stretched over time and inherits all of its
+        // physiology (dilution, redistribution, diuresis) rather than adding a parallel pathway.
+        Thirst t = at(4.0, 20.0, 24.0);
+        Hydration.drink(t, 20.0, 10.0); // ~8.4 L carrying 10 solute units
+
+        Hydration.tick(t, Hydration.Activity.RESTING, 0, TUNING, 0.42); // a 5% sip
+
+        double gutConcentration = 10.0 / Hydration.unitsToLitres(20.0); // solute per litre
+        assertEquals(Hydration.unitsToLitres(20.0) - 0.42, t.getGutWater(), 1e-9,
+                "the tick moved exactly the configured slice out of the gut");
+        assertEquals(10.0 - 0.42 * gutConcentration, t.getGutSolute(), 1e-9,
+                "the solute left the gut with its water");
+        assertEquals(24.0 + 0.42, t.getTotalWater(), 1e-9,
+                "what left the gut arrived in the body");
+        assertEquals(24.0 + 0.42 * gutConcentration, t.getSolute(), 1e-9,
+                "at the gut's concentration");
+    }
+
+    @Test
+    void theGutEmptiesEventuallyAndTheDrinkAllArrives() {
+        // No-cap, no-loss by design: shipped drink sizes are convenience abstractions, so the
+        // buffer must never refuse or destroy a drink — it just processes it over time. The body
+        // is genuinely dehydrated (concentrated, not merely low), which is what plain water is
+        // FOR: an isotonic low-volume body would rightly push a pure water load back out through
+        // the dilution correction (that is ElectrolytesTest's subject, not this one).
+        Thirst t = at(4.0, 20.0, 40.0); // 24 L of body water carrying 40 solute: concentrated
+        double bodyBefore = t.getTotalWater();
+        Hydration.drink(t, 20.0); // ~8.4 L of plain water
+        run(t, Hydration.Activity.RESTING, 100_000, 0, 0.01);
+
+        assertEquals(0.0, t.getGutWater(), 1e-9, "a century is plenty to empty the stomach");
+        assertTrue(t.getTotalWater() > bodyBefore + 6.0,
+                "the concentrated body keeps the drink: water is what restores it");
+    }
+
+    @Test
+    void delayOnlyDefersReliefTheVascularDoorIsStillTheFirstStop() {
+        // The D-051 hypovolemia property survives the buffer: absorption enters through the
+        // vascular space, so easing a wound-thirsty body happens while the water is still arriving,
+        // not only after.
+        Thirst t = at(2.5, 39.5, 42.0); // half-drained vascular space, total nominal
+        Hydration.drink(t, 20.0);
+        double driveBefore = Hydration.driveFraction(t.signals());
+        Hydration.tick(t, Hydration.Activity.RESTING, 0, TUNING, 0.05);
+        assertTrue(Hydration.driveFraction(t.signals()) < driveBefore,
+                "a single absorption tick already eases a hypovolemic drive");
     }
 
     @Test
@@ -220,7 +283,7 @@ class HydrationTest {
     void aDrainedPlayerReportsTheWorstSymptom() {
         Thirst t = at(0.0, 0.0, 0.0);
         assertEquals(Hydration.Symptom.EXHAUSTED,
-                Hydration.tick(t, Hydration.Activity.RESTING, 0, TUNING));
+                Hydration.tick(t, Hydration.Activity.RESTING, 0, TUNING, 0.0));
     }
 
     @Test
