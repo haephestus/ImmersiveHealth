@@ -58,6 +58,11 @@ public class BleedingEvents {
 
         Player player = event.player;
         if (player.level().isClientSide) return; // server owns the truth
+        // The ladder never spends on a corpse. Before this gate the shock spend kept draining
+        // the dying player every tick while the respawn screen was up — and because the
+        // vanilla kill short-circuits on a body at zero, all it did was keep the mirrored
+        // health pinned and the death screen running without ever completing the death.
+        if (player.isDeadOrDying()) return;
         if (!IHConfig.ENABLE_INJURIES.get()) return;
 
         double rate = IHConfig.BLEED_RATE_LITRES_PER_TICK.get();
@@ -89,7 +94,15 @@ public class BleedingEvents {
         if (!IHConfig.HEMORRHAGE_MORTALITY.get()) return;
 
         player.getCapability(ThirstProvider.THIRST).ifPresent(thirst -> {
-            Hemorrhage.Stage stage = Hemorrhage.stageForTotal(thirst.state().total());
+            // The ladder reads the vascular compartment — the blood — against its 5 L
+            // setpoint, because the classes are clinical bands of blood volume lost. Total
+            // body water is the thirst system's denominator and must not reach this ladder:
+            // keying shock off the 42 L tank read ordinary thirst as Class IV hemorrhage
+            // ("dying constantly", the D-08x death loop — CapabilityEvents.clamp javadoc).
+            // Bleeding is the drain that depletes vascular faster than redistribute defends
+            // it, so "shock only fires when actually bleeding" falls out of the physics
+            // rather than being enforced by a wound flag here.
+            Hemorrhage.Stage stage = Hemorrhage.stageForVascular(thirst.state().vascular());
             double perSecond = Hemorrhage.damagePerSecond(stage,
                     IHConfig.HEMORRHAGE_CLASS_II_DAMAGE_PER_SECOND.get(),
                     IHConfig.HEMORRHAGE_CLASS_III_DAMAGE_PER_SECOND.get(),

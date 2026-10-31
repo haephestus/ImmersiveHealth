@@ -51,13 +51,15 @@ package com.haephestus.immersiveHealth.sim;
  * <h2>What the classes mean here</h2>
  *
  * <p>Class fractions are of <b>blood volume</b> ({@link #BLOOD_VOLUME_LITRES}), which is the
- * clinical denominator: a 5 L adult loses 750 mL to reach the end of Class I. The body model
- * counts total body water rather than blood, so the deficit this class reads is the
- * <em>cumulative volume the body no longer has</em> — nominal total minus actual total —
- * which is exactly "litres of blood lost, net of what has been drunk", because every
- * compartment in the model moves isotonic fluid and the tissue reservoir refills the
- * vascular space from behind. A body that drinks its way back up the ladder is the
- * compensating case the model has to support, and it is the same number either way.
+ * clinical denominator: a 5 L adult loses 750 mL to reach the end of Class I. The deficit
+ * this class reads is the <em>circulating</em> volume — the vascular compartment of {@code
+ * BodyVolumes.State}, against its 5 L setpoint — and nothing else. Whole-body water lost by
+ * sweat, kidney and diuresis is the thirst system's business ({@code Hydration}); ordinary
+ * thirst never ladders here, because {@link com.haephestus.immersiveHealth.sim.BodyVolumes#redistribute}
+ * defends plasma against every drain on the body at up to the tissue-shift rate. Shock
+ * begins where a drain beats that refill — a bleeding wound, an anticoagulation window, or
+ * a reservoir already dry — and reverses as the body resuscitates, because a stabilised
+ * bleed that has been drunk back climbs the volume back from behind.
  *
  * <p><b>The dead body is not the drained one.</b> This class decides how fast the body is
  * <em>losing</em> ground; it does not decide the death. Death is the body's own authority
@@ -88,10 +90,16 @@ public final class Hemorrhage {
 
     /**
      * The bleed rate the config ships with: 0.0012 litres per tick is 0.024 litres per
-     * second at severity 1.0 — far below the 0.2 l/s tissue-refill rate, so a bleed is always
-     * compensated and announces itself only as falling total body water. The timeline that
-     * falls out of it (Class II near 30 s, III near 60 s, IV near 83 s, untreated) is the
-     * pacing promise the calibration comment in IHConfig quotes.
+     * second at severity 1.0 — deliberately far below the 0.2 l/s tissue-refill rate
+     * ({@link com.haephestus.immersiveHealth.sim.BodyVolumes#redistribute}), which is the
+     * homeostasis shield the ladder now respects. A lone wound of this severity cannot
+     * de-compensate: the refill defends plasma faster than the wound drains it, the deficit
+     * lands as falling total body water (the thirst system's readout), and the shock ladder
+     * stays silent. The classes only gate on a drain that BEATS the refill — wounds summing
+     * to roughly eight times this rate or more, an anticoagulation window multiplying the
+     * drain, or a reservoir already at empty when the wound lands. The arithmetic timeline
+     * of an unopposed drain (Class II at 31 s, III at 62 s, IV at 83 s) survives only as a
+     * calibration card for that regime; the config comment in IHConfig quotes it.
      */
     public static final double DEFAULT_BLEED_RATE_LITRES_PER_TICK = 0.0012;
 
@@ -124,14 +132,16 @@ public final class Hemorrhage {
     }
 
     /**
-     * The volume this body has lost, in litres.
+     * The volume the body is short of full plasma, in litres — the vascular fill below its
+     * setpoint.
      *
-     * <p>Total body water below nominal is the model's only honest reading of "how much fluid
-     * this body does not have any more", and since bleeding is what removes it, it is the
-     * blood loss. Clamped at zero: a body that is over-hydrated has not lost anything.
+     * <p>Blood volume loss is the only signal the shock ladder prices. Total body water is
+     * <em>not</em> a proxy for it: a body low on whole water is a thirsty body, and the
+     * thirst system owns that ladder from drive to death. Clamped at zero: a distended or
+     * over-filled vascular space has not lost anything.
      */
-    public static double missingLitres(double totalBodyWater) {
-        return Math.max(0.0, BodyVolumes.NOMINAL_TOTAL - totalBodyWater);
+    public static double missingLitres(double vascularVolume) {
+        return Math.max(0.0, BodyVolumes.VASCULAR_SETPOINT - vascularVolume);
     }
 
     /**
@@ -140,9 +150,19 @@ public final class Hemorrhage {
      * <p>Class I is its own stage rather than a null: "compensated" is a clinical state with
      * consequences (the body is using reserves it will need later), and naming it keeps the
      * ladder readable at the call site.
+     *
+     * <p><b>Read the constants as the band you EXIT, not the band you enter.</b> The ATLS
+     * cards write Class II as 15–30% lost, Class III as 30–40%, Class IV past 40% — so each
+     * constant marks the cliff that ENDS the class it is named after:
+     * <ul>
+     *   <li>{@code CLASS_I_FRACTION} (15%) crossed → Class II
+     *   <li>{@code CLASS_II_FRACTION} (30%) crossed → Class III
+     *   <li>{@code CLASS_III_FRACTION} (40%) crossed → Class IV — the critical, most
+     *       severe class, priced at the highest spend
+     * </ul>
      */
-    public static Stage stageFor(double missingLitres) {
-        double fraction = Math.max(0.0, missingLitres) / BLOOD_VOLUME_LITRES;
+    public static Stage stageFor(double missingBlood) {
+        double fraction = Math.max(0.0, missingBlood) / BLOOD_VOLUME_LITRES;
         if (fraction >= CLASS_III_FRACTION) {
             return Stage.CLASS_IV;
         }
@@ -156,11 +176,12 @@ public final class Hemorrhage {
     }
 
     /**
-     * The class, from the body's current total water. Convenience over
-     * {@link #missingLitres} plus {@link #stageFor}.
+     * The class, from the vascular fill itself. Convenience over
+     * {@link #missingLitres} plus {@link #stageFor}, named so the call site says what pool
+     * feeds it — the vascular compartment, not total body water.
      */
-    public static Stage stageForTotal(double totalBodyWater) {
-        return stageFor(missingLitres(totalBodyWater));
+    public static Stage stageForVascular(double vascularVolume) {
+        return stageFor(missingLitres(vascularVolume));
     }
 
     /**
