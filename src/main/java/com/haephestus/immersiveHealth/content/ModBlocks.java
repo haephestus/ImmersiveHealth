@@ -167,6 +167,10 @@ public final class ModBlocks {
     // pipeline's fluid stage, spillable and re-pickupable like any vanilla liquid.
     public static final RegistryObject<Block> PROCOAGULANT = liquid("procoagulant", ModFluids.PROCOAGULANT);
     public static final RegistryObject<Block> ANTICOAGULANT = liquid("anticoagulant", ModFluids.ANTICOAGULANT);
+    // The three supplement solutions, same LiquidBlock treatment: spillable, re-pickupable.
+    public static final RegistryObject<Block> MULTIVITAMIN = liquid("multivitamin", ModFluids.MULTIVITAMIN);
+    public static final RegistryObject<Block> MULTIMINERAL = liquid("multimineral", ModFluids.MULTIMINERAL);
+    public static final RegistryObject<Block> COMPLETE_SUPPLEMENT = liquid("complete_supplement", ModFluids.COMPLETE_SUPPLEMENT);
 
     // ---------------------------------------------------------------------
     // 7 GeckoLib-geometry blocks

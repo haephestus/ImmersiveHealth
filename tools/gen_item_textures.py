@@ -242,6 +242,28 @@ PURPLE = ((90, 40, 130), (150, 80, 190), (205, 150, 235))
 RED = ((90, 16, 28), (160, 30, 40), (225, 80, 80))
 WHITE = ((170, 172, 182), (225, 225, 230), (255, 255, 255))
 
+# ----------------------------------------------------------- supplement families
+# The supplement pipeline (pill / powder / medicine bottle / injection bottle /
+# high-dose injection / contaminated high-dose) is one palette per substance,
+# reused everywhere a substance colour enters art: the ramp triplets below feed
+# the pill recolour, (dark, light) pairs feed the glass-window tints, the 64px
+# high-dose sheets and the fluid block textures.
+#
+# The hues are chosen to be absent from the rest of the palette so the three
+# supplement substances identify at a glance against every other family:
+#   magenta      (multivitamin)  — no other family sits this close to violet
+#   peacock cyan (multimineral)  — distinct from adrenaline's darker teal
+#   deep violet  (complete supp) — distinct from the gram-negative purples
+# Fluids (block/") use the same hue slightly darkened for still and further
+# for flow, matching how the coagulant fluids pair their still/flow sheets.
+MV_DARK, MV_LIGHT = (120, 16, 110), (235, 90, 210)
+MM_DARK, MM_LIGHT = (10, 105, 125), (95, 220, 240)
+CS_DARK, CS_LIGHT = (70, 25, 130), (185, 105, 240)
+
+MULTIVITAMIN_RAMP = (MV_DARK, (200, 40, 180), MV_LIGHT)
+MULTIMINERAL_RAMP = (MM_DARK, (30, 175, 200), MM_LIGHT)
+COMPLETE_SUPPLEMENT_RAMP = (CS_DARK, (130, 50, 195), CS_LIGHT)
+
 def draw_pill_flat(ramp):
     src, w, h = read_png(os.path.join(OUT, "ibuprofen.png"))
     px = [[tuple(p) for p in row] for row in src]
@@ -326,6 +348,27 @@ def _luma_mix(r, g, b, dark, light):
     target = light if t > 0.5 else dark
     return tuple(int(ch * (1 - t) + tch * t) for ch, tch in zip((r, g, b), target))
 
+# ------------------------------------------------------- substance colour lookup
+# (dark, light) pair per pipeline key. The drawers below resolve through this
+# table instead of an if-chain, which is what lets the supplement substances
+# join without five copies of the same else-if ladder.
+KEYS = {
+    "procoagulant": (PROCOAGULANT_DARK, PROCOAGULANT_LIGHT),
+    "anticoagulant": (ANTICOAGULANT_DARK, ANTICOAGULANT_LIGHT),
+    "zombicide": (ZOMBICIDE_ANTISERUM_DARK, ZOMBICIDE_ANTISERUM_LIGHT),
+    "morphine": (MORPHINE_DARK, MORPHINE_LIGHT),
+    "adrenaline": (ADRENALINE_DARK, ADRENALINE_LIGHT),
+    "pink": (PINK_DARK, PINK_LIGHT),
+    "multivitamin": (MV_DARK, MV_LIGHT),
+    "multimineral": (MM_DARK, MM_LIGHT),
+    "complete": (CS_DARK, CS_LIGHT),
+}
+
+
+def _key(k):
+    return KEYS[k]
+
+
 def _draw_syringe_flat(k):
     """procoagulant_syringe.png / anticoagulant_syringe.png — the empty syringe
     flat (highdosesyringe.png) with the content pixels of the filled reference
@@ -333,12 +376,7 @@ def _draw_syringe_flat(k):
     tinted to the drug's palette."""
     base, w, h = read_png(os.path.join(OUT, "highdosesyringe.png"))
     ref, _, _ = read_png(os.path.join(OUT, "broadspectrumantibioticssyringe.png"))
-    dark, light = ((PROCOAGULANT_DARK, PROCOAGULANT_LIGHT) if k == "procoagulant"
-                   else (ANTICOAGULANT_DARK, ANTICOAGULANT_LIGHT) if k == "anticoagulant"
-                   else (ZOMBICIDE_ANTISERUM_DARK, ZOMBICIDE_ANTISERUM_LIGHT) if k == "zombicide"
-                   else (MORPHINE_DARK, MORPHINE_LIGHT) if k == "morphine"
-                   else (ADRENALINE_DARK, ADRENALINE_LIGHT) if k == "adrenaline"
-                   else (PINK_DARK, PINK_LIGHT))
+    dark, light = _key(k)
     px = [[(r, g, b, a) for (r, g, b, a) in row] for row in base]
     for y in range(h):
         for x in range(w):
@@ -356,12 +394,7 @@ def _draw_syringe_sheet(k):
     content); the drug sheets are that sheet with its green-dominant content
     pixels remapped, so fill marks and shading survive untouched."""
     src, w, h = read_png(os.path.join(OUT, "inject2.png"))
-    dark, light = ((PROCOAGULANT_DARK, PROCOAGULANT_LIGHT) if k == "procoagulant"
-                   else (ANTICOAGULANT_DARK, ANTICOAGULANT_LIGHT) if k == "anticoagulant"
-                   else (ZOMBICIDE_ANTISERUM_DARK, ZOMBICIDE_ANTISERUM_LIGHT) if k == "zombicide"
-                   else (MORPHINE_DARK, MORPHINE_LIGHT) if k == "morphine"
-                   else (ADRENALINE_DARK, ADRENALINE_LIGHT) if k == "adrenaline"
-                   else (PINK_DARK, PINK_LIGHT))
+    dark, light = _key(k)
     px = [[(r, g, b, a) for (r, g, b, a) in row] for row in src]
     for y in range(h):
         for x in range(w):
@@ -378,12 +411,7 @@ def _draw_powder_flat(k):
     (p1.png) with its saturated content pixels (75 px of greenish powder)
     remapped to the drug's palette. Outline, label and strings stay grey."""
     src, w, h = read_png(os.path.join(OUT, "p1.png"))
-    dark, light = ((PROCOAGULANT_DARK, PROCOAGULANT_LIGHT) if k == "procoagulant"
-                   else (ANTICOAGULANT_DARK, ANTICOAGULANT_LIGHT) if k == "anticoagulant"
-                   else (ZOMBICIDE_ANTISERUM_DARK, ZOMBICIDE_ANTISERUM_LIGHT) if k == "zombicide"
-                   else (MORPHINE_DARK, MORPHINE_LIGHT) if k == "morphine"
-                   else (ADRENALINE_DARK, ADRENALINE_LIGHT) if k == "adrenaline"
-                   else (PINK_DARK, PINK_LIGHT))
+    dark, light = _key(k)
     px = [[(r, g, b, a) for (r, g, b, a) in row] for row in src]
     for y in range(h):
         for x in range(w):
@@ -519,6 +547,100 @@ def draw_oral_liquid_bottle_flat_default():
 def draw_medicine_bottle_flat_default():
     return draw_medicine_bottle_flat((60, 100, 60), (120, 180, 120))
 
+
+# ---------------------------------------------------------------- supplement pipeline
+# One language across the family, mirroring the coagulant pipeline: pills are
+# the ibuprofen ramp recolour, powders are the pouch recolour, the two bottles
+# are the EMPTY container flats with tinted content windows (grey glass, tinted
+# fill — "coloured = filled"), and the high-dose injection is the 64px sheet
+# game: einject.png (the EMPTY high-dose syringe sheet the empty container
+# draws) gets its fill region — exactly the pixels inject2 paints green over
+# einject's transparent barrel — remapped to the substance pair. The
+# contaminated variant reuses inject2.5's proven red-tip pixels on the same
+# coordinates the upstream contaminated sheet puts them.
+def _draw_einject_sheet(k):
+    """einject_<substance>.png — the empty high-dose syringe sheet with the
+    barrel fill (the 172 px inject2 paints green over the same einject base)
+    remapped to the substance palette, luma-mixing along a fixed diagonal so
+    the fill reads as liquid, not flat colour."""
+    base, w, h = read_png(os.path.join(OUT, "einject.png"))
+    ref, _, _ = read_png(os.path.join(OUT, "inject2.png"))
+    dark, light = _key(k)
+    px = [[(r, g, b, a) for (r, g, b, a) in row] for row in base]
+    for y in range(h):
+        for x in range(w):
+            ref_px = ref[y][x]
+            if ref_px == base[y][x]:
+                continue
+            # The four glass-sparkle pixels inject2 repainted (not fill, not
+            # substance): carry inject2's own answer so the sheet matches the
+            # reference exactly outside the fill region.
+            if not (ref_px[1] > ref_px[0] + 24 and ref_px[1] > ref_px[2] + 24):
+                px[y][x] = ref_px
+                continue
+            # The fill is one flat green (91,175,70) everywhere — there is no
+            # luma information to preserve, so a blend would leave the green
+            # channel and read as mud. Direct ramp instead: a fixed diagonal
+            # pattern picks where between the dark and light substance tones
+            # each pixel sits, which is how the fluid sheets fake shading.
+            t = ((x * 3 + y * 5) % 11) / 11.0
+            target = _lerp(dark, light, t)
+            px[y][x] = (*target, 255)
+    return px
+
+
+def _draw_contaminated_einject_sheet(k):
+    """contaminated_einject_<substance>.png — the filled sheet with inject2.5's
+    red-tip pixels (the contaminated language upstream established: the glass
+    around the needle turns dirty red) copied on top, positions and colours
+    straight from the reference so the marker lands identically every time."""
+    px = _draw_einject_sheet(k)
+    src = read_png(os.path.join(OUT, "inject2.5.png"))[0]
+    for y in range(64):
+        for x in range(64):
+            r, g, b, a = src[y][x]
+            if a < 32 or not (r > g + 40 and r > b + 40):
+                continue
+            px[y][x] = (r, g, b, a)
+    return px
+
+
+def _supplement_sprites(prefix, k, ramp):
+    return {
+        f"{prefix}_pill.png": (lambda: draw_pill_flat(ramp), 16),
+        f"{prefix}_powder.png": (lambda: _draw_powder_flat(k), 16),
+        f"{prefix}_bottle.png": (lambda: draw_medicine_bottle_flat(*_key(k)), 16),
+        f"{prefix}_injectionbottle.png": (lambda: _tint_content(*_key(k)), 16),
+        f"einject_{prefix}.png": (lambda: _draw_einject_sheet(k), 64),
+        f"contaminated_einject_{prefix}.png": (lambda: _draw_contaminated_einject_sheet(k), 64),
+    }
+
+
+SUPPLEMENT_SPRITES = {}
+SUPPLEMENT_SPRITES.update(_supplement_sprites("multivitamin", "multivitamin", MULTIVITAMIN_RAMP))
+SUPPLEMENT_SPRITES.update(_supplement_sprites("multimineral", "multimineral", MULTIMINERAL_RAMP))
+SUPPLEMENT_SPRITES.update(_supplement_sprites("complete_supplement", "complete", COMPLETE_SUPPLEMENT_RAMP))
+
+
+def _supplement_fluids(prefix, k):
+    # The fluid blocks reuse the substance hue barely darkened for still and
+    # 78% for flow — the pairing procoagulant.png / procoagulantflow.png uses.
+    dark, light = _key(k)
+    still_c = ((dark[0] + light[0]) // 2, (dark[1] + light[1]) // 2, (dark[2] + light[2]) // 2)
+    still_s = tuple(min(255, c + 28) for c in light)
+    flow_c = tuple(int(c * 0.78) for c in still_c)
+    flow_s = tuple(int(c * 0.78) for c in still_s)
+    return {
+        f"{prefix}.png": (lambda: _draw_fluid(still_c, still_s, False), 16),
+        f"{prefix}flow.png": (lambda: _draw_fluid(flow_c, flow_s, True), 16),
+    }
+
+
+SUPPLEMENT_BLOCKS = {}
+SUPPLEMENT_BLOCKS.update(_supplement_fluids("multivitamin", "multivitamin"))
+SUPPLEMENT_BLOCKS.update(_supplement_fluids("multimineral", "multimineral"))
+SUPPLEMENT_BLOCKS.update(_supplement_fluids("complete_supplement", "complete"))
+
 SPRITES = {
     "tourniquet.png": (draw_tourniquet, 16),
     "bloodied_bandage.png": (draw_bloodied_bandage, 16),
@@ -564,13 +686,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--render", action="store_true", help="print an ASCII preview")
     show = ap.parse_args().render
-    for name, (drawer, size) in SPRITES.items():
+    for name, (drawer, size) in {**SPRITES, **SUPPLEMENT_SPRITES}.items():
         px = drawer()
         write_png(os.path.join(OUT, name), px, size, size)
         print(f"wrote item/{name} ({size}x{size})")
         if show:
             render(px, size, size)
-    for name, (drawer, size) in BLOCKS.items():
+    for name, (drawer, size) in {**BLOCKS, **SUPPLEMENT_BLOCKS}.items():
         px = drawer()
         write_png(os.path.join(BROTHER_OUT, name), px, size, size)
         print(f"wrote block/{name} ({size}x{size})")

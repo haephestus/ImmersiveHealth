@@ -326,6 +326,52 @@ public final class ModItems {
             geoMedication("complete_supplement_injection", "inject", "inject_complete_supplement", null,
                     MedicationType.MULTIVITAMIN_MINERAL, Form.INJECTION);
 
+    // The full supplement presentation family (the `gen_item_textures.py` supplement
+    // pipeline): one substance, every physical form, art built per substance by the
+    // generator. The tablets above are the original pair; these mirror the coagulant
+    // family's shape — a powder stock, a refillable bottle, a single-dose injection
+    // bottle, and the high-dose syringe pair, contaminated variant marked by the red tip.
+    // Delivery is identical per form: MedicationBehaviour.deliver banks the micronutrient
+    // stores from the MedicationType, so form changes packaging, not chemistry.
+    public static final RegistryObject<Item> MULTIVITAMIN_POWDER =
+            medication("multivitamin_powder", MedicationType.MULTIVITAMIN, Form.POWDER);
+    public static final RegistryObject<Item> MULTIVITAMIN_BOTTLE =
+            medication("multivitamin_bottle", MedicationType.MULTIVITAMIN, Form.BOTTLE);
+    public static final RegistryObject<Item> MULTIVITAMIN_INJECTIONBOTTLE =
+            medication("multivitamin_injectionbottle", MedicationType.MULTIVITAMIN, Form.INJECTION);
+    public static final RegistryObject<Item> MULTIVITAMIN_HIGHDOSE =
+            geoMedication("multivitamin_highdose", "inject", "einject_multivitamin", null,
+                    MedicationType.MULTIVITAMIN, Form.HIGH_DOSE_INJECTION);
+    public static final RegistryObject<Item> CONTAMINATED_MULTIVITAMIN_HIGHDOSE =
+            geoMedication("contaminated_multivitamin_highdose", "inject", "contaminated_einject_multivitamin", null,
+                    MedicationType.MULTIVITAMIN, Form.HIGH_DOSE_INJECTION);
+
+    public static final RegistryObject<Item> MULTIMINERAL_POWDER =
+            medication("multimineral_powder", MedicationType.MULTIMINERAL, Form.POWDER);
+    public static final RegistryObject<Item> MULTIMINERAL_BOTTLE =
+            medication("multimineral_bottle", MedicationType.MULTIMINERAL, Form.BOTTLE);
+    public static final RegistryObject<Item> MULTIMINERAL_INJECTIONBOTTLE =
+            medication("multimineral_injectionbottle", MedicationType.MULTIMINERAL, Form.INJECTION);
+    public static final RegistryObject<Item> MULTIMINERAL_HIGHDOSE =
+            geoMedication("multimineral_highdose", "inject", "einject_multimineral", null,
+                    MedicationType.MULTIMINERAL, Form.HIGH_DOSE_INJECTION);
+    public static final RegistryObject<Item> CONTAMINATED_MULTIMINERAL_HIGHDOSE =
+            geoMedication("contaminated_multimineral_highdose", "inject", "contaminated_einject_multimineral", null,
+                    MedicationType.MULTIMINERAL, Form.HIGH_DOSE_INJECTION);
+
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_POWDER =
+            medication("complete_supplement_powder", MedicationType.MULTIVITAMIN_MINERAL, Form.POWDER);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_BOTTLE =
+            medication("complete_supplement_bottle", MedicationType.MULTIVITAMIN_MINERAL, Form.BOTTLE);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_INJECTIONBOTTLE =
+            medication("complete_supplement_injectionbottle", MedicationType.MULTIVITAMIN_MINERAL, Form.INJECTION);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_HIGHDOSE =
+            geoMedication("complete_supplement_highdose", "inject", "einject_complete_supplement", null,
+                    MedicationType.MULTIVITAMIN_MINERAL, Form.HIGH_DOSE_INJECTION);
+    public static final RegistryObject<Item> CONTAMINATED_COMPLETE_SUPPLEMENT_HIGHDOSE =
+            geoMedication("contaminated_complete_supplement_highdose", "inject", "contaminated_einject_complete_supplement", null,
+                    MedicationType.MULTIVITAMIN_MINERAL, Form.HIGH_DOSE_INJECTION);
+
     // ------------------------------------------------------------------
     // IN-GAME: pre-filled syringes (one dose, then an empty syringe).
     //
@@ -411,8 +457,12 @@ public final class ModItems {
     // accept a refill, and to sit in a machine slot; nothing more.
     public static final RegistryObject<Item> EMPTYMEDICINEBOTTLE =
             geoItem("emptymedicinebottle", "bottle", "bottle", "bottle");
+    // The surgery-system anaesthetic. Upstream it fed the surgery blocks; until the
+    // hospital-content phase wires those, this delivers as the SEDATIVE it is —
+    // SYMPTOMATIC via the engine, an anaesthetic in name that calms nothing yet.
     public static final RegistryObject<Item> NEROUSSEDATIVE =
-            geoMedication("neroussedative", "oral", "oralnerous", null, null, Form.ORAL_LIQUID);
+            geoMedication("neroussedative", "oral", "oralnerous", null,
+                    MedicationType.NEROUS_SEDATIVE, Form.ORAL_LIQUID);
     public static final RegistryObject<Item> EMPTYORALLIQUIDBOTTLE =
             geoItem("emptyoralliquidbottle", "oral", "eoral", null);
     public static final RegistryObject<Item> REFRESHINGCANDYBOTTLE =
@@ -528,6 +578,20 @@ public final class ModItems {
     public static final RegistryObject<Item> PNEROUS_BUCKET = bucket("pnerous_bucket", ModFluids.PNEROUS);
     public static final RegistryObject<Item> PROTOPLASMBLOCKER_BUCKET = bucket("protoplasmblocker_bucket", ModFluids.PROTOPLASMBLOCKER);
     public static final RegistryObject<Item> PTARGETPROTEIN_BUCKET = bucket("ptargetprotein_bucket", ModFluids.PTARGETPROTEIN);
+
+    // --- 3 supplement-solution buckets ---
+    //
+    // The fluid stage of the supplement injections, on the coagulant pattern: the
+    // substance dissolved for pouring. Bucket art needs none — the forge
+    // fluid_container bucket model renders the fluid itself (see models/item/p_antibiotic_bucket
+    // for the loader form). <fluid>_bucket item names keep ModItems.bucket(name)'s
+    // auto-resolution working, so ModFluids can use the generic props helper.
+    public static final RegistryObject<Item> MULTIVITAMIN_BUCKET =
+            bucket("multivitamin_bucket", ModFluids.MULTIVITAMIN);
+    public static final RegistryObject<Item> MULTIMINERAL_BUCKET =
+            bucket("multimineral_bucket", ModFluids.MULTIMINERAL);
+    public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_BUCKET =
+            bucket("complete_supplement_bucket", ModFluids.COMPLETE_SUPPLEMENT);
 
     // --- 2 tab icons ---
     //

@@ -1,0 +1,6 @@
+{
+  "parent": "immersivehealth:displaysettings/inject.item",
+  "textures": {
+    "layer0": "immersivehealth:item/contaminated_einject_complete_supplement"
+  }
+}

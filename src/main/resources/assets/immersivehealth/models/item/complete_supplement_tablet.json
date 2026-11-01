@@ -1,6 +1,6 @@
 {
   "parent": "item/generated",
   "textures": {
-    "layer0": "immersivehealth:item/vitamin"
+    "layer0": "immersivehealth:item/complete_supplement_pill"
   }
 }

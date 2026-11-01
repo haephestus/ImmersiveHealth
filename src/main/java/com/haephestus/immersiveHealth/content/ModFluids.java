@@ -94,6 +94,39 @@ public final class ModFluids {
     public static final RegistryObject<Fluid> FLOWING_PTARGETPROTEIN =
             FLUIDS.register("flowing_ptargetprotein", () -> new ForgeFlowingFluid.Flowing(fluidProps("ptargetprotein", "protoplasm3")));
 
+    // ---------------------------------------------------------------- supplement solutions
+    //
+    // The three supplement substances as pourable solutions, on the protoplasm
+    // architecture (ForgeFlowingFluid pair + LiquidBlock + bucket item) but with no
+    // downstream machine yet: today they exist so a supplement has a fluid-identity —
+    // the bucket pour, the spilt block, the tank fill — matching the substance palette
+    // the item family paints (see gen_item_textures.py's supplement section; the block
+    // textures multivitamin / multimineral / complete_supplement(+flow) are the same
+    // hues the syringe sheets bake). Buckets follow the protoplasm <fluid>_bucket
+    // naming, so the generic fluidProps' .bucket lookup resolves them; flow/pour
+    // behaviours that move substance between items (powder -> fluid -> bottle) are
+    // the coagulant pipeline's next step, not this file's.
+    public static final RegistryObject<FluidType> MULTIVITAMIN_TYPE =
+            FLUID_TYPES.register("multivitamin", () -> type("multivitamin", "multivitamin"));
+    public static final RegistryObject<Fluid> MULTIVITAMIN =
+            FLUIDS.register("multivitamin", () -> new ForgeFlowingFluid.Source(fluidProps("multivitamin", "multivitamin")));
+    public static final RegistryObject<Fluid> FLOWING_MULTIVITAMIN =
+            FLUIDS.register("flowing_multivitamin", () -> new ForgeFlowingFluid.Flowing(fluidProps("multivitamin", "multivitamin")));
+
+    public static final RegistryObject<FluidType> MULTIMINERAL_TYPE =
+            FLUID_TYPES.register("multimineral", () -> type("multimineral", "multimineral"));
+    public static final RegistryObject<Fluid> MULTIMINERAL =
+            FLUIDS.register("multimineral", () -> new ForgeFlowingFluid.Source(fluidProps("multimineral", "multimineral")));
+    public static final RegistryObject<Fluid> FLOWING_MULTIMINERAL =
+            FLUIDS.register("flowing_multimineral", () -> new ForgeFlowingFluid.Flowing(fluidProps("multimineral", "multimineral")));
+
+    public static final RegistryObject<FluidType> COMPLETE_SUPPLEMENT_TYPE =
+            FLUID_TYPES.register("complete_supplement", () -> type("complete_supplement", "complete_supplement"));
+    public static final RegistryObject<Fluid> COMPLETE_SUPPLEMENT =
+            FLUIDS.register("complete_supplement", () -> new ForgeFlowingFluid.Source(fluidProps("complete_supplement", "complete_supplement")));
+    public static final RegistryObject<Fluid> FLOWING_COMPLETE_SUPPLEMENT =
+            FLUIDS.register("flowing_complete_supplement", () -> new ForgeFlowingFluid.Flowing(fluidProps("complete_supplement", "complete_supplement")));
+
     // ----------------------------------------------------- procoagulant (coagulation drugs)
     //
     // The two coagulation drugs follow the exact protoplasm architecture — ForgeFlowingFluid
@@ -200,6 +233,9 @@ public final class ModFluids {
             case "pnerous" -> flowing ? FLOWING_PNEROUS.get() : PNEROUS.get();
             case "protoplasmblocker" -> flowing ? FLOWING_PROTOPLASMBLOCKER.get() : PROTOPLASMBLOCKER.get();
             case "ptargetprotein" -> flowing ? FLOWING_PTARGETPROTEIN.get() : PTARGETPROTEIN.get();
+            case "multivitamin" -> flowing ? FLOWING_MULTIVITAMIN.get() : MULTIVITAMIN.get();
+            case "multimineral" -> flowing ? FLOWING_MULTIMINERAL.get() : MULTIMINERAL.get();
+            case "complete_supplement" -> flowing ? FLOWING_COMPLETE_SUPPLEMENT.get() : COMPLETE_SUPPLEMENT.get();
             case "procoagulant" -> flowing ? FLOWING_PROCOAGULANT.get() : PROCOAGULANT.get();
             case "anticoagulant" -> flowing ? FLOWING_ANTICOAGULANT.get() : ANTICOAGULANT.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
@@ -213,6 +249,9 @@ public final class ModFluids {
             case "pnerous" -> PNEROUS_TYPE.get();
             case "protoplasmblocker" -> PROTOPLASMBLOCKER_TYPE.get();
             case "ptargetprotein" -> PTARGETPROTEIN_TYPE.get();
+            case "multivitamin" -> MULTIVITAMIN_TYPE.get();
+            case "multimineral" -> MULTIMINERAL_TYPE.get();
+            case "complete_supplement" -> COMPLETE_SUPPLEMENT_TYPE.get();
             case "procoagulant" -> PROCOAGULANT_TYPE.get();
             case "anticoagulant" -> ANTICOAGULANT_TYPE.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
