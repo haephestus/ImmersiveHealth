@@ -96,5 +96,8 @@ public final class ClientSetup {
         // as an illegal path character. It compiles fine and only throws at client init.
         event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(), "thirst", new ThirstHudOverlay());
         event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(), "symptom_hud", new SymptomHudOverlay());
+        // Hydration in the experience-bar slot. Registered above the vanilla experience bar so it
+        // draws on top; ClientVanillaOverlays cancels the vanilla one when showExperienceHud is on.
+        event.registerAbove(VanillaGuiOverlay.EXPERIENCE_BAR.id(), "hydration", new HydrationBarOverlay());
     }
 }
