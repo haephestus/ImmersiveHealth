@@ -1,5 +1,5 @@
 {
-  "parent": "immersivehealth:displaysettings/inject.item",
+  "parent": "immersivehealth:displaysettings/einject_multivitamin.item",
   "textures": {
     "layer0": "immersivehealth:item/einject_multivitamin"
   }

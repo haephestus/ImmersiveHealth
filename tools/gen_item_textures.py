@@ -605,12 +605,66 @@ def _draw_contaminated_einject_sheet(k):
     return px
 
 
+def _draw_inject_sheet(k):
+    """inject_<substance>.png — the 64x64 sheet for the real (non-high-dose)
+    filled syringe: inject2.png with its green-dominant content pixels remapped
+    to the substance palette along the same fixed diagonal the einject sheets
+    use, so every supplement sheet shares one shading language. This replaces
+    the former placeholder copy of inject_procoagulant."""
+    src, w, h = read_png(os.path.join(OUT, "inject2.png"))
+    dark, light = _key(k)
+    px = [[(r, g, b, a) for (r, g, b, a) in row] for row in src]
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[y][x]
+            if a < 32 or not (g > r + 24 and g > b + 24):
+                continue
+            t = ((x * 3 + y * 5) % 11) / 11.0
+            px[y][x] = (*_lerp(dark, light, t), a)
+    return px
+
+
+def _draw_contaminated_syringe_flat(k):
+    """contaminated_<substance>_syringe.png — the filled syringe flat with the
+    red contaminated-tip marker at the needle, the exact pixel language the
+    existing contaminated syringe flats use (contaminatedmorphinesyringe etc.)."""
+    px = _draw_syringe_flat(k)
+    for (x, y) in [(1, 13), (2, 13), (3, 13), (1, 14), (2, 14)]:
+        px[y][x] = (140, 4, 4, 255)
+    for (x, y) in [(2, 12), (3, 12)]:
+        px[y][x] = (204, 122, 122, 255)
+    return px
+
+
+def _supplement_bottle_flat(dark, light):
+    """<prefix>_bottle.png — the medicine-bottle flat with its content window
+    tinted to the substance pair. The reference glass window is
+    semi-transparent (alphas down to 35), which makes a dark substance read
+    as an untextured bottle at 16px; the window is forced opaque so the fill
+    is visible the way the injection bottle's window reads. Same coordinates
+    _tint_content paints (rows 10-11, x 4-11)."""
+    px = draw_medicine_bottle_flat(dark, light)
+    for y in (10, 11):
+        for x in range(4, 12):
+            r, g, b, a = px[y][x]
+            if a >= 32:
+                px[y][x] = (r, g, b, 255)
+    return px
+
+
 def _supplement_sprites(prefix, k, ramp):
     return {
         f"{prefix}_pill.png": (lambda: draw_pill_flat(ramp), 16),
         f"{prefix}_powder.png": (lambda: _draw_powder_flat(k), 16),
-        f"{prefix}_bottle.png": (lambda: draw_medicine_bottle_flat(*_key(k)), 16),
+        f"{prefix}_bottle.png": (lambda: _supplement_bottle_flat(*_key(k)), 16),
         f"{prefix}_injectionbottle.png": (lambda: _tint_content(*_key(k)), 16),
+        # Flat syringe icons for the GUI: the displaysettings files need a
+        # layer0 sprite per substance (the GUI perspective is a baked
+        # item/generated model, not the geo renderer). The clean flat serves
+        # both the injection and the filled high-dose syringe icons.
+        f"{prefix}_syringe.png": (lambda: _draw_syringe_flat(k), 16),
+        f"contaminated_{prefix}_syringe.png": (lambda: _draw_contaminated_syringe_flat(k), 16),
+        f"inject_{prefix}.png": (lambda: _draw_inject_sheet(k), 64),
         f"einject_{prefix}.png": (lambda: _draw_einject_sheet(k), 64),
         f"contaminated_einject_{prefix}.png": (lambda: _draw_contaminated_einject_sheet(k), 64),
     }
