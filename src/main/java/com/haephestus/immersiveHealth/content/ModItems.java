@@ -300,13 +300,15 @@ public final class ModItems {
             medication("zombifiedfleshpowder", null, Form.POWDER);
 
     // ---------------------------------------------------------------------
-    // SUPPLEMENTS: the nutritional family. Delivery credits micronutrient stores
-    // (MedicationBehaviour.deliver -> Supplements.credit) rather than running a disease
-    // Treatment. Tablets are static-model; injections are geo and share the `inject` shape.
+    // SUPPLEMENTS: the nutritional family. Delivery banks micronutrient stores
+    // (MedicationBehaviour.deliver -> credit) in addition to the disease-engine NUTRITIONAL
+    // treatment. Tablets are static-model; injections are geo and share the `inject` shape.
     //
-    // ASSETS NEEDED: item models + lang for every id below, plus
-    // textures/item/inject_multivitamin.png, inject_multimineral.png and
-    // inject_complete_supplement.png for the geo injections (a missing texture renders as the GeckoLib purple fallback).
+    // ASSETS: item models + lang exist — tablets share the generic `vitamin` sprite and the
+    // injections share placeholder copies of `inject_procoagulant` (inject_multivitamin.png,
+    // inject_multimineral.png, inject_complete_supplement.png). MISSING: real sprites for all
+    // six — replacing the three PNGs and pointing the three tablet models anywhere distinct
+    // is the whole job; until then the geo tint (type colour) is the only differeniator.
     // ---------------------------------------------------------------------
     public static final RegistryObject<Item> MULTIVITAMIN_TABLET =
             medication("multivitamin_tablet", MedicationType.MULTIVITAMIN, Form.TABLET);

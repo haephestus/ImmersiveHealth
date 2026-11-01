@@ -2,6 +2,9 @@ package com.haephestus.immersiveHealth.content.medication;
 
 import java.util.List;
 
+import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
+import com.haephestus.immersiveHealth.capabilities.Micronutrients;
+import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
 import com.haephestus.immersiveHealth.content.DiseaseFramework;
 import com.haephestus.immersiveHealth.content.ModItems;
 import com.haephestus.immersiveHealth.sim.disease.TreatmentClass;
@@ -147,7 +150,129 @@ final class MedicationBehaviour {
         if (kind == TreatmentClass.ANTIDOTE) {
             return DiseaseFramework.cureZombification(player);
         }
-        return DiseaseFramework.treat(player, type.treatmentClass());
+        boolean treated = DiseaseFramework.treat(player, kind);
+
+        // Supplements are the nutritional half of the medicine cabinet: they bank into
+        // the micronutrient stores the way a meal does. The disease engine's NUTRITIONAL
+        // arm only clears stored deficiency conditions — and a no-op is the honest answer
+        // when there is none — so without this credit a multivitamin would "work" while
+        // the store it tops up stayed empty. Note the credit is silent: the message stays
+        // "taken" unless a condition actually responded, same wording rule as every drug.
+        if (type.isSupplement()) {
+            player.getCapability(MicronutrientProvider.MICRONUTRIENTS).ifPresent(m -> credit(m, type));
+        }
+
+        return treated;
+    }
+
+    /**
+     * Banks one dose of a supplement into the micronutrient stores, one dose being one
+     * day's RDA — which is exactly one full store, since every store here is RDA-sized and
+     * drains to empty across the ~3 in-game days of {@code 72000} ticks. So a dose of any
+     * single-nutrient supplement refills its store from empty, and a compound tops up all
+     * of its modeled constituents at once.
+     *
+     * <p>The table is a switch rather than fields on {@link MedicationType} because the
+     * amounts are sim-layer data (microgram-scale B12, gram-scale sodium) that don't belong
+     * in a display/content enum — the same reason {@code NutritionValues} is its own table
+     * rather than a per-item field.
+     *
+     * <p>Nutrients with no modeled store are simply absent from the table, following the
+     * food-table rule that an unmodeled column credits nothing rather than zero: a
+     * riboflavin tablet is a truthful "no store touched" rather than a fiction.
+     */
+    private static void credit(Micronutrients micros, MedicationType type) {
+        switch (type) {
+            case VITAMIN_A -> micros.add(Micronutrient.VITAMIN_A, 0.9);
+            case VITAMIN_B1 -> micros.add(Micronutrient.THIAMIN, 1.2);
+            case VITAMIN_B9 -> micros.add(Micronutrient.FOLATE, 0.4);
+            case VITAMIN_B12 -> micros.add(Micronutrient.B12, 0.0024);
+            case VITAMIN_C -> micros.add(Micronutrient.VITAMIN_C, 90.0);
+            case VITAMIN_D -> micros.add(Micronutrient.VITAMIN_D, 0.015);
+            case VITAMIN_E -> micros.add(Micronutrient.VITAMIN_E, 15.0);
+
+            case CALCIUM -> micros.add(Micronutrient.CALCIUM, 1000.0);
+            case IRON -> micros.add(Micronutrient.IRON, 18.0);
+            case MAGNESIUM -> micros.add(Micronutrient.MAGNESIUM, 400.0);
+            case ZINC -> micros.add(Micronutrient.ZINC, 11.0);
+            case POTASSIUM -> micros.add(Micronutrient.POTASSIUM, 3400.0);
+            case PHOSPHORUS -> micros.add(Micronutrient.PHOSPHORUS, 700.0);
+            case IODINE -> micros.add(Micronutrient.IODINE, 0.15);
+
+            case MULTIVITAMIN -> {
+                micros.add(Micronutrient.VITAMIN_A, 0.9);
+                micros.add(Micronutrient.THIAMIN, 1.2);
+                micros.add(Micronutrient.FOLATE, 0.4);
+                micros.add(Micronutrient.B12, 0.0024);
+                micros.add(Micronutrient.VITAMIN_C, 90.0);
+                micros.add(Micronutrient.VITAMIN_D, 0.015);
+                micros.add(Micronutrient.VITAMIN_E, 15.0);
+            }
+            case MULTIMINERAL -> {
+                micros.add(Micronutrient.IRON, 18.0);
+                micros.add(Micronutrient.MAGNESIUM, 400.0);
+                micros.add(Micronutrient.POTASSIUM, 3400.0);
+                micros.add(Micronutrient.CALCIUM, 1000.0);
+                micros.add(Micronutrient.PHOSPHORUS, 700.0);
+                micros.add(Micronutrient.ZINC, 11.0);
+                micros.add(Micronutrient.IODINE, 0.15);
+            }
+            case MULTIVITAMIN_MINERAL, BONE_HEALTH -> {
+                micros.add(Micronutrient.VITAMIN_A, 0.9);
+                micros.add(Micronutrient.THIAMIN, 1.2);
+                micros.add(Micronutrient.FOLATE, 0.4);
+                micros.add(Micronutrient.B12, 0.0024);
+                micros.add(Micronutrient.VITAMIN_C, 90.0);
+                micros.add(Micronutrient.VITAMIN_D, 0.015);
+                micros.add(Micronutrient.VITAMIN_E, 15.0);
+                micros.add(Micronutrient.IRON, 18.0);
+                micros.add(Micronutrient.MAGNESIUM, 400.0);
+                micros.add(Micronutrient.POTASSIUM, 3400.0);
+                micros.add(Micronutrient.CALCIUM, 1000.0);
+                micros.add(Micronutrient.PHOSPHORUS, 700.0);
+                micros.add(Micronutrient.ZINC, 11.0);
+                micros.add(Micronutrient.IODINE, 0.15);
+            }
+            // The modeled B vitamins only — B2, B3, B5, B6, B7 have no stores.
+            case B_COMPLEX -> {
+                micros.add(Micronutrient.THIAMIN, 1.2);
+                micros.add(Micronutrient.FOLATE, 0.4);
+                micros.add(Micronutrient.B12, 0.0024);
+            }
+            // C, E, Se, Zn per the label; selenium has no store.
+            case ANTIOXIDANT_COMPLEX -> {
+                micros.add(Micronutrient.VITAMIN_C, 90.0);
+                micros.add(Micronutrient.VITAMIN_E, 15.0);
+                micros.add(Micronutrient.ZINC, 11.0);
+            }
+            // Na, K, Mg, Ca per the label; sodium is a grams-column store.
+            case ELECTROLYTE_BALANCE -> {
+                micros.add(Micronutrient.SODIUM, 1.8);
+                micros.add(Micronutrient.POTASSIUM, 3400.0);
+                micros.add(Micronutrient.MAGNESIUM, 400.0);
+                micros.add(Micronutrient.CALCIUM, 1000.0);
+            }
+            // C, D, Zn, Se per the label; selenium has no store.
+            case IMMUNE_SUPPORT -> {
+                micros.add(Micronutrient.VITAMIN_C, 90.0);
+                micros.add(Micronutrient.VITAMIN_D, 0.015);
+                micros.add(Micronutrient.ZINC, 11.0);
+            }
+            // B-Complex, Fe, Mg per the label; only the modeled Bs count.
+            case ENERGY_METABOLISM -> {
+                micros.add(Micronutrient.THIAMIN, 1.2);
+                micros.add(Micronutrient.FOLATE, 0.4);
+                micros.add(Micronutrient.B12, 0.0024);
+                micros.add(Micronutrient.IRON, 18.0);
+                micros.add(Micronutrient.MAGNESIUM, 400.0);
+            }
+
+            // No modeled store: B2, B3, B5, B6, B7, K, copper, selenium, chromium,
+            // manganese, molybdenum, boron, silicon, vanadium. Truthful no-ops.
+            case VITAMIN_B2, VITAMIN_B3, VITAMIN_B5, VITAMIN_B6, VITAMIN_B7, VITAMIN_K,
+                 COPPER, SELENIUM, CHROMIUM, MANGANESE, MOLYBDENUM, BORON, SILICON, VANADIUM -> {
+            }
+        }
     }
 
     /** Substance name and physical form, plus the dose count a refillable container holds. */
