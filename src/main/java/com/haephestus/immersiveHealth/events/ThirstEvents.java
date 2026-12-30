@@ -112,6 +112,7 @@ public class ThirstEvents {
                     IHConfig.GUT_ABSORPTION_LITRES_PER_TICK.get());
 
             express(symptom, player);
+            expressOverhydration(thirst, player);
             syncToClient(player, thirst, symptom);
         });
     }
@@ -125,12 +126,11 @@ public class ThirstEvents {
      * per-value delta check, and the player would see the wrong symptom line for up to a full
      * cadence. Nine bytes four times a second is not worth a state that can be quietly stale.
      *
-     * <p>Not sent at all when the HUD is off and no panel is open. The panel is not wired to this
-     * yet — {@code NutrientScreen} is still a port with no data source — so "no HUD" currently
-     * means no consumer, and sending anyway would be a packet nobody reads.
+     * <p>Only sent when at least one hydration HUD consumer is enabled. Both the optional
+     * thirst bar and the XP-slot hydration bar read this snapshot.
      */
     private static void syncToClient(Player player, Thirst thirst, Hydration.Symptom symptom) {
-        if (!IHConfig.SHOW_THIRST_HUD.get()) return;
+        if (!IHConfig.SHOW_THIRST_HUD.get() && !IHConfig.SHOW_EXPERIENCE_HUD.get()) return;
         if (!(player instanceof ServerPlayer serverPlayer)) return;
 
         int since = TICKS_SINCE_SYNC.merge(
@@ -260,6 +260,39 @@ public class ThirstEvents {
     }
 
     /**
+     * Overhydration/water intoxication consequences.
+     *
+     * <p>Separate from dehydration tiers: too much water is dilution/overload, not "more hydrated".
+     * Triggers when body is already full and player keeps drinking, or on aggressive drinking
+     * (large gut backlog) that creates dilution/overload.
+     */
+    private static void expressOverhydration(com.haephestus.immersiveHealth.capabilities.Thirst thirst, Player player) {
+        double ladder = IHConfig.SYMPTOM_STRENGTH.get();
+        double nauseaStrength = SymptomScaling.nausea(ladder, IHConfig.CONFUSION_STRENGTH.get());
+        if (ladder <= 0.0) return;
+
+        var signals = thirst.signals();
+        double overload = Math.max(0.0, signals.overload());
+        double dilution = Math.max(0.0, 1.0 - signals.osmolality()); // 0 at normal, grows when dilute
+        double severity = Math.max(overload * 1.5, dilution * 2.5);
+
+        boolean bodyFull = signals.totalFraction() >= 0.98;
+        boolean aggressiveDrinking = thirst.getGutWater() >= 6.0; // ~1.4 sips queued in gut
+        if (!(bodyFull || aggressiveDrinking)) return;
+        if (severity < 0.35) return;
+
+        // Mild: nausea/discomfort.
+        nausea(player, nauseaStrength, 80, 0);
+        if (severity >= 0.75) {
+            scaled(player, MobEffects.MOVEMENT_SLOWDOWN, ladder, 80, 0);
+            scaled(player, MobEffects.WEAKNESS, ladder, 80, 0);
+        }
+        if (severity >= 1.20) {
+            scaled(player, MobEffects.BLINDNESS, ladder, 60, 0);
+        }
+    }
+
+    /**
      * Queasiness, gated on the separate nausea slider so it can be turned down on its own.
      *
      * <p>{@code minecraft:nausea} and {@code minecraft:confusion} are the same effect under these
@@ -294,6 +327,9 @@ public class ThirstEvents {
         if (player.level().isClientSide) return;
 
         ItemStack stack = event.getItem();
+        // IH mod bottles handle their own consumption/result to avoid event/item result conflicts.
+        if (stack.getItem() instanceof com.haephestus.immersiveHealth.content.instinct.PurifiedWaterBottleItem
+                || stack.getItem() instanceof com.haephestus.immersiveHealth.content.instinct.WaterBottleItem) return;
         DrinkDefinition def = DrinkEffects.forStack(stack);
         if (def == null) return; // not a configured drink; vanilla owns it
 
@@ -303,19 +339,39 @@ public class ThirstEvents {
         // negative water.
         if (def.isContainer() && DrinkEffects.charges(stack, def) <= 0) return;
 
-        DrinkEffects.apply(player, def, IHConfig.DIRTY_WATER_SICKNESS_CHANCE.get());
-
-        // The water goes to the disease model on its own terms, not gated by the queasiness roll
-        // above: how dirty the drink is decides whether a water-borne disease can take hold, and
-        // that must not flicker on and off with the nausea slider. A purified drink is skipped
-        // outright rather than left to a zero seed chance.
-        if (!def.isClean()) {
-            DiseaseEvents.exposeContaminatedDrink(player, 1.0, 1.0 - def.purity);
+        double purity = DrinkEffects.effectivePurity(stack, def);
+        int sipMb = DrinkEffects.sipAmountMb(player, stack, def);
+        if (sipMb <= 0) {
+            // Body doesn't need water; don't consume.
+            event.setCanceled(true);
+            return;
         }
 
-        // Spend a charge last, and only after the effects landed: if shrinking throws we would
-        // rather the player got their water than lose it.
-        DrinkEffects.consume(stack, def, player);
+        // Volume-based sip: consume what body needs (capped by sip/available), scale legacy hydration proportionally.
+        double hydrationUnits = DrinkEffects.hydrationUnitsForSip(def, sipMb);
+        DrinkEffects.apply(player, def, IHConfig.DIRTY_WATER_SICKNESS_CHANCE.get(), purity, hydrationUnits);
+
+        if (purity < 1.0) {
+            DiseaseEvents.exposeContaminatedDrink(player, 1.0, 1.0 - purity);
+        }
+
+        boolean consumed = DrinkEffects.consumeMb(stack, def, player, sipMb);
+        if (def.isContainer() && DrinkEffects.isImmersiveGearBottleStack(stack)) {
+            event.setResultStack(stack);
+        } else if (consumed && def.isContainer()) {
+            ItemStack replacement = replacementFor(def);
+            if (!replacement.isEmpty()) {
+                event.setResultStack(replacement);
+            }
+        }
+    }
+
+    private static ItemStack replacementFor(DrinkDefinition def) {
+        if (def.emptiesInto == null || def.emptiesInto.isBlank()) return ItemStack.EMPTY;
+        net.minecraft.resources.ResourceLocation next = new net.minecraft.resources.ResourceLocation(def.emptiesInto);
+        net.minecraft.world.item.Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(next);
+        if (item == null || item == net.minecraft.world.item.Items.AIR) return ItemStack.EMPTY;
+        return new ItemStack(item);
     }
 
     /**

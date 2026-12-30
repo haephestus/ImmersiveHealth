@@ -6,6 +6,8 @@ import com.haephestus.immersiveHealth.capabilities.MicronutrientProvider;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Micronutrients.Micronutrient;
 import com.haephestus.immersiveHealth.content.DiseaseFramework;
+import com.haephestus.immersiveHealth.capabilities.AilmentsProvider;
+import com.haephestus.immersiveHealth.sim.disease.Condition;
 import com.haephestus.immersiveHealth.content.ModItems;
 import com.haephestus.immersiveHealth.sim.disease.TreatmentClass;
 
@@ -73,7 +75,15 @@ final class MedicationBehaviour {
             return InteractionResultHolder.fail(stack);
         }
 
+        boolean oral = form == Form.TABLET || form == Form.CAPSULE || form == Form.POWDER || form == Form.ORAL_LIQUID;
+        if (oral && deliverable && oralBlockedBySeverity(player)) {
+            player.displayClientMessage(Component.translatable("medication.too_severe_oral", stack.getHoverName())
+                    .withStyle(ChatFormatting.RED), false);
+            return InteractionResultHolder.fail(stack);
+        }
+
         boolean responded = deliverable && deliver(player, medication);
+        Component name = stack.getHoverName().copy(); // capture before shrink (empty stack renders as Air)
 
         if (form.isRefillable()) {
             if (deliverable) {
@@ -90,7 +100,6 @@ final class MedicationBehaviour {
             give(player, emptyVariant(form));
         }
 
-        Component name = stack.getHoverName();
         player.displayClientMessage(
                 responded
                         ? Component.translatable("medication.treated", name).withStyle(ChatFormatting.GREEN)
@@ -103,6 +112,16 @@ final class MedicationBehaviour {
      * Places the spent container in the stack's owner's inventory, dropping it when full.
      * {@code null} (a non-container form — a tablet, a powder) is a no-op: nothing is left over.
      */
+    private static boolean oralBlockedBySeverity(Player player) {
+        return player.getCapability(AilmentsProvider.AILMENTS)
+                .map(a -> {
+                    for (Condition c : a.state().conditions()) {
+                        if (c.severity() >= c.disease().oralBlockedSeverity()) return true;
+                    }
+                    return false;
+                }).orElse(false);
+    }
+
     private static void give(Player player, ItemStack empty) {
         if (empty != null && !player.getInventory().add(empty)) {
             player.drop(empty, false);
@@ -113,15 +132,16 @@ final class MedicationBehaviour {
      * The container a spent item leaves behind, keyed by form — the drain model's one mapping.
      *
      * <p>Solid forms ({@code TABLET}, {@code CAPSULE}, {@code POWDER}) leave nothing: they are
-     * consumed outright. Every liquid container leaves its empty counterpart: the high-dose
-     * syringe (clean or contaminated, syringe or high-dose form), the injection bottle, the
-     * oral liquid bottle, and — for the refillable bottles — the empty medicine bottle they
-     * are refilled at. A {@code null} return means "no container", the only
-     * form-dependent "vanishes entirely" answer, so a tablet never spawns phantom glass.
+     * consumed outright. Every liquid container leaves its spent counterpart: syringes and
+     * high-dose injections leave a contaminated syringe (a dirty sharp, sterilized back into
+     * an empty high-dose syringe by smelting), injection bottles leave the empty injection
+     * bottle, oral liquids leave the empty oral-liquid bottle, and refillable
+     * bottles/tubs/tubes leave their empty containers. A {@code null} return means "no
+     * container", so a tablet never spawns phantom glass.
      */
     private static ItemStack emptyVariant(Form form) {
         return switch (form) {
-            case SYRINGE, HIGH_DOSE_INJECTION -> new ItemStack(ModItems.EMPTYHIGHDOSESYRINGE.get());
+            case SYRINGE, HIGH_DOSE_INJECTION -> new ItemStack(ModItems.CONTAMINATEDSYRINGES.get());
             case INJECTION -> new ItemStack(ModItems.EMPTYINJECTIONBOTTLE.get());
             case ORAL_LIQUID -> new ItemStack(ModItems.EMPTYORALLIQUIDBOTTLE.get());
             case BOTTLE -> new ItemStack(ModItems.EMPTYMEDICINEBOTTLE.get());

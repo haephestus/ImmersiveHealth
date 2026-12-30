@@ -57,7 +57,7 @@ public final class DrinkParser {
     // (D-050), which D-051 folded into the vascular compartment. It is still accepted so existing
     // pack configs do not fail to parse, but it is parsed and ignored — a drink's only water
     // effect now is `hydration`.
-    private static final Set<String> SCALAR_KEYS = Set.of("hydration", "capacity", "thirst", "purity");
+    private static final Set<String> SCALAR_KEYS = Set.of("hydration", "capacity", "thirst", "purity", "volumeMb", "sipMb");
 
     private static final Set<String> KNOWN_KEYS;
     static {
@@ -143,10 +143,10 @@ public final class DrinkParser {
                 .macros(num(kv, "protein", 0), num(kv, "carbs", 0),
                         num(kv, "fat", 0), num(kv, "fibre", 0));
 
-        // Default capacity 1 = a normal consumable that vanishes after one drink. Opting *in* to
-        // a container has to be explicit, so adding a nutrient line to an existing entry cannot
-        // accidentally turn a bottle into a 12-sip canteen.
+        // Default capacity 1 = a normal consumable that vanishes after one drink.
         b.capacity((int) num(kv, "capacity", 1));
+        b.volumeMb((int) num(kv, "volumeMb", 0));
+        b.sipMb((int) num(kv, "sipMb", 250));
 
         for (String m : MICRONUTRIENT_KEYS) {
             if (kv.containsKey(m)) b.micronutrient(normaliseMicroName(m), num(kv, m, 0));

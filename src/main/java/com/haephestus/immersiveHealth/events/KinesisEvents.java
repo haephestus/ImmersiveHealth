@@ -4,10 +4,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -26,6 +28,7 @@ import com.haephestus.immersiveHealth.capabilities.Stamina;
 import com.haephestus.immersiveHealth.capabilities.Thirst;
 import com.haephestus.immersiveHealth.capabilities.ThirstProvider;
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.haephestus.immersiveHealth.content.ModSounds;
 import com.haephestus.immersiveHealth.physiology.ConditionTracker;
 import com.haephestus.immersiveHealth.physiology.ExertionTracker;
 import com.haephestus.immersiveHealth.physiology.KinesisDrain;
@@ -72,6 +75,10 @@ public class KinesisEvents {
 
     /** Jump fatigue pulse, on the 0..100 scale (the old ConditionTracker pulse of 0.005 of 1.0). */
     private static final double JUMP_FATIGUE_PULSE = 0.5;
+
+    /** Per-player cooldown for low-stamina breathing sound, in ticks. */
+    private static final Map<UUID, Integer> BREATH_SOUND_COOLDOWN = new ConcurrentHashMap<>();
+    private static final int BREATH_SOUND_INTERVAL_TICKS = 60;
 
     /**
      * Per-player movement snapshot from last tick, used to detect walking and jumps
@@ -222,6 +229,8 @@ public class KinesisEvents {
             // Endurance recovery -- at the full resting rate.
             recoverEndurance(player, stamina, endurance, 1.0);
         }
+
+        maybePlayLowStaminaBreath(player, stamina, endurance, moving, sprinting);
     }
 
     /**
@@ -268,8 +277,36 @@ public class KinesisEvents {
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         LAST_STATE.remove(event.getEntity().getUUID());
+        BREATH_SOUND_COOLDOWN.remove(event.getEntity().getUUID());
         ExertionTracker.clear(event.getEntity());
         ConditionTracker.clear(event.getEntity());
+    }
+
+    /**
+     * Low-stamina/exertion breathing cue.
+     * Plays a vanilla breath sound when stamina is low during exertion. Mod sound is optional.
+     */
+    private static void maybePlayLowStaminaBreath(Player player, Stamina stamina, Endurance endurance,
+                                                  boolean moving, boolean sprinting) {
+        if (!moving && !sprinting) return;
+        double staminaFrac = stamina.getStaminaFraction();
+        double enduranceFrac = endurance.getEnduranceFraction();
+        boolean exhausted = staminaFrac <= 0.25 || enduranceFrac <= 0.20;
+        boolean exerting = sprinting || staminaFrac <= 0.40;
+        if (!exhausted && !exerting) return;
+
+        int cd = BREATH_SOUND_COOLDOWN.getOrDefault(player.getUUID(), 0);
+        if (cd > 0) {
+            BREATH_SOUND_COOLDOWN.put(player.getUUID(), cd - 1);
+            return;
+        }
+
+        float volume = exhausted ? 0.6f : 0.35f;
+        float pitch = exhausted ? 0.9f : 1.0f;
+        net.minecraft.sounds.SoundEvent sound = com.haephestus.immersiveHealth.content.ModSounds.HEAVY_BREATHING.get();
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
+                sound, net.minecraft.sounds.SoundSource.PLAYERS, volume, pitch);
+        BREATH_SOUND_COOLDOWN.put(player.getUUID(), exhausted ? 60 : 100); // ticks
     }
 
     /**

@@ -63,6 +63,11 @@ public class FilledCoagulantBottleItem extends Item {
                         "message.immersivehealth.coagulant.separate_syringes"), true);
                 return InteractionResultHolder.fail(held);
             }
+            if (ContainerDoses.readOrFull(held, MAX_DOSES) <= 0) {
+                player.displayClientMessage(Component.translatable(
+                        "message.immersivehealth.coagulant.empty_bottle"), true);
+                return InteractionResultHolder.fail(held);
+            }
 
             drawnInto(player, hand, offhand);
             return InteractionResultHolder.success(held);
@@ -81,7 +86,7 @@ public class FilledCoagulantBottleItem extends Item {
      */
     private void drawnInto(Player player, InteractionHand hand, ItemStack syringe) {
         ItemStack held = player.getItemInHand(hand);
-        int left = ContainerDoses.decrement(held);
+        int left = ContainerDoses.decrementOrFull(held, MAX_DOSES);
         if (left == 0) {
             player.setItemInHand(hand, ModItems.EMPTYINJECTIONBOTTLE.get().getDefaultInstance());
         }
@@ -94,14 +99,13 @@ public class FilledCoagulantBottleItem extends Item {
         player.level().playSound(null, player.blockPosition(), SoundEvents.ITEM_PICKUP,
                 SoundSource.PLAYERS, 0.6F, 1.4F);
         player.displayClientMessage(Component.translatable(
-                "message.immersivehealth.coagulant.drawn",
-                ContainerDoses.read(player.getItemInHand(hand)), MAX_DOSES), true);
+                "message.immersivehealth.coagulant.drawn", left, MAX_DOSES), true);
     }
 
     @Override
     public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
-        int doses = ContainerDoses.read(stack);
+        int doses = ContainerDoses.readOrFull(stack, MAX_DOSES);
         tooltip.add(Component.translatable("tooltip.immersivehealth.coagulant.doses", doses, MAX_DOSES)
                 .withStyle(doses > 0 ? ChatFormatting.GRAY : ChatFormatting.DARK_GRAY));
     }

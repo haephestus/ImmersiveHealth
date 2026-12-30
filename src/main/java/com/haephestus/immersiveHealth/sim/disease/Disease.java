@@ -113,6 +113,15 @@ public abstract class Disease {
     }
 
     /**
+     * Severity at/above which oral medication is unreliable for this disease (shock/vomiting/
+     * malabsorption) and injection should be used. {@code Double.POSITIVE_INFINITY} means oral
+     * delivery is always allowed.
+     */
+    public double oralBlockedSeverity() {
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /**
      * How strongly a treatment of this class acts, by class alone — the phase-blind response.
      *
      * <p>Zero for any class not in {@link #treatableBy()} — the wrong-class no-op is enforced

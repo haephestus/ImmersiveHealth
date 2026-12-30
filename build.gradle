@@ -165,9 +165,9 @@ minecraft {
 // stageCoreRuntimeJar` re-stages after any published Core change.
 tasks.register('stageCoreRuntimeJar', Copy) {
     from configurations.compileClasspath
-    include '**/immersivecore-0.1.0*.jar'
+    include "**/immersivecore-${immersivecore_version}*.jar"
     into layout.projectDirectory.dir('run/mods')
-    rename { 'immersivecore-0.1.0.jar' }
+    rename { "immersivecore-${immersivecore_version}.jar" }
 }
 
 // Every dev run boots ImmersiveCore too; all of them need the mapped jar staged.
@@ -215,11 +215,12 @@ dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
     // ================= REQUIRED DEPENDENCY =================
-    // ImmersiveCore (sibling project, see settings.gradle includeBuild) supplies
-    // the cross-mod contracts IH consumes: BleedingEvent/ImmersiveEventBus
-    // (bleeding publishing for ImmersiveZombies), CoreApi.registerStaminaProvider
-    // (stamina is IH's source of truth for the family) and ImmersiveCapabilities.
-    // mods.toml enforces version [0.1.0,) at runtime.
+    // ImmersiveCore (sibling project, published to mavenLocal) supplies the
+    // cross-mod contracts IH consumes: BleedingEvent/ImmersiveEventBus,
+    // CoreApi.registerStaminaProvider and ImmersiveCapabilities. Resolved as a
+    // Maven artifact (mavenLocal), not a vendored/raw jar in libs. mods.toml
+    // enforces the runtime floor; bump immersivecore_version in gradle.properties
+    // after publishing a newer Core.
     // See D-045: FG's dev client does NOT remap mavenLocal mod jars — neither on
     // the classpath (raw SRG jar loaded, load-time transform no-op'd, crashed with
     // NoSuchMethodError Commands.m_82127_) nor in run/mods (the mods-folder
@@ -229,7 +230,7 @@ dependencies {
     // compileClasspath, which is what stageCoreRuntimeJar copies into run/mods —
     // the file the dev client loads is already dev-named, so no transformer is
     // involved at all. Do not "simplify" this to a raw jar in run/mods.
-    compileOnly fg.deobf("com.haephestus.immersivecore:immersivecore:0.1.0")
+    compileOnly fg.deobf("com.haephestus.immersivecore:immersivecore:${immersivecore_version}")
 
     // ================= REQUIRED DEPENDENCY =================
     // GeckoLib is MANDATORY, not an optional integration. Every Health & Disease block

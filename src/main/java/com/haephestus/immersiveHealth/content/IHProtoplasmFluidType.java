@@ -61,6 +61,15 @@ public class IHProtoplasmFluidType extends FluidType {
             public ResourceLocation getFlowingTexture() {
                 return flowing;
             }
+
+            @Override
+            public int getTintColor() {
+                // Purified water should read as clean/light blue. Other protoplasm fluids keep
+                // their existing texture-authored colors (tint 0xFFFFFFFF/no-op).
+                return still != null && still.getPath().contains("purified_water")
+                        ? 0xFF7FCBFF
+                        : 0xFFFFFFFF;
+            }
         });
     }
 }

@@ -149,6 +149,18 @@ public final class ModFluids {
     public static final RegistryObject<Fluid> FLOWING_ANTICOAGULANT =
             FLUIDS.register("flowing_anticoagulant", () -> new ForgeFlowingFluid.Flowing(coagulantProps("anticoagulant", "ANTICOAGULANT_SOLUTION")));
 
+    // ----------------------------------------------------- purified water
+    //
+    // A plain water fluid, but tinted lighter than vanilla so that "purified" water looks
+    // distinctly different once it has been treated. The tint comes from the mcmeta
+    // value `tintcolor` on its block texture.
+    public static final RegistryObject<FluidType> PURIFIED_WATER_TYPE =
+            FLUID_TYPES.register("purified_water", () -> type("purified_water", "purified_water"));
+    public static final RegistryObject<Fluid> PURIFIED_WATER =
+            FLUIDS.register("purified_water", () -> new ForgeFlowingFluid.Source(fluidProps("purified_water", "purified_water")));
+    public static final RegistryObject<Fluid> FLOWING_PURIFIED_WATER =
+            FLUIDS.register("flowing_purified_water", () -> new ForgeFlowingFluid.Flowing(fluidProps("purified_water", "purified_water")));
+
     /**
      * Behaviour shared by all five. Protoplasm is a lab fluid, not water: it does not let
      * you swim, and it does not drown you. It does put out fires, because it is a liquid.
@@ -238,6 +250,7 @@ public final class ModFluids {
             case "complete_supplement" -> flowing ? FLOWING_COMPLETE_SUPPLEMENT.get() : COMPLETE_SUPPLEMENT.get();
             case "procoagulant" -> flowing ? FLOWING_PROCOAGULANT.get() : PROCOAGULANT.get();
             case "anticoagulant" -> flowing ? FLOWING_ANTICOAGULANT.get() : ANTICOAGULANT.get();
+            case "purified_water" -> flowing ? FLOWING_PURIFIED_WATER.get() : PURIFIED_WATER.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
         };
     }
@@ -254,6 +267,7 @@ public final class ModFluids {
             case "complete_supplement" -> COMPLETE_SUPPLEMENT_TYPE.get();
             case "procoagulant" -> PROCOAGULANT_TYPE.get();
             case "anticoagulant" -> ANTICOAGULANT_TYPE.get();
+            case "purified_water" -> PURIFIED_WATER_TYPE.get();
             default -> throw new IllegalArgumentException("unknown protoplasm fluid: " + name);
         };
     }

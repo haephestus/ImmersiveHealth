@@ -1,57 +1,46 @@
 package com.haephestus.immersiveHealth.client;
 
 import com.haephestus.immersiveHealth.config.IHConfig;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 
 /**
- * The blue hydration bar that can replace the vanilla experience bar.
+ * Hydration bar drawn in the vanilla experience-bar slot.
  *
- * <p>Geometry matches the vanilla experience bar (width 182, height 5) at its usual location:
- * center of the screen (X = guiWidth/2 - 91), Y = guiHeight - 34 (right above the hotbar).
- * The fill is left-aligned and grows right as the hydration fraction rises. Colors are tinted
- * blue, and the overlay only shows when {@link IHConfig#SHOW_EXPERIENCE_HUD} is true.
- *
- * <p>Because it is registered above {@link VanillaGuiOverlay#EXPERIENCE}, it draws on top of
- * whatever the player has for XP.
+ * <p>Uses the same vanilla XP bar texture/geometry, tinted blue, and fills it by hydration
+ * fraction (full = hydrated, empty = dehydrated). Vanilla XP rendering is cancelled separately
+ * when {@link IHConfig#SHOW_EXPERIENCE_HUD} is enabled.
  */
 @OnlyIn(Dist.CLIENT)
 public final class HydrationBarOverlay implements IGuiOverlay {
 
-    /** Bar dimensions and position. */
-    private static final int BAR_W = 182; // same as vanilla experience bar width
+    private static final ResourceLocation ICONS = new ResourceLocation("textures/gui/icons.png");
+    private static final int BAR_W = 182;
     private static final int BAR_H = 5;
-    private static final int BAR_X = 0;   // will be computed; x = center - BAR_W/2
-    private static final int BAR_Y = 0;   // will be computed; y = bottom - 34
-
-    /** Track colour (dark slate) and filled colour (bright cyan). */
-    private static final int TRACK_COLOUR = 0x30344A;
-    private static final int FILLED_COLOUR = 0x0095FF; // bright blue
-    private static final int BORDER_COLOUR = 0x707080;
 
     @Override
     public void render(ForgeGui gui, GuiGraphics g, float partialTick, int mouseX, int mouseY) {
         if (!IHConfig.SHOW_EXPERIENCE_HUD.get()) return;
-        ClientHydration state = ClientHydration.latest();
         if (!ClientHydration.hasData()) return;
+        ClientHydration state = ClientHydration.latest();
 
-        int x = g.guiWidth() / 2 - BAR_W / 2;
-        int y = g.guiHeight() - 34;
+        int x = g.guiWidth() / 2 - 91;
+        int y = g.guiHeight() - 32 + 3;
 
-        // border and track
-        g.fill(x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, BORDER_COLOUR);
-        g.fill(x, y, x + BAR_W, y + BAR_H, TRACK_COLOUR);
+        double fill = Math.max(0.0, Math.min(1.0, state.hydrationFraction()));
+        int filled = (int) Math.round(fill * BAR_W);
 
-        // filled portion: left-aligned bar (full when hydrated) — same fill semantics as the
-        // thirsty bar above the food bar, just a differentervoir shown.
-        double fill = state.hydrationFraction();
-        int raw = (int) Math.round(fill * BAR_W);
-        int filled = raw < 0 ? 0 : raw > BAR_W ? BAR_W : raw;
+        // Same texture as vanilla XP bar, tinted blue.
+        RenderSystem.setShaderColor(0.35f, 0.75f, 1.0f, 1.0f);
+        g.blit(ICONS, x, y, 0, 64, BAR_W, BAR_H);
         if (filled > 0) {
-            g.fill(x, y, x + filled, y + BAR_H, FILLED_COLOUR);
+            g.blit(ICONS, x, y, 0, 69, filled, BAR_H);
         }
+        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
     }
 }

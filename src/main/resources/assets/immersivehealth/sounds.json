@@ -1,0 +1,10 @@
+{
+  "heavy_breathing": {
+    "sounds": [
+      {
+        "name": "immersivehealth:heavy_breathing",
+        "stream": false
+      }
+    ]
+  }
+}

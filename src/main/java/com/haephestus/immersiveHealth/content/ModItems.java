@@ -244,6 +244,11 @@ public final class ModItems {
             instinct("anticoagulant_syringe", () -> new FilledCoagulantSyringeItem(
                     new Item.Properties().stacksTo(1), CoagulantKind.ANTICOAGULANT,
                     "inject", "inject_anticoagulant", "inject", null));
+    // Contaminated (spent) variants — returned after use, purifiable in purifybox.
+    public static final RegistryObject<Item> CONTAMINATED_PROCOAGULANT_SYRINGE =
+            geoItem("contaminated_procoagulant_syringe", "inject", "broken", null);
+    public static final RegistryObject<Item> CONTAMINATED_ANTICOAGULANT_SYRINGE =
+            geoItem("contaminated_anticoagulant_syringe", "inject", "broken", null);
     // The two medkits are the same item class with a different slot count; the count is
     // the only thing that differs between them, so it is a constructor argument rather than a
     // subclass. Right-clicking one opens a filtered inventory (see MedkitItem/MedkitMenu).
@@ -592,6 +597,27 @@ public final class ModItems {
             bucket("multimineral_bucket", ModFluids.MULTIMINERAL);
     public static final RegistryObject<Item> COMPLETE_SUPPLEMENT_BUCKET =
             bucket("complete_supplement_bucket", ModFluids.COMPLETE_SUPPLEMENT);
+
+    // --- purified water bucket ---
+    //
+    // The bucket renders the fluid itself through Forge's fluid-container model, so the
+    // lighter `tintcolor` on the block texture is what gives it its distinct shade.
+    public static final RegistryObject<Item> PURIFIED_WATER_BUCKET =
+            bucket("purified_water_bucket", ModFluids.PURIFIED_WATER);
+
+    // --- purified water bottle ---
+    //
+    // Drinkable purified water in a vanilla-style potion bottle. Hydration/purity is applied by
+    // the drink hook on use-finish (DrinkEffects/ThirstEvents); this item provides bottle use.
+    public static final RegistryObject<Item> PURIFIED_WATER_BOTTLE =
+            REGISTRY.register("purified_water_bottle",
+                    () -> new com.haephestus.immersiveHealth.content.instinct.PurifiedWaterBottleItem());
+
+    // --- dirty/contaminated water bottle ---
+    // Mod-owned water bottle (replaces vanilla water potion for drawn water). Must be boiled.
+    public static final RegistryObject<Item> WATER_BOTTLE =
+            REGISTRY.register("water_bottle",
+                    () -> new com.haephestus.immersiveHealth.content.instinct.WaterBottleItem());
 
     // --- 2 tab icons ---
     //

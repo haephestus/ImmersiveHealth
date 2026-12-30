@@ -36,6 +36,7 @@ import com.haephestus.immersiveHealth.content.ModFluids;
 import com.haephestus.immersiveHealth.content.ModBlocks;
 import com.haephestus.immersiveHealth.content.ModItems;
 import com.haephestus.immersiveHealth.content.MenuTypes;
+import com.haephestus.immersiveHealth.content.ModSounds;
 import com.haephestus.immersiveHealth.content.ModTabs;
 
 /**
@@ -78,6 +79,7 @@ public class ImmersiveHealth {
     ModItems.register(modEventBus);
     ModBlockEntities.register(modEventBus);
     MenuTypes.register(modEventBus);
+    ModSounds.register(modEventBus);
         com.haephestus.immersiveHealth.network.IHNetwork.register();
     ModTabs.register(modEventBus);
 

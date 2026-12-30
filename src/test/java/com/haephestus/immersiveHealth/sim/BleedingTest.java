@@ -220,4 +220,55 @@ class BleedingTest {
         assertEquals(0.5, Bleeding.occultSeverity(injury), EPS,
                 "the presentation figure is the wound's own severity, NOT multiplied — the drug changes how fast blood leaves, not what shows on the surface");
     }
+
+    // ---- enableInternalBleeding off: the occult half contributes nothing ----
+
+    @Test
+    @DisplayName("internal off: an inward-only bleed drains nothing, anticoagulant or not")
+    void internalOffOccultDrainsNothing() {
+        Injury injury = new Injury();
+        // Half the chest's pool: severity exactly 0.5, whatever the pool's calibration.
+        BodyDamage.apply(injury, BodyRegion.CHEST, injury.get(BodyRegion.CHEST).getMaxHealth() / 2f,
+                DamageProfile.of(WoundType.INTERNAL, 1.0f, "t"));
+        WoundCare.applyAnticoagulant(injury);
+
+        assertEquals(0.0, Bleeding.lossPerTick(injury, 1.0, false), EPS,
+                "off — the occult share of the drain does not exist, even at 1.5x");
+        assertEquals(0.75, Bleeding.lossPerTick(injury, 1.0, true), 1.0E-6,
+                "on — the default — drains 0.5 x 1.5 as before");
+        assertEquals(0.0, Bleeding.occultSeverity(injury, false), EPS,
+                "off — the presentation figure is zero, so the pain icon stays dark");
+        assertTrue(Bleeding.occultSeverity(injury, true) > 0.0);
+    }
+
+    @Test
+    @DisplayName("internal off: a body with both an open wound and inward bleeds drains only the open one")
+    void internalOffMixedBodyDrainsOnlyTheOpenWound() {
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.LEFT_ARM, 1f,
+                DamageProfile.of(WoundType.CUT, 1.0f, "t"));
+        BodyDamage.apply(injury, BodyRegion.CHEST, injury.get(BodyRegion.CHEST).getMaxHealth() / 2f,
+                DamageProfile.of(WoundType.INTERNAL, 1.0f, "t"));
+
+        double withInternal = Bleeding.lossPerTick(injury, 1.0, true);
+        double withoutInternal = Bleeding.lossPerTick(injury, 1.0, false);
+
+        assertEquals(withInternal - 0.5, withoutInternal, 1.0E-6,
+                "the switch removes exactly the occult share, and keeps the open wound's drain");
+    }
+
+    @Test
+    @DisplayName("internal off: an inward-only bleed leaves the body's water untouched")
+    void internalOffTickRemovesNothing() {
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.CHEST, injury.get(BodyRegion.CHEST).getMaxHealth() / 2f,
+                DamageProfile.of(WoundType.INTERNAL, 1.0f, "t"));
+        Thirst thirst = new Thirst();
+
+        double removed = Bleeding.tick(injury, thirst, 1.0, false);
+
+        assertEquals(0.0, removed, EPS);
+        assertEquals(5.0, thirst.getVascular(), EPS,
+                "off — the compartments must not move at all");
+    }
 }

@@ -76,6 +76,10 @@ public final class ModTabs {
             ModItems.PNEROUS_BUCKET.get(),
             ModItems.PROTOPLASMBLOCKER_BUCKET.get(),
             ModItems.PTARGETPROTEIN_BUCKET.get(),
+            // Purified water loop output.
+            ModItems.PURIFIED_WATER_BUCKET.get(),
+            ModItems.WATER_BOTTLE.get(),
+            ModItems.PURIFIED_WATER_BOTTLE.get(),
             // The two medkits open a filtered medical inventory (see MedkitItem), so they are
             // working content and belong here rather than in the inert STAGED tab.
             ModItems.MEDKIT_BAG.get(),
@@ -99,11 +103,13 @@ public final class ModTabs {
             ModItems.PROCOAGULANT_POWDER.get(),
             ModItems.PROCOAGULANT_SOLUTION.get(),
             ModItems.PROCOAGULANT_SYRINGE.get(),
+            ModItems.CONTAMINATED_PROCOAGULANT_SYRINGE.get(),
             ModItems.CLOTTING_AGENT.get(),
             // Anticoagulant: the same pipeline for the opposite drug.
             ModItems.ANTICOAGULANT_POWDER.get(),
             ModItems.ANTICOAGULANT_SOLUTION.get(),
             ModItems.ANTICOAGULANT_SYRINGE.get(),
+            ModItems.CONTAMINATED_ANTICOAGULANT_SYRINGE.get(),
             ModItems.ANTICOAGULANT.get(),
             // The containers both pipelines loop through: the empty bottle a filled one
             // empties into, and the dirty sharps a used syringe leaves behind (sterilize

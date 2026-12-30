@@ -144,31 +144,25 @@ class BoneHealingTest {
     }
 
     @Test
-    @DisplayName("a fracture that is not splinted does not mend at all")
-    void anUnsplintedFractureDoesNotHeal() {
-        // The load-bearing gate. A broken limb that is not held makes no progress and costs
-        // nothing, which is what makes the splint a tool rather than a formality and what
-        // makes this healing something other than a timer.
+    @DisplayName("an unsplinted fracture still mends, just slower than a splinted one")
+    void anUnsplintedFractureHealsSlowly() {
         Injury injury = new Injury();
         injury.get(BodyRegion.LEFT_LEG).setHealth(0f);
         injury.get(BodyRegion.LEFT_LEG).setFractured(true);
         Micronutrients micro = materialsWith(1000.0, 0.015);
 
-        for (int i = 0; i < 50; i++) {
-            BoneHealing.healPass(injury, micro,
-                    PROGRESS_PER_PASS, CALCIUM_PER_PROGRESS, VITAMIN_D_PER_PROGRESS);
-        }
+        BoneHealing.healPass(injury, micro,
+                PROGRESS_PER_PASS, CALCIUM_PER_PROGRESS, VITAMIN_D_PER_PROGRESS);
 
-        assertEquals(0f, injury.get(BodyRegion.LEFT_LEG).getFractureHealing(), EPS,
-                "an unheld fracture makes no progress however long it is left");
-        assertEquals(1000.0, micro.get(Micronutrient.CALCIUM), 1.0E-9,
-                "and is not charged for");
+        assertEquals(PROGRESS_PER_PASS * BoneHealing.UNSPLINTED_RATE,
+                injury.get(BodyRegion.LEFT_LEG).getFractureHealing(), 1.0E-9f,
+                "an unheld fracture knits on its own, but slower without immobilization");
         assertTrue(injury.get(BodyRegion.LEFT_LEG).isFractured());
     }
 
     @Test
-    @DisplayName("taking the splint off stops progress but keeps it")
-    void unsplintingPausesRatherThanResets() {
+    @DisplayName("removing a splint slows healing but does not reset progress")
+    void unsplintingSlowsRatherThanResets() {
         Injury injury = brokenAndSplinted(BodyRegion.LEFT_LEG);
         Micronutrients micro = materialsWith(1000.0, 0.015);
 
@@ -178,14 +172,16 @@ class BoneHealingTest {
         injury.get(BodyRegion.LEFT_LEG).setSplinted(false);
         BoneHealing.healPass(injury, micro,
                 PROGRESS_PER_PASS, CALCIUM_PER_PROGRESS, VITAMIN_D_PER_PROGRESS);
-        assertEquals(PROGRESS_PER_PASS, injury.get(BodyRegion.LEFT_LEG).getFractureHealing(),
-                1.0E-9f, "progress is held, not lost");
+        float expected = (float) (PROGRESS_PER_PASS * (1.0 + BoneHealing.UNSPLINTED_RATE));
+        assertEquals(expected, injury.get(BodyRegion.LEFT_LEG).getFractureHealing(),
+                1.0E-9f, "progress continues unsplinted, just slower");
 
         injury.get(BodyRegion.LEFT_LEG).setSplinted(true);
         BoneHealing.healPass(injury, micro,
                 PROGRESS_PER_PASS, CALCIUM_PER_PROGRESS, VITAMIN_D_PER_PROGRESS);
-        assertEquals(PROGRESS_PER_PASS * 2, injury.get(BodyRegion.LEFT_LEG).getFractureHealing(),
-                1.0E-9f, "and resumes from where it stopped once re-splinted");
+        assertEquals(expected + (float) PROGRESS_PER_PASS,
+                injury.get(BodyRegion.LEFT_LEG).getFractureHealing(),
+                1.0E-9f, "and speeds back up once re-splinted");
     }
 
     @Test

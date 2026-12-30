@@ -94,8 +94,8 @@ public class ApplyTreatmentToRegionPacket {
                 // The coagulant bottles are dose-bearing containers: the panel consumes one
                 // DOSE per application, not the bottle — and turns it into the empty
                 // injection bottle when the last dose is spent. Everything else is discrete.
-                if (source.getItem() instanceof FilledCoagulantBottleItem) {
-                    if (ContainerDoses.decrement(source) == 0) {
+                if (source.getItem() instanceof FilledCoagulantBottleItem bottle) {
+                    if (ContainerDoses.decrementOrFull(source, FilledCoagulantBottleItem.MAX_DOSES) == 0) {
                         swapToEmptyBottle(player, source);
                     }
                 } else {
@@ -143,6 +143,7 @@ public class ApplyTreatmentToRegionPacket {
         Injury.RegionState state = injury.get(region);
         // Read the dressing BEFORE removeDressing clears it: what came off decides the yield.
         Dressing dressing = state.getDressing();
+        boolean externallyBled = wasExternallyBleeding(state);
         boolean splintOff = state.isSplinted() && WoundCare.removeSplint(injury, region);
         boolean dressingOff = WoundCare.removeDressing(injury, region);
         if (!splintOff && !dressingOff) {
@@ -150,12 +151,30 @@ public class ApplyTreatmentToRegionPacket {
         }
         if (dressingOff) {
             switch (dressing) {
-                case BANDAGE -> yieldItem(player, new ItemStack(ModItems.BLOODIED_BANDAGE.get()));
+                case BANDAGE -> yieldItem(player, new ItemStack(
+                        externallyBled ? ModItems.BLOODIED_BANDAGE.get() : ModItems.BANDAGE.get()));
                 case TOURNIQUET -> yieldItem(player, new ItemStack(ModItems.TOURNIQUET.get()));
                 case NONE -> { }
             }
         }
+        if (splintOff) {
+            yieldItem(player, new ItemStack(ModItems.BONEFIXATIONBANDS.get()));
+        }
         return WoundCare.Outcome.REMOVED;
+    }
+
+    /**
+     * A bandage comes back bloodied if it was used on an externally bleeding wound; a clean
+     * removal (no active external bleed) returns it reusable. Checked before stripping so the
+     * region's wound state still reflects what the dressing was holding.
+     */
+    private static boolean wasExternallyBleeding(Injury.RegionState state) {
+        for (com.haephestus.immersiveHealth.capabilities.WoundType wound : state.getWounds()) {
+            if (wound.isExternalBleeder()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Adds to the inventory, or drops at the player when it is full — never destroys the item. */

@@ -66,23 +66,26 @@ public final class MachineLayouts {
             new MenuSlot(2, 133, 41, only(() -> ModItems.EMPTYINJECTIONBOTTLE.get())),
             new MenuSlot(3, 133, 73, OUTPUT)), 108, 166);
 
+    private static final Predicate<ItemStack> PURIFIABLE =
+            stack -> com.haephestus.immersiveHealth.content.IHContainerBlockEntity.purifiedCounterpart(stack.getItem()) != null;
+
     public static final MachineLayout PURIFY = new MachineLayout(16, List.of(
-            new MenuSlot(0, 24, 12, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(1, 42, 12, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(2, 24, 30, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(3, 42, 30, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(4, 24, 48, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(5, 42, 48, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(6, 24, 66, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(7, 42, 66, only(() -> ModItems.CONTAMINATEDSYRINGES.get())),
-            new MenuSlot(8, 114, 12, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(9, 132, 12, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(10, 114, 30, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(11, 132, 30, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(12, 114, 48, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(13, 132, 48, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(14, 114, 66, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get())),
-            new MenuSlot(15, 132, 66, only(() -> ModItems.EMPTYHIGHDOSESYRINGE.get()))), 108, 166);
+            new MenuSlot(0, 24, 12, PURIFIABLE),
+            new MenuSlot(1, 42, 12, PURIFIABLE),
+            new MenuSlot(2, 24, 30, PURIFIABLE),
+            new MenuSlot(3, 42, 30, PURIFIABLE),
+            new MenuSlot(4, 24, 48, PURIFIABLE),
+            new MenuSlot(5, 42, 48, PURIFIABLE),
+            new MenuSlot(6, 24, 66, PURIFIABLE),
+            new MenuSlot(7, 42, 66, PURIFIABLE),
+            new MenuSlot(8, 114, 12, OUTPUT),
+            new MenuSlot(9, 132, 12, OUTPUT),
+            new MenuSlot(10, 114, 30, OUTPUT),
+            new MenuSlot(11, 132, 30, OUTPUT),
+            new MenuSlot(12, 114, 48, OUTPUT),
+            new MenuSlot(13, 132, 48, OUTPUT),
+            new MenuSlot(14, 114, 66, OUTPUT),
+            new MenuSlot(15, 132, 66, OUTPUT)), 108, 166);
 
     public static final MachineLayout TUBE = new MachineLayout(8, List.of(
             new MenuSlot(0, 52, 14, only(() -> ModItems.BLOODSAMPLES.get())),

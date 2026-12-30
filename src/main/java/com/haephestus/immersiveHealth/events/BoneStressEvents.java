@@ -26,10 +26,12 @@ import net.minecraftforge.fml.common.Mod;
  * <ul>
  *   <li><b>A landed swing uses the arm that swung.</b> Every melee hit the player lands
  *       rolls against the main-hand arm's bone. A cracked or broken arm that keeps
- *       fighting gets worse — the compound case reopens the fracture and bleeds.</li>
+ *       fighting gets worse — a bad roll tears loose the callus, and every use, roll or no
+ *       roll, leaks a little inward bleed ({@code accrueStressBleed}).</li>
  *   <li><b>Sprinting uses the legs.</b> One roll per damaged leg per second of sprinting
  *       (every 20 ticks), not per tick — a per-tick roll at these chances would fracture
- *       a cracked leg mid-sprint every few seconds, which is a countdown, not a gamble.</li>
+ *       a cracked leg mid-sprint every few seconds, which is a countdown, not a gamble.
+ *       The per-use bleed accrual rides the same cadence.</li>
  * </ul>
  *
  * <p>Both paths are gated on {@code enableInjuries}: no injury pipeline, no bones to
@@ -85,6 +87,9 @@ public final class BoneStressEvents {
     private static void rollUse(Injury injury, BodyRegion region) {
         Injury.RegionState state = injury.get(region);
         if (state.isBoneIntact()) return; // the overwhelming case: nothing to worsen
+
+        // The bleed is not part of the gamble. Every use of a fractured bone leaks it.
+        BoneStress.accrueStressBleed(state);
 
         BoneStress.Outcome outcome = BoneStress.roll(state,
                 IHConfig.BONE_STRESS_CRACK_CHANCE.get(),

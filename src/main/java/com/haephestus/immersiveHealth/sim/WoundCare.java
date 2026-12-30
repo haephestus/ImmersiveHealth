@@ -39,7 +39,9 @@ import com.haephestus.immersiveHealth.capabilities.WoundType;
  *   <li><b>Tourniquet</b> zeroes the whole figure. It is the emergency stop, and the model
  *       does not try to leave an internal remainder it cannot size.</li>
  *   <li><b>Clotting</b> reduces the figure and, when an internal wound is present, floors
- *       it above zero — "slows, does not stop" the occult bleed.</li>
+ *       it above zero — "slows, does not stop" the occult bleed. With the
+ *       {@code enableInternalBleeding} switch off the floor is inert and clotting stops the
+ *       bleed outright, exactly like an external one; see {@link #applyClotting(Injury, BodyRegion, boolean)}.</li>
  * </ul>
  * <p><b>The occult split is inferred, not stored.</b> The internal-bleeding presentation
  * ({@link #occultBleed}) reads internal-ness off the region's <em>wound set</em> — a region
@@ -130,13 +132,34 @@ public final class WoundCare {
      * {@link Bleeding#lossPerTick} sums. The stored figure stays the wound's severity so the
      * dressing is removable without losing it.
      */
-    public static float effectiveBleed(Injury.RegionState region) {
-        return switch (region.getDressing()) {
+    /**
+     * As {@link #effectiveBleed(Injury.RegionState)} with the internal-bleeding master switch
+     * passed explicitly. With {@code internalBleeding} false a region bleeding purely inward
+     * reads as not bleeding at all: it contributes nothing to the drain. A region with an open
+     * wound keeps its effective figure, the same approximation the dressing paths already make.
+     */
+    public static float effectiveBleed(Injury.RegionState region, boolean internalBleeding) {
+        float effective = switch (region.getDressing()) {
             case TOURNIQUET -> 0f;
             case BANDAGE -> bandaged(region);
             case PLASTER -> bandagedPlaster(region);
             case NONE -> region.getBleeding();
         };
+        if (!internalBleeding && hasOccultWounds(region) && !hasExternalBleed(region)) {
+            return 0f;
+        }
+        return effective;
+    }
+
+    /**
+     * How hard this region is bleeding <em>after</em> its dressing, 0..1.
+     *
+     * <p>This — not {@link Injury.RegionState#getBleeding()} — is what
+     * {@link Bleeding#lossPerTick} sums. The stored figure stays the wound's severity so the
+     * dressing is removable without losing it.
+     */
+    public static float effectiveBleed(Injury.RegionState region) {
+        return effectiveBleed(region, true);
     }
 
     // ---- the systemic drug window ----
@@ -189,6 +212,20 @@ public final class WoundCare {
 
     /** True if any wound on the region bleeds inward rather than out of an opening. */
     public static boolean hasInternalBleed(Injury.RegionState region) {
+        return hasInternalBleed(region, true);
+    }
+
+    /**
+     * As {@link #hasInternalBleed(Injury.RegionState)}, with the internal-bleeding master switch
+     * passed explicitly. With {@code internalBleeding} false an internal-type wound is not
+     * treated as an inward bleed anywhere — no drain, no presentation, no clotting floor.
+     */
+    public static boolean hasInternalBleed(Injury.RegionState region, boolean internalBleeding) {
+        return internalBleeding && hasOccultWounds(region);
+    }
+
+    /** True if the region carries a wound kind that bleeds inward. The master switch is not consulted. */
+    private static boolean hasOccultWounds(Injury.RegionState region) {
         return region.hasWound(WoundType.INTERNAL) || region.hasWound(WoundType.BLUNT);
     }
 
@@ -207,9 +244,14 @@ public final class WoundCare {
      * treatment answers an occult bleed gets everywhere else.
      */
     public static float occultBleed(Injury.RegionState region) {
-        if (!hasInternalBleed(region)) return 0f;
+        return occultBleed(region, true);
+    }
+
+    /** As {@link #occultBleed(Injury.RegionState)}, with the internal-bleeding master switch passed explicitly. */
+    public static float occultBleed(Injury.RegionState region, boolean internalBleeding) {
+        if (!hasInternalBleed(region, internalBleeding)) return 0f;
         if (hasExternalBleed(region)) return 0f;
-        return effectiveBleed(region);
+        return effectiveBleed(region, internalBleeding);
     }
 
     // ---- applying treatments ----
@@ -256,11 +298,20 @@ public final class WoundCare {
      * wasted when applied to a region that is not bleeding.
      */
     public static Outcome applyClotting(Injury injury, BodyRegion region) {
+        return applyClotting(injury, region, true);
+    }
+
+    /**
+     * As {@link #applyClotting(Injury, BodyRegion)}, with the internal-bleeding master switch
+     * passed explicitly. With {@code internalBleeding} false the internal floor does not apply —
+     * the chemical closes the bleed like any external one.
+     */
+    public static Outcome applyClotting(Injury injury, BodyRegion region, boolean internalBleeding) {
         Injury.RegionState state = injury.get(region);
         if (!state.isBleeding()) return Outcome.NOTHING_TO_TREAT;
 
         float reduced = Math.max(0f, state.getBleeding() - CLOTTING_STRENGTH);
-        if (state.hasWound(WoundType.INTERNAL)) {
+        if (internalBleeding && state.hasWound(WoundType.INTERNAL)) {
             // The floor: sober blood clots down to the sober figure, thinned blood only as far
             // as the thinned figure — the chemical has to fight the anticoagulant. min() against
             // the current value first, so a region already below the floor is not pushed UP to
@@ -296,7 +347,15 @@ public final class WoundCare {
      * a player stops the bleeding on a shattered limb that cannot be bandaged.
      */
     public static Outcome applySplint(Injury injury, BodyRegion region) {
-        return applySplint(injury, region, false);
+        return applySplint(injury, region, false, true);
+    }
+
+    /**
+     * As {@link #applySplint(Injury, BodyRegion, boolean, boolean)} with internal bleeding
+     * enabled — the behaviour the shipped config defaults to.
+     */
+    public static Outcome applySplint(Injury injury, BodyRegion region, boolean dislocated) {
+        return applySplint(injury, region, dislocated, true);
     }
 
     /**
@@ -308,13 +367,17 @@ public final class WoundCare {
      * disease dependency. The caller that knows about the dislocation ({@code content.instinct
      * .Treatment}) raises the flag and, on {@code APPLIED}, resolves the condition through the
      * disease model.
+     *
+     * <p>{@code internalBleeding} feeds the still-bleeding gate: with internal bleeding disabled
+     * an inward bleed is not bleeding at all, so a limb haemorrhaging only inward does not hold
+     * the splint back.
      */
-    public static Outcome applySplint(Injury injury, BodyRegion region, boolean dislocated) {
+    public static Outcome applySplint(Injury injury, BodyRegion region, boolean dislocated, boolean internalBleeding) {
         if (region.isVital()) return Outcome.NOT_A_LIMB;
         Injury.RegionState state = injury.get(region);
         if (!state.isFractured() && !dislocated) return Outcome.WRONG_WOUND;
         if (state.isSplinted()) return Outcome.ALREADY_SPLINTED;
-        if (effectiveBleed(state) > 0f) return Outcome.BLEEDING_NOT_STOPPED;
+        if (effectiveBleed(state, internalBleeding) > 0f) return Outcome.BLEEDING_NOT_STOPPED;
         state.setSplinted(true);
         return Outcome.APPLIED;
     }

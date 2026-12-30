@@ -70,17 +70,13 @@ public final class DrinkDefinition {
     /**
      * Optional potion id this must be, e.g. {@code "water"} — only meaningful for
      * {@code minecraft:potion} and its variants.
-     *
-     * <p><b>This field exists because of a real trap, not for flexibility.</b> In 1.20.1 every
-     * drinkable potion is the <em>same item id</em>: {@code minecraft:potion}, with the variant in
-     * NBT. So an item-id-only drink list containing {@code minecraft:potion} matches water,
-     * healing, night vision and everything else — and a player who drinks a healing potion would
-     * silently get 30 hydration and a sickness roll. Matching on id alone cannot tell them apart.
-     *
-     * <p>Kept as a plain string so this class stays free of Minecraft imports; resolving the id
-     * against {@code PotionUtils} happens in {@code DrinkEffects}.
      */
     public final String potion;
+
+    /** Total fluid volume in mB (1 L = 1000 mB). Canonical for volume-based drinking. */
+    public final int volumeMb;
+    /** Max sip size in mB for volume-based drinking. */
+    public final int sipMb;
 
     private DrinkDefinition(Builder b) {
         this.itemId = b.itemId;
@@ -94,6 +90,8 @@ public final class DrinkDefinition {
         this.purity = b.purity;
         this.emptiesInto = b.emptiesInto;
         this.potion = b.potion;
+        this.volumeMb = b.volumeMb;
+        this.sipMb = b.sipMb;
     }
 
     /** A capacity of 0 or 1 both mean "one drink and done"; 0 is treated as non-container. */
@@ -155,6 +153,8 @@ public final class DrinkDefinition {
         private double purity;
         private String emptiesInto;
         private String potion;
+        private int volumeMb;
+        private int sipMb = 250;
 
         private Builder(String itemId) {
             this.itemId = itemId;
@@ -171,17 +171,9 @@ public final class DrinkDefinition {
         }
         public Builder emptiesInto(String id) { this.emptiesInto = id; return this; }
         public Builder potion(String id) { this.potion = id; return this; }
+        public Builder volumeMb(int v) { this.volumeMb = v; return this; }
+        public Builder sipMb(int v) { this.sipMb = v; return this; }
 
-        /**
-         * Clamps every field into range. A negative amount is a config typo, not a request for
-         * a withdrawal, so it is floored at 0 rather than being allowed to drain a player.
-         *
-         * <p>Clamping rather than throwing is deliberate. This is fed straight from a config file
-         * that pack authors hand-edit, and a pack that ships a typo should degrade to "that drink
-         * is a bit weak" rather than to a crash the first time the player picks it up. Malformed
-         * <em>structure</em> is rejected earlier by the parser; this is only for out-of-range
-         * numbers, which are recoverable.
-         */
         public DrinkDefinition build() {
             capacity = Math.max(0, capacity);
             hydration = nonNeg(hydration);
@@ -191,6 +183,11 @@ public final class DrinkDefinition {
             fibre = nonNeg(fibre);
             purity = unit(purity);
             micronutrients.replaceAll((k, v) -> nonNeg(v));
+            sipMb = Math.max(1, sipMb);
+            if (volumeMb <= 0) {
+                // Back-compat: derive from capacity (old sips). 250 mB per sip.
+                volumeMb = Math.max(1, capacity) * 250;
+            }
             return new DrinkDefinition(this);
         }
 

@@ -31,7 +31,7 @@ class BoneStressTest {
         assertEquals(BoneStress.Outcome.NONE,
                 BoneStress.roll(arm, 1.0, 1.0, 0.0),
                 "every chance at 1 and a roll of 0 — the worst case — still does nothing");
-        assertFalse(BoneStress.worsen(arm, BoneStress.Outcome.NONE));
+        BoneStress.worsen(arm, BoneStress.Outcome.NONE);
         assertEquals(arm.getBoneMaxHealth(), arm.getBoneHealth(), EPS);
     }
 
@@ -92,27 +92,55 @@ class BoneStressTest {
                 "roll at the chance is a miss — and the crack chance is not consulted, "
                         + "a fracture is past cracking");
 
-        boolean newlyBleeding = BoneStress.worsen(leg, BoneStress.Outcome.COMPOUNDED);
-        assertTrue(newlyBleeding,
-                "an open fracture bleeds, and the caller is told so it can sync and message");
-        assertEquals(BoneStress.COMPOUND_BLEED_SEVERITY, leg.getBleeding(), EPS);
+        BoneStress.worsen(leg, BoneStress.Outcome.COMPOUNDED);
+        assertEquals(0f, leg.getBleeding(), EPS,
+                "the compound roll tears loose callus — the bleed is not on the gamble");
         assertEquals(0.25f, leg.getFractureHealing(), EPS,
                 "the callus the use tore loose — half the union progress is gone");
     }
 
     @Test
-    @DisplayName("compounding an already-bleeding fracture stacks the bleed but reports nothing new")
-    void compoundingStacksBleedQuietly() {
+    @DisplayName("every use of a fractured limb leaks a little bleed, roll or no roll")
+    void fracturedLimbAccruesBloodPerUse() {
+        Injury injury = new Injury();
+        Injury.RegionState leg = injury.get(BodyRegion.LEFT_LEG);
+        leg.setFractured(true);
+
+        BoneStress.accrueStressBleed(leg);
+        BoneStress.accrueStressBleed(leg);
+        BoneStress.accrueStressBleed(leg);
+
+        assertEquals(3 * BoneStress.COMPOUND_BLEED_PER_USE, leg.getBleeding(), EPS,
+                "the bleed accumulates at 0.003 per use — a long fight earns real blood loss, not a 0.3 burst");
+    }
+
+    @Test
+    @DisplayName("a cracked bone leaks nothing — the tear is the fracture's gift")
+    void crackedBoneAccruesNoBlood() {
+        Injury injury = new Injury();
+        Injury.RegionState arm = injury.get(BodyRegion.LEFT_ARM);
+        arm.addBoneDamage(arm.getBoneMaxHealth() * 0.5f); // cracked, not fractured
+        assertTrue(arm.isCracked());
+
+        BoneStress.accrueStressBleed(arm);
+
+        assertEquals(0f, arm.getBleeding(), EPS,
+                "a crack has no torn vessels yet — no per-use tear either");
+    }
+
+    @Test
+    @DisplayName("a fracture already bleeding accrues on top of it")
+    void accrualStacksOnWhatIsThere() {
         Injury injury = new Injury();
         Injury.RegionState leg = injury.get(BodyRegion.LEFT_LEG);
         leg.setFractured(true);
         leg.setBleeding(0.4f);
 
-        boolean newlyBleeding = BoneStress.worsen(leg, BoneStress.Outcome.COMPOUNDED);
-        assertFalse(newlyBleeding,
-                "it was already bleeding — no NEW event to announce");
-        assertEquals(0.4f + BoneStress.COMPOUND_BLEED_SEVERITY, leg.getBleeding(), EPS,
-                "the reopened fracture bleeds on top of what was there");
+        BoneStress.accrueStressBleed(leg);
+        BoneStress.accrueStressBleed(leg);
+
+        assertEquals(0.4f + 2 * BoneStress.COMPOUND_BLEED_PER_USE, leg.getBleeding(), EPS,
+                "the accumulator stacks on whatever was already bleeding");
     }
 
     @Test

@@ -86,15 +86,15 @@ public final class BoneHealing {
     public static final double CONSOLIDATION_SLOWDOWN = 4.0;
 
     /**
-     * How fast a vital fracture mends WITHOUT a splint, as a fraction of the splinted rate.
+     * How fast a fracture mends WITHOUT a splint, as a fraction of the splinted rate.
      *
-     * <p>Vitals cannot be splinted ({@code WoundCare.applySplint} refuses them), so without
-     * this exception a skull fracture would be permanent — one bad fall, unhealable forever.
-     * Bone does knit without a brace; it just has nothing holding it in line. A quarter of
-     * the rate is the honest shape: four times the calendar for the same union, and the
-     * same calcium bill (the charging is shared with the splinted path).
+     * <p>Bone knits without a brace; it just has nothing holding it in line, so an
+     * unsplinted union is slower and (in play terms) still benefits from immobilization.
+     * Vitals cannot be splinted ({@code WoundCare.applySplint} refuses them), and limb
+     * fractures are no longer hard-gated on a splint either — a splint remains the fast,
+     * proper treatment, not a prerequisite for healing at all.
      */
-    public static final double VITAL_UNSPLINTED_RATE = 0.25;
+    public static final double UNSPLINTED_RATE = 0.25;
 
     /**
      * Total union work, expressed in callus-rate units.
@@ -142,7 +142,7 @@ public final class BoneHealing {
     }
 
     /**
-     * Advance every splinted, still-fractured region one step toward union.
+     * Advance every fractured region one step toward union.
      *
      * <p>Each pass charges the stores for the progress the region actually <em>retained</em>,
      * the same discipline {@link TissueRepair#healPass} uses for protein — the step is clamped
@@ -177,19 +177,11 @@ public final class BoneHealing {
             Injury.RegionState state = injury.get(region);
             if (!state.isFractured()) continue;
 
-            // Immobilization is the first gate and the one that makes the splint a tool
-            // rather than a formality. An unheld limb fracture simply does not mend.
-            //
-            // Vital regions are the exception (D-081): a skull or rib fracture cannot take
-            // a splint — applySplint refuses vitals — so gating them on one would make a
-            // single bad fall a permanent, unhealable skull fracture. The body mends those
-            // on its own, slowly: bone still knits without a brace, it just has nothing
-            // holding it in line.
-            double rateMultiplier = 1.0;
-            if (!state.isSplinted()) {
-                if (!region.isVital()) continue;
-                rateMultiplier = VITAL_UNSPLINTED_RATE;
-            }
+            // Immobilization helps but is not required: a splint mends at full rate, an
+            // unsplinted fracture (vital or limb) still knits on its own, just slower. Bone
+            // is no longer hard-gated behind a splint — the splint is the fast, stable
+            // treatment, not a prerequisite for healing.
+            double rateMultiplier = state.isSplinted() ? 1.0 : UNSPLINTED_RATE;
 
             double progress = state.getFractureHealing();
             if (progress >= 1.0) {

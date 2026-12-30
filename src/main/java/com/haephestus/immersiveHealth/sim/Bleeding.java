@@ -34,10 +34,11 @@ import com.haephestus.immersiveHealth.capabilities.WoundType;
  * additionally presents as the haemorrhagic syndrome ({@link #occultSeverity}) — a host-driven
  * contribution, not a seeded case, so the drain still runs the same tick the wound lands.
  *
- * <p><b>No natural clotting — yet.</b> Bleeding stops when the region heals to full (it has
- * no open tissue left) or when a medical item stops it; it does not time out on its own,
- * because the whole point of the bandage/clotting-agent/tourniquet feature is that a bleeding
- * wound is something you have to deal with.
+ * <p><b>Natural clotting is partial.</b> External bleeding still needs treatment or a fully
+ * healed region to stop. Occult/internal bleeding (no external opening) also resolves slowly
+ * on its own over time via {@link #naturalClot}, so an internal bleed is dangerous but not
+ * permanently stuck without surgery. Bleeding still does not "time out" in general — an open
+ * external wound remains something you have to deal with.
  */
 public final class Bleeding {
 
@@ -94,28 +95,57 @@ public final class Bleeding {
      * 0..1 by contract. A body with two regions bleeding inward reads as hard as one, the same
      * way {@link #severityFor} takes the worst wound rather than the sum — the body's
      * presentation is not a count of its injuries.
+     *
+     * <p>{@code internalBleeding} false (the {@code enableInternalBleeding} config, off) makes
+     * the occult component contribute nothing at all — the presentation reads 0 no matter what
+     * the body carries. External bleeding does not pass through this method.
      */
     public static double occultSeverity(Injury injury) {
+        return occultSeverity(injury, true);
+    }
+
+    /** As {@link #occultSeverity(Injury)}, with the internal-bleeding master switch passed explicitly. */
+    public static double occultSeverity(Injury injury, boolean internalBleeding) {
         double total = 0.0;
         for (BodyRegion region : BodyRegion.values()) {
-            total += WoundCare.occultBleed(injury.get(region));
+            total += WoundCare.occultBleed(injury.get(region), internalBleeding);
         }
         return Math.min(1.0, total);
     }
 
     /** Total litres this body loses to bleeding this tick, 0 when nothing is bleeding. */
     public static double lossPerTick(Injury injury, double litresPerTickPerUnit) {
+        return lossPerTick(injury, litresPerTickPerUnit, true);
+    }
+
+    /**
+     * As {@link #lossPerTick(Injury, double)}, with the internal-bleeding master switch passed
+     * explicitly. With {@code internalBleeding} false a region bleeding purely inward
+     * contributes nothing — a region carrying only an internal-type wound is read as not
+     * bleeding. A region with an open wound keeps bleeding (through the same effective-bleed
+     * figure), the same house approximation the bandage and the clotting floor already make.
+     */
+    public static double lossPerTick(Injury injury, double litresPerTickPerUnit, boolean internalBleeding) {
         double rate = Math.max(0.0, litresPerTickPerUnit);
         if (rate <= 0.0) return 0.0;
         double severity = 0.0;
         for (BodyRegion region : BodyRegion.values()) {
-            severity += WoundCare.effectiveBleed(injury.get(region));
+            severity += WoundCare.effectiveBleed(injury.get(region), internalBleeding);
         }
         // Thinned blood leaves faster: the anticoagulant raises the drain itself, so it hits
         // every region — external and occult alike — including wounds opened after the dose.
         double factor = injury.isAnticoagulated() ? WoundCare.ANTICOAGULANT_BLEED_FACTOR : 1.0;
         return severity * rate * factor;
     }
+
+    /**
+     * Default natural clotting per tick, as a fraction of a region's bleed reduced without
+     * treatment. Configurable via {@code naturalClotPerTick}.
+     *
+     * <p>Internal/occult bleeding clots faster than external bleeding. External wounds still clot
+     * naturally, but slowly; treatment remains important.
+     */
+    public static final float DEFAULT_NATURAL_CLOT_PER_TICK = 0.0002f;
 
     /**
      * Removes this tick's blood loss from the body as isotonic volume.
@@ -125,11 +155,62 @@ public final class Bleeding {
      * removed, so a caller can tell a real bleed from a body that has already emptied.
      */
     public static double tick(Injury injury, Thirst thirst, double litresPerTickPerUnit) {
-        double loss = lossPerTick(injury, litresPerTickPerUnit);
-        if (loss <= 0.0) return 0.0;
-        BodyVolumes.State before = thirst.state();
-        BodyVolumes.State after = BodyVolumes.removeIsotonic(before, loss);
-        thirst.setState(after);
-        return before.total() - after.total();
+        return tick(injury, thirst, litresPerTickPerUnit, true);
+    }
+
+    /** As {@link #tick(Injury, Thirst, double)}, with the internal-bleeding switch passed explicitly. */
+    public static double tick(Injury injury, Thirst thirst, double litresPerTickPerUnit,
+                             boolean internalBleeding) {
+        return tick(injury, thirst, litresPerTickPerUnit, internalBleeding, DEFAULT_NATURAL_CLOT_PER_TICK);
+    }
+
+    /** As {@link #tick(Injury, Thirst, double)}, with internal-bleeding and natural-clot rates explicit. */
+    public static double tick(Injury injury, Thirst thirst, double litresPerTickPerUnit,
+                             boolean internalBleeding, double naturalClotPerTick) {
+        double loss = lossPerTick(injury, litresPerTickPerUnit, internalBleeding);
+        double removed = 0.0;
+        if (loss > 0.0) {
+            BodyVolumes.State before = thirst.state();
+            BodyVolumes.State after = BodyVolumes.removeIsotonic(before, loss);
+            thirst.setState(after);
+            removed = before.total() - after.total();
+        }
+        naturalClot(injury, internalBleeding, naturalClotPerTick);
+        return removed;
+    }
+
+    /**
+     * Slowly reduces bleeding over time.
+     *
+     * <p>Both internal/occult and external bleeding clot naturally, but external openings clot
+     * much more slowly than internal bleeding and still benefit from treatment. This reduces
+     * stored bleed severity; it does not remove wounds or heal tissue.
+     *
+     * <p>Rates are per tick. External wounds are intentionally slow so dressings/coagulants remain
+     * the right response for serious bleeding.
+     */
+    public static void naturalClot(Injury injury, boolean internalBleeding) {
+        naturalClot(injury, internalBleeding, DEFAULT_NATURAL_CLOT_PER_TICK);
+    }
+
+    /** As {@link #naturalClot(Injury, boolean)} with an explicit per-tick clot rate. */
+    public static void naturalClot(Injury injury, boolean internalBleeding, double naturalClotPerTick) {
+        if (naturalClotPerTick <= 0.0) return;
+        for (BodyRegion region : BodyRegion.values()) {
+            Injury.RegionState state = injury.get(region);
+            if (!state.isBleeding()) continue;
+
+            float rate = (float) naturalClotPerTick;
+            boolean hasExternal = WoundCare.hasExternalBleed(state);
+            boolean hasInternal = WoundCare.hasInternalBleed(state, internalBleeding);
+            if (!hasExternal && !hasInternal) {
+                // Bleeding value with no recognized bleed source; still let it settle.
+                rate *= 0.25f;
+            } else if (hasExternal) {
+                // External wounds clot naturally, but slowly; treatment is still valuable.
+                rate *= hasInternal ? 0.35f : 0.25f;
+            }
+            state.setBleeding(Math.max(0f, state.getBleeding() - rate));
+        }
     }
 }

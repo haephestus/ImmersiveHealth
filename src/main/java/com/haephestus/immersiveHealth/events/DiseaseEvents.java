@@ -156,20 +156,23 @@ public class DiseaseEvents {
      * ({@code BleedingEvents}, driving the thirst ladder), not a syndrome. Only the inward
      * part — {@link Bleeding#occultSeverity} — has no other way to announce itself.
      *
-     * <p>Gated on {@code enableInjuries} and {@code injurySymptomStrength}, independently of
+     * <p>Gated on {@code enableInjuries}, {@code enableInternalBleeding} and {@code injurySymptomStrength}, independently of
      * {@code enableDiseases} and {@code enableAtmosphere}: a wound must still present when the
-     * infection model is off, and the slider is the same promise it makes everywhere — 0 leaves
-     * the drain running and the body unfeeling.
+     * infection model is off, the switch kills the occult half outright when internal bleeding is
+     * deactivated, and the slider is the same promise it makes everywhere — 0 leaves the
+     * drain running and the body unfeeling.
      */
     private static void applyInjurySymptoms(Player player) {
         if (!IHConfig.ENABLE_INJURIES.get()) return;
+        boolean internalBleeding = IHConfig.ENABLE_INTERNAL_BLEEDING.get();
+        if (!internalBleeding) return;
         double strength = IHConfig.INJURY_SYMPTOM_STRENGTH.get();
         if (strength <= 0.0) return;
 
         Injury injury = player.getCapability(InjuryProvider.INJURY).orElse(null);
         if (injury == null) return;
 
-        double severity = Bleeding.occultSeverity(injury);
+        double severity = Bleeding.occultSeverity(injury, internalBleeding);
         if (severity <= 0.0) return;
 
         applySymptoms(player, Map.of(Syndromes.HAEMORRHAGIC, severity), strength);
@@ -182,7 +185,8 @@ public class DiseaseEvents {
      * {@code diseaseSymptomStrength}, deficiency syndromes scaled by
      * {@code micronutrientSymptomStrength}, the atmosphere's respiratory damage scaled by
      * {@code atmosphereSymptomStrength}, and an internal bleed's haemorrhagic presentation
-     * scaled by {@code injurySymptomStrength} — and merges them strongest-wins per syndrome,
+     * scaled by {@code injurySymptomStrength} (fed only while {@code enableInternalBleeding}
+     * holds) — and merges them strongest-wins per syndrome,
      * then reads the three felt buckets ({@link FeltSymptoms}). A source with strength 0 is not felt
      * at all and contributes nothing, so the HUD shows exactly what the body applies: if the
      * body would not get the effect (strength 0), the icon stays dark.
@@ -207,7 +211,7 @@ public class DiseaseEvents {
                 ? IHConfig.MICRONUTRIENT_SYMPTOM_STRENGTH.get() : 0.0;
         double atmosphereStrength = IHConfig.ENABLE_ATMOSPHERE.get()
                 ? IHConfig.ATMOSPHERE_SYMPTOM_STRENGTH.get() : 0.0;
-        double injuryStrength = IHConfig.ENABLE_INJURIES.get()
+        double injuryStrength = IHConfig.ENABLE_INJURIES.get() && IHConfig.ENABLE_INTERNAL_BLEEDING.get()
                 ? IHConfig.INJURY_SYMPTOM_STRENGTH.get() : 0.0;
 
         Map<Syndrome, Double> felt = new HashMap<>();
@@ -235,7 +239,7 @@ public class DiseaseEvents {
         if (injuryStrength > 0.0) {
             Injury injury = player.getCapability(InjuryProvider.INJURY).orElse(null);
             if (injury != null) {
-                double severity = Bleeding.occultSeverity(injury);
+                double severity = Bleeding.occultSeverity(injury, true);
                 if (severity > 0.0) {
                     fold(felt, Map.of(Syndromes.HAEMORRHAGIC, severity), injuryStrength);
                 }

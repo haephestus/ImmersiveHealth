@@ -16,6 +16,7 @@ import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.SidedInvWrapper;
 import org.jetbrains.annotations.Nullable;
+import com.haephestus.immersiveHealth.content.ModItems;
 
 /**
  * Block entity for the geo blocks that hold an inventory: {@code medicalanticollisionbox} (36
@@ -213,5 +214,109 @@ public class IHContainerBlockEntity extends IHGeoBlockEntity implements WorldlyC
             handler.invalidate();
         }
         super.invalidateCaps();
+    }
+
+    public static void serverTick(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                                  net.minecraft.world.level.block.state.BlockState state,
+                                  IHContainerBlockEntity be) {
+        if (state.is(ModBlocks.PURIFYBOX.get())) {
+            serverTickPurify(level, pos, state, be);
+            return;
+        }
+        serverTickContaminate(level, pos, state, be);
+    }
+
+    private static void serverTickContaminate(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                                              net.minecraft.world.level.block.state.BlockState state,
+                                              IHContainerBlockEntity be) {
+        if (level.getGameTime() % 200 != 0) return; // every 10s
+        net.minecraft.resources.ResourceLocation id = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock());
+        if (id == null || isSafeMedicalContainer(id.toString())) return;
+        boolean changed = false;
+        for (int i = 0; i < be.stacks.size(); i++) {
+            ItemStack stack = be.stacks.get(i);
+            if (stack.isEmpty()) continue;
+            net.minecraft.world.item.Item contaminated = contaminatedCounterpart(stack.getItem());
+            if (contaminated == null) continue;
+            ItemStack dirty = new ItemStack(contaminated, stack.getCount());
+            dirty.setTag(stack.getTag());
+            be.stacks.set(i, dirty);
+            changed = true;
+        }
+        if (changed) be.setChanged();
+    }
+
+    public static boolean isSafeMedicalContainer(String id) {
+        for (String s : com.haephestus.immersiveHealth.config.IHConfig.SAFE_MEDICAL_CONTAINERS.get()) {
+            if (s.equals(id)) return true;
+        }
+        return false;
+    }
+
+    /** Returns contaminated counterpart for a clean item, or null if not contaminable. */
+    public static net.minecraft.world.item.Item contaminatedCounterpart(net.minecraft.world.item.Item item) {
+        if (item == ModItems.BROADSPECTRUMANTIBIOTICSSYRINGE.get()) return ModItems.CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE.get();
+        if (item == ModItems.FESTERBLOCKERSPRINGE.get()) return ModItems.CONTAMINATEDFESTERBLOCKERSPRINGE.get();
+        if (item == ModItems.RIBAVIRINSYRINGE.get()) return ModItems.CONTAMINATEDRIBAVIRINSYRINGES.get();
+        if (item == ModItems.ZOMBICIDEANTISERUMSYRINGE.get()) return ModItems.CONTAMINATEDZOMBICIDESYRINGES.get();
+        if (item == ModItems.METRONIDAZOLE_HIGHDOSESYRINGE.get()) return ModItems.CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.MORPHINE_HIGHDOSESYRINGE.get()) return ModItems.CONTAMINATED_MORPHINE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.ADRENALINE_HIGHDOSESYRINGE.get()) return ModItems.CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.MULTIVITAMIN_HIGHDOSE.get()) return ModItems.CONTAMINATED_MULTIVITAMIN_HIGHDOSE.get();
+        if (item == ModItems.MULTIMINERAL_HIGHDOSE.get()) return ModItems.CONTAMINATED_MULTIMINERAL_HIGHDOSE.get();
+        if (item == ModItems.COMPLETE_SUPPLEMENT_HIGHDOSE.get()) return ModItems.CONTAMINATED_COMPLETE_SUPPLEMENT_HIGHDOSE.get();
+        if (item == ModItems.PROCOAGULANT_SYRINGE.get()) return ModItems.CONTAMINATED_PROCOAGULANT_SYRINGE.get();
+        if (item == ModItems.ANTICOAGULANT_SYRINGE.get()) return ModItems.CONTAMINATED_ANTICOAGULANT_SYRINGE.get();
+        return null;
+    }
+
+    /**
+     * Purifybox processing: converts contaminated syringes (left slots 0-7) into clean counterparts
+     * (right slots 8-15). Explicit mapping (irregular names exist).
+     */
+    public static void serverTickPurify(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos,
+                                        net.minecraft.world.level.block.state.BlockState state,
+                                        IHContainerBlockEntity be) {
+        if (level.getGameTime() % 100 != 0) return; // ~5s per item
+        for (int in = 0; in <= 7 && in < be.stacks.size(); in++) {
+            ItemStack input = be.stacks.get(in);
+            if (input.isEmpty()) continue;
+            net.minecraft.world.item.Item purified = purifiedCounterpart(input.getItem());
+            if (purified == null) continue;
+            for (int out = 8; out <= 15 && out < be.stacks.size(); out++) {
+                ItemStack output = be.stacks.get(out);
+                if (output.isEmpty()) {
+                    be.stacks.set(out, new ItemStack(purified));
+                    input.shrink(1);
+                    be.setChanged();
+                    return;
+                }
+                if (output.is(purified) && output.getCount() < output.getMaxStackSize()) {
+                    output.grow(1);
+                    input.shrink(1);
+                    be.setChanged();
+                    return;
+                }
+            }
+            return; // no output room
+        }
+    }
+
+    /** Returns the clean/purified counterpart item, or null if not purifiable. */
+    public static net.minecraft.world.item.Item purifiedCounterpart(net.minecraft.world.item.Item item) {
+        if (item == ModItems.CONTAMINATEDSYRINGES.get()) return ModItems.EMPTYHIGHDOSESYRINGE.get();
+        if (item == ModItems.CONTAMINATED_MULTIVITAMIN_HIGHDOSE.get()) return ModItems.MULTIVITAMIN_HIGHDOSE.get();
+        if (item == ModItems.CONTAMINATED_MULTIMINERAL_HIGHDOSE.get()) return ModItems.MULTIMINERAL_HIGHDOSE.get();
+        if (item == ModItems.CONTAMINATED_COMPLETE_SUPPLEMENT_HIGHDOSE.get()) return ModItems.COMPLETE_SUPPLEMENT_HIGHDOSE.get();
+        if (item == ModItems.CONTAMINATED_BROADSPECTRUMANTIBIOTICSSYRINGE.get()) return ModItems.BROADSPECTRUMANTIBIOTICSSYRINGE.get();
+        if (item == ModItems.CONTAMINATEDFESTERBLOCKERSPRINGE.get()) return ModItems.FESTERBLOCKERSPRINGE.get();
+        if (item == ModItems.CONTAMINATEDRIBAVIRINSYRINGES.get()) return ModItems.RIBAVIRINSYRINGE.get();
+        if (item == ModItems.CONTAMINATEDZOMBICIDESYRINGES.get()) return ModItems.ZOMBICIDEANTISERUMSYRINGE.get();
+        if (item == ModItems.CONTAMINATED_METRONIDAZOLE_HIGHDOSESYRINGE.get()) return ModItems.METRONIDAZOLE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.CONTAMINATED_MORPHINE_HIGHDOSESYRINGE.get()) return ModItems.MORPHINE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.CONTAMINATED_ADRENALINE_HIGHDOSESYRINGE.get()) return ModItems.ADRENALINE_HIGHDOSESYRINGE.get();
+        if (item == ModItems.CONTAMINATED_PROCOAGULANT_SYRINGE.get()) return ModItems.EMPTYHIGHDOSESYRINGE.get();
+        if (item == ModItems.CONTAMINATED_ANTICOAGULANT_SYRINGE.get()) return ModItems.EMPTYHIGHDOSESYRINGE.get();
+        return null;
     }
 }

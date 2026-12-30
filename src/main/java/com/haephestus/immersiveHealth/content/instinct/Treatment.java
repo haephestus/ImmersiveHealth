@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import com.haephestus.immersiveHealth.capabilities.BodyRegion;
 import com.haephestus.immersiveHealth.capabilities.Injury;
 import com.haephestus.immersiveHealth.capabilities.InjuryProvider;
+import com.haephestus.immersiveHealth.config.IHConfig;
 import com.haephestus.immersiveHealth.content.DiseaseFramework;
 import com.haephestus.immersiveHealth.sim.WoundCare;
 
@@ -75,7 +76,13 @@ public final class Treatment {
         InteractionResultHolder<ItemStack> result = core(level, player, hand, treatment, consumeOnAnyUse);
         if (aftermath != null && !level.isClientSide
                 && result.getObject().isEmpty()) {
-            player.setItemInHand(hand, aftermath.get());
+            ItemStack leftover = aftermath.get();
+            player.setItemInHand(hand, leftover);
+            // Return the aftermath as the result object so ServerPlayerGameMode does not
+            // overwrite the hand with the consumed (empty) stack.
+            return result.getResult().consumesAction()
+                    ? InteractionResultHolder.success(leftover)
+                    : InteractionResultHolder.consume(leftover);
         }
         return result;
     }
@@ -129,7 +136,7 @@ public final class Treatment {
         BodyRegion region = WoundCare.worstBleedingRegion(injury);
         return region == null
                 ? WoundCare.Outcome.NOTHING_TO_TREAT
-                : WoundCare.applyClotting(injury, region);
+                : WoundCare.applyClotting(injury, region, IHConfig.ENABLE_INTERNAL_BLEEDING.get());
     }
 
     /**
@@ -268,7 +275,8 @@ public final class Treatment {
 
     public static WoundCare.Outcome clotting(Injury injury, BodyRegion region) {
         BodyRegion target = region != null ? region : WoundCare.worstBleedingRegion(injury);
-        return target == null ? WoundCare.Outcome.NOTHING_TO_TREAT : WoundCare.applyClotting(injury, target);
+        return target == null ? WoundCare.Outcome.NOTHING_TO_TREAT
+                : WoundCare.applyClotting(injury, target, IHConfig.ENABLE_INTERNAL_BLEEDING.get());
     }
 
     public static WoundCare.Outcome tourniquet(Injury injury, BodyRegion region) {
@@ -288,7 +296,8 @@ public final class Treatment {
             return WoundCare.Outcome.NOTHING_TO_TREAT;
         }
         boolean dislocated = DiseaseFramework.hasDislocation(player, target);
-        WoundCare.Outcome outcome = WoundCare.applySplint(injury, target, dislocated);
+        WoundCare.Outcome outcome = WoundCare.applySplint(injury, target, dislocated,
+                IHConfig.ENABLE_INTERNAL_BLEEDING.get());
         if (outcome == WoundCare.Outcome.APPLIED && dislocated) {
             DiseaseFramework.resolveDislocation(player, target);
         }

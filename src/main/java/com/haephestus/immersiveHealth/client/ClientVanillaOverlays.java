@@ -38,7 +38,9 @@ public final class ClientVanillaOverlays {
                 && !IHConfig.SHOW_HUNGER_BAR.get()) {
             event.setCanceled(true);
         } else if (overlayId.equals(VanillaGuiOverlay.EXPERIENCE_BAR.id())
-                && !IHConfig.SHOW_EXPERIENCE_HUD.get()) {
+                && IHConfig.SHOW_EXPERIENCE_HUD.get()) {
+            // SHOW_EXPERIENCE_HUD repurposes the XP slot as the blue hydration bar.
+            // Hide vanilla XP while the replacement is active.
             event.setCanceled(true);
         }
     }

@@ -120,6 +120,11 @@ public final class DrinkEffects {
             // turning every unrecognised potion into a water source.
             if (potionId == null || !potionId.getPath().equals(def.potion)) return null;
         }
+        // Immersive Gear bottle has its own water-state NBT. If it's marked empty, don't treat as drink.
+        if (isImmersiveGearBottle(id)) {
+            String water = getIgWater(stack);
+            if (water.isEmpty()) return null;
+        }
         return def;
     }
 
@@ -130,6 +135,19 @@ public final class DrinkEffects {
      * {@link DrinkDefinition#capacity}, which for the default of 1 is the single drink it gives.
      */
     public static int charges(ItemStack stack, DrinkDefinition def) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && isImmersiveGearBottle(id)) {
+            String water = getIgWater(stack);
+            if (water.isEmpty()) return 0;
+            int amount = getIgAmountMb(stack);
+            int perSip = Math.max(1, (int) Math.ceil((double) IG_BOTTLE_CAPACITY_MB / Math.max(1, def.capacity)));
+            return Math.max(0, Math.min(def.capacity, (int) Math.ceil((double) amount / perSip)));
+        }
+        if (id != null && isIhWaterBottle(id)) {
+            int amount = getAmountMb(stack, def);
+            int perSip = Math.max(1, (int) Math.ceil((double) DEFAULT_GLASS_BOTTLE_MB / Math.max(1, def.capacity)));
+            return Math.max(0, Math.min(def.capacity, (int) Math.ceil((double) amount / perSip)));
+        }
         var tag = stack.getTagElement(DrinkParser.NBT_NAMESPACE);
         if (tag == null || !tag.contains(DrinkParser.NBT_CHARGES, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) {
             return def.capacity;
@@ -147,30 +165,44 @@ public final class DrinkEffects {
      * @return true if the stack was consumed or replaced and the caller should stop touching it
      */
     public static boolean consume(ItemStack stack, DrinkDefinition def, Player player) {
+        int mb = sipAmountMb(player, stack, def);
+        if (mb <= 0) mb = DEFAULT_SIP_MB; // fallback
+        return consumeMb(stack, def, player, mb);
+    }
+
+    public static boolean consumeMb(ItemStack stack, DrinkDefinition def, Player player, int amountMbToConsume) {
         if (!def.isContainer()) return false; // vanilla handles the shrink
+
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && isImmersiveGearBottle(id)) {
+            String water = getIgWater(stack);
+            if (water.isEmpty()) return false;
+            int amount = getIgAmountMb(stack);
+            int next = amount - Math.max(1, amountMbToConsume);
+            if (next <= 0) {
+                clearIgWater(stack);
+                return true; // now empty; caller may decide replacement (we keep IG bottle)
+            }
+            setIgWater(stack, water, next);
+            return false; // still has water
+        }
+
+        if (id != null && isIhWaterBottle(id)) {
+            int amount = getAmountMb(stack, def);
+            int next = amount - Math.max(1, amountMbToConsume);
+            if (next <= 0) {
+                setAmountMb(stack, 0);
+                return true;
+            }
+            setAmountMb(stack, next);
+            return false;
+        }
 
         int left = charges(stack, def) - 1;
         var tag = stack.getOrCreateTagElement(DrinkParser.NBT_NAMESPACE);
 
         if (left <= 0) {
-            // Last charge. If the author named a replacement, hand one back; otherwise the
-            // container simply stops working.
-            if (def.emptiesInto != null && !def.emptiesInto.isBlank()) {
-                ResourceLocation next = new ResourceLocation(def.emptiesInto);
-                Item item = BuiltInRegistries.ITEM.get(next);
-                if (item != null && item != Items.AIR) {
-                    stack.shrink(1);
-                    if (!player.getInventory().add(new ItemStack(item))) {
-                        // Inventory full: dropping it keeps the item from being deleted, which
-                        // is the one thing a "drink the last sip" action must never do.
-                        player.drop(new ItemStack(item), false);
-                    }
-                    return true;
-                }
-                LOGGER.warning("emptiesInto '" + def.emptiesInto + "' is not a real item id");
-            }
-            tag.remove(DrinkParser.NBT_CHARGES);
-            stack.shrink(1);
+            tag.putInt(DrinkParser.NBT_CHARGES, 0);
             return true;
         }
 
@@ -186,10 +218,18 @@ public final class DrinkEffects {
      * short-circuiting, so losing the nutrition capability does not also cost you the water.
      */
     public static void apply(Player player, DrinkDefinition def, double baseSicknessChance) {
+        apply(player, def, baseSicknessChance, def.purity, def.hydration);
+    }
+
+    public static void apply(Player player, DrinkDefinition def, double baseSicknessChance, double effectivePurity) {
+        apply(player, def, baseSicknessChance, effectivePurity, def.hydration);
+    }
+
+    public static void apply(Player player, DrinkDefinition def, double baseSicknessChance, double effectivePurity, double hydrationUnits) {
         // Water plus its osmotic load. The drink's electrolytes decide whether the water is held or
         // excreted (Electrolytes); a drink with none passes 0.0 and dilutes as before.
         player.getCapability(ThirstProvider.THIRST).ifPresent(thirst ->
-                Hydration.drink(thirst, def.hydration, def.soluteUnits()));
+                Hydration.drink(thirst, hydrationUnits, def.soluteUnits()));
 
         if (def.protein != 0 || def.carbohydrate != 0 || def.fat != 0 || def.fibre != 0) {
             // Through the same gate a meal goes through (D-063): a drink with macros in it is food,
@@ -226,7 +266,8 @@ public final class DrinkEffects {
         // guarantee rather than merely a very low chance. This is only the immediate queasiness;
         // the disease model is offered the same drink separately, by the caller, so turning this
         // roll off does not also turn off catching something from the water.
-        double chance = def.sicknessChance(baseSicknessChance);
+        double purity = Math.max(0.0, Math.min(1.0, effectivePurity));
+        double chance = baseSicknessChance * (1.0 - purity);
         if (chance > 0 && player.getRandom().nextFloat() < chance) {
             applyIllness(player);
         }
@@ -256,6 +297,138 @@ public final class DrinkEffects {
                     net.minecraft.world.effect.MobEffects.CONFUSION, 100, 0));
         }
     }
+
+    private static final ResourceLocation IG_BOTTLE_ID = new ResourceLocation("immersivegear", "bottle_of_water");
+    private static final int IG_BOTTLE_CAPACITY_MB = 1250;
+    private static final String IG_TAG_WATER = "immersivegear:water";
+    private static final String IG_TAG_AMOUNT_MB = "immersivegear:amount_mb";
+
+    private static final String NBT_AMOUNT_MB = "amountMb";
+    private static final int DEFAULT_GLASS_BOTTLE_MB = 1000;
+    private static final int DEFAULT_SIP_MB = 250;
+
+    private static boolean isIhWaterBottle(ResourceLocation id) {
+        return "immersivehealth".equals(id.getNamespace())
+                && ("water_bottle".equals(id.getPath()) || "purified_water_bottle".equals(id.getPath()));
+    }
+
+    private static int getAmountMb(ItemStack stack, DrinkDefinition def) {
+        var tag = stack.getTagElement(DrinkParser.NBT_NAMESPACE);
+        if (tag != null && tag.contains(NBT_AMOUNT_MB, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) {
+            return Math.max(0, tag.getInt(NBT_AMOUNT_MB));
+        }
+        int capMb = def.volumeMb > 0 ? def.volumeMb : DEFAULT_GLASS_BOTTLE_MB;
+        // Migrate old charge-based state.
+        if (tag != null && tag.contains(DrinkParser.NBT_CHARGES, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC) && def.capacity > 0) {
+            int charges = Math.max(0, Math.min(def.capacity, tag.getInt(DrinkParser.NBT_CHARGES)));
+            return (int) Math.round((charges / (double) def.capacity) * capMb);
+        }
+        return def.isContainer() ? capMb : 0;
+    }
+
+    private static void setAmountMb(ItemStack stack, int mb) {
+        var tag = stack.getOrCreateTagElement(DrinkParser.NBT_NAMESPACE);
+        tag.putInt(NBT_AMOUNT_MB, Math.max(0, mb));
+        // keep charges absent to avoid mixed state
+        tag.remove(DrinkParser.NBT_CHARGES);
+    }
+
+    private static boolean isImmersiveGearBottle(ResourceLocation id) {
+        return IG_BOTTLE_ID.equals(id);
+    }
+
+    private static String getIgWater(ItemStack stack) {
+        var tag = stack.getTag();
+        return tag == null ? "" : tag.getString(IG_TAG_WATER);
+    }
+
+    private static int getIgAmountMb(ItemStack stack) {
+        var tag = stack.getTag();
+        return tag == null ? 0 : Math.max(0, tag.getInt(IG_TAG_AMOUNT_MB));
+    }
+
+    private static void setIgWater(ItemStack stack, String type, int amountMb) {
+        var tag = stack.getOrCreateTag();
+        tag.putString(IG_TAG_WATER, type);
+        tag.putInt(IG_TAG_AMOUNT_MB, Math.max(0, Math.min(IG_BOTTLE_CAPACITY_MB, amountMb)));
+    }
+
+    private static void clearIgWater(ItemStack stack) {
+        var tag = stack.getTag();
+        if (tag == null) return;
+        tag.remove(IG_TAG_WATER);
+        tag.remove(IG_TAG_AMOUNT_MB);
+        if (tag.isEmpty()) stack.setTag(null);
+    }
+
+    public static double effectivePurity(ItemStack stack, DrinkDefinition def) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && isImmersiveGearBottle(id)) {
+            return "purified".equals(getIgWater(stack)) ? 1.0 : 0.0;
+        }
+        return def.purity;
+    }
+
+    public static int availableAmountMb(ItemStack stack, DrinkDefinition def) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && isImmersiveGearBottle(id)) return getIgAmountMb(stack);
+        if (def.isContainer()) return getAmountMb(stack, def);
+        return def.volumeMb > 0 ? def.volumeMb : DEFAULT_SIP_MB;
+    }
+
+    public static int capacityMb(ItemStack stack, DrinkDefinition def) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id != null && isImmersiveGearBottle(id)) return IG_BOTTLE_CAPACITY_MB;
+        if (def.volumeMb > 0) return def.volumeMb;
+        return def.isContainer() ? Math.max(1, def.capacity) * DEFAULT_SIP_MB : DEFAULT_SIP_MB;
+    }
+
+    public static int neededSipMb(Player player, DrinkDefinition def) {
+        var thirstOpt = player.getCapability(com.haephestus.immersiveHealth.capabilities.ThirstProvider.THIRST).resolve();
+        if (thirstOpt.isEmpty()) return def.sipMb > 0 ? def.sipMb : DEFAULT_SIP_MB;
+        var thirst = thirstOpt.get();
+        double deficitL = Math.max(0.0, com.haephestus.immersiveHealth.sim.BodyVolumes.NOMINAL_TOTAL - thirst.getTotalWater() - thirst.getGutWater());
+        int needMb = (int) Math.ceil(deficitL * 1000.0);
+        if (needMb <= 0) return 0;
+        int maxSip = def.sipMb > 0 ? def.sipMb : DEFAULT_SIP_MB;
+        return Math.min(maxSip, needMb);
+    }
+
+    public static int sipAmountMb(Player player, ItemStack stack, DrinkDefinition def) {
+        int available = availableAmountMb(stack, def);
+        if (available <= 0) return 0;
+        int need = neededSipMb(player, def);
+        if (need <= 0) return 0;
+        return Math.min(available, need);
+    }
+
+    public static double hydrationUnitsForMb(int mb) {
+        // 1 hydration unit = 0.42L = 420mB.
+        return (mb / 420.0);
+    }
+
+    public static double hydrationUnitsForSip(DrinkDefinition def, int sipMb) {
+        // Preserve legacy config semantics when hydration was authored per sip/charge.
+        if (def.hydration > 0 && def.capacity > 0 && def.volumeMb > 0) {
+            double legacySipMb = (double) def.volumeMb / (double) Math.max(1, def.capacity);
+            if (legacySipMb > 0) return def.hydration * (sipMb / legacySipMb);
+        }
+        return hydrationUnitsForMb(sipMb);
+    }
+
+    public static boolean isImmersiveGearBottleStack(ItemStack stack) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id != null && isImmersiveGearBottle(id);
+    }
+
+    public static boolean isIhWaterBottleStack(ItemStack stack) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return id != null && isIhWaterBottle(id);
+    }
+
+    public static int igAmountMb(ItemStack stack) { return getIgAmountMb(stack); }
+    public static String igWater(ItemStack stack) { return getIgWater(stack); }
+    public static int igCapacityMb() { return IG_BOTTLE_CAPACITY_MB; }
 
     /** Debug/diagnostic dump of what actually loaded, for answering "my drink does nothing". */
     public static String describeLoaded() {

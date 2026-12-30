@@ -84,4 +84,9 @@ public final class Cholera extends SeededDisease {
         sink.add(Marker.COMPLETE_BLOOD_COUNT, 0.2 + 0.4 * severity);
         sink.add(Marker.IMMUNOGLOBULIN_G, 0.2 + 0.3 * severity);
     }
+
+    @Override
+    public double oralBlockedSeverity() {
+        return 0.75;
+    }
 }

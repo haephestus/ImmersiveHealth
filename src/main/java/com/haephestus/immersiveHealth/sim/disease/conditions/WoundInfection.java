@@ -94,4 +94,9 @@ public final class WoundInfection extends SeededDisease {
             sink.add(Marker.OSMOTIC_PRESSURE, 0.3);
         }
     }
+
+    @Override
+    public double oralBlockedSeverity() {
+        return 0.8;
+    }
 }

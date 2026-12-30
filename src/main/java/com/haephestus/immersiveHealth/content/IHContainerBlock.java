@@ -56,6 +56,16 @@ public class IHContainerBlock extends IHGeoBlock {
         return ModBlockEntities.IH_CONTAINER.get().create(pos, state);
     }
 
+    @Nullable
+    @Override
+    public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        if (level.isClientSide()) return null;
+        return type == ModBlockEntities.IH_CONTAINER.get()
+                ? (lvl, pos, st, be) -> IHContainerBlockEntity.serverTick(lvl, pos, st, (IHContainerBlockEntity) be)
+                : null;
+    }
+
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState,
                          boolean movedByPiston) {

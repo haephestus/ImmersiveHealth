@@ -172,6 +172,10 @@ public final class ModBlocks {
     public static final RegistryObject<Block> MULTIMINERAL = liquid("multimineral", ModFluids.MULTIMINERAL);
     public static final RegistryObject<Block> COMPLETE_SUPPLEMENT = liquid("complete_supplement", ModFluids.COMPLETE_SUPPLEMENT);
 
+    // Plain water: tinted lighter than vanilla via its block texture mcmeta
+    // so purified water stands out from untreated.
+    public static final RegistryObject<Block> PURIFIED_WATER = liquid("purified_water", ModFluids.PURIFIED_WATER);
+
     // ---------------------------------------------------------------------
     // 7 GeckoLib-geometry blocks
     //

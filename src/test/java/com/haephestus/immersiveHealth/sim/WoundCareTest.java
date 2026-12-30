@@ -635,4 +635,75 @@ class WoundCareTest {
                 WoundCare.occultBleed(injury.get(BodyRegion.CHEST)), EPS,
                 "a chemical on the surface slows what it cannot close — the bleed still shows");
     }
+
+    // ---- enableInternalBleeding off: the internal half contributes nothing ----
+
+    @Test
+    @DisplayName("internal off: an inward-only bleed reads as no bleed at all")
+    void internalOffInwardOnlyBleedReadsNothing() {
+        Injury injury = internalWound(BodyRegion.CHEST, 0.5f); // stored 0.5
+
+        assertEquals(0f, WoundCare.effectiveBleed(injury.get(BodyRegion.CHEST), false), EPS);
+        assertFalse(WoundCare.hasInternalBleed(injury.get(BodyRegion.CHEST), false));
+        assertEquals(0f, WoundCare.occultBleed(injury.get(BodyRegion.CHEST), false), EPS);
+        assertEquals(0.5f, injury.get(BodyRegion.CHEST).getBleeding(), EPS,
+                "the stored figure is never rewritten by the switch");
+    }
+
+    @Test
+    @DisplayName("internal off: a BLUNT-only region reads as no bleed either")
+    void internalOffBluntBleedReadsNothing() {
+        // The common case in play: the blunt wound from the hit that broke the bone.
+        Injury injury = new Injury();
+        BodyDamage.apply(injury, BodyRegion.CHEST, injury.get(BodyRegion.CHEST).getMaxHealth() / 2f,
+                DamageProfile.of(WoundType.BLUNT, 1.0f, "t")); // 0.5 * 0.3 = 0.15, inward
+
+        assertTrue(woundBluntBleedsInward(injury), "sanity: the BLUNT wound is occult on its own");
+        assertEquals(0f, WoundCare.effectiveBleed(injury.get(BodyRegion.CHEST), false), EPS);
+        assertTrue(WoundCare.effectiveBleed(injury.get(BodyRegion.CHEST), true) > 0f,
+                "on — the default — drains as before");
+    }
+
+    private static boolean woundBluntBleedsInward(Injury injury) {
+        return injury.get(BodyRegion.CHEST).hasWound(WoundType.BLUNT)
+                && !WoundCare.hasExternalBleed(injury.get(BodyRegion.CHEST));
+    }
+
+    @Test
+    @DisplayName("internal off: a region carrying both wound kinds keeps its whole figure")
+    void internalOffMixedRegionKeepsWholeFigure() {
+        Injury injury = internalWound(BodyRegion.CHEST, 0.5f); // stored 0.5
+        BodyDamage.apply(injury, BodyRegion.CHEST,
+                injury.get(BodyRegion.CHEST).getMaxHealth() * 0.4f,
+                DamageProfile.of(WoundType.CUT, 1.0f, "t")); // +0.4, saturating toward 0.9
+
+        assertEquals(0.9f, WoundCare.effectiveBleed(injury.get(BodyRegion.CHEST), false), 1.0E-3f,
+                "an open wound drains as if the internal one were not there — the same house approximation");
+    }
+
+    @Test
+    @DisplayName("internal off: clotting closes an internal bleed outright")
+    void internalOffClottingClosesInternalBleed() {
+        Injury injury = internalWound(BodyRegion.CHEST, 0.5f);
+        WoundCare.applyClotting(injury, BodyRegion.CHEST, false);
+
+        assertEquals(0f, injury.get(BodyRegion.CHEST).getBleeding(), EPS,
+                "off — no floor to fight, the agent works on any bleed alike");
+    }
+
+    @Test
+    @DisplayName("internal off: a splint holds a fractured limb bleeding only inward")
+    void internalOffSplintIgnoresInwardBleed() {
+        Injury injury = new Injury();
+        injury.get(BodyRegion.LEFT_LEG).addWound(WoundType.BLUNT);
+        injury.get(BodyRegion.LEFT_LEG).setBleeding(0.8f);
+        injury.get(BodyRegion.LEFT_LEG).setFractured(true);
+
+        assertEquals(WoundCare.Outcome.BLEEDING_NOT_STOPPED,
+                WoundCare.applySplint(injury, BodyRegion.LEFT_LEG, false, true),
+                "on — the default — the splint waits for the bleed to stop, as the spec requires");
+        assertEquals(WoundCare.Outcome.APPLIED,
+                WoundCare.applySplint(injury, BodyRegion.LEFT_LEG, false, false),
+                "off — an inward bleed is not bleeding, so nothing holds the splint back");
+    }
 }

@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.haephestus.immersiveHealth.capabilities.Micronutrients;
 import com.haephestus.immersiveHealth.capabilities.Nutrition;
+import com.haephestus.immersiveHealth.sim.Bleeding;
 import com.haephestus.immersiveHealth.sim.BoneStress;
 import com.haephestus.immersiveHealth.sim.Hemorrhage;
 import com.haephestus.immersiveHealth.sim.Starvation;
@@ -42,6 +43,7 @@ public final class IHConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLE_HYDRATION;
     public static final ForgeConfigSpec.BooleanValue ENABLE_BODY_TEMP;
     public static final ForgeConfigSpec.BooleanValue ENABLE_INJURIES;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_INTERNAL_BLEEDING;
     public static final ForgeConfigSpec.BooleanValue INJURIES_PERSIST_ON_DEATH;
     public static final ForgeConfigSpec.BooleanValue ENABLE_NUTRITION;
     public static final ForgeConfigSpec.BooleanValue ENABLE_DISEASES;
@@ -56,6 +58,9 @@ public final class IHConfig {
     public static final ForgeConfigSpec.BooleanValue TOOLTIP_SHOW_MICROS;
     public static final ForgeConfigSpec.BooleanValue TOOLTIP_SHOW_UNANALYSED;
     public static final ForgeConfigSpec.BooleanValue ENABLE_TRAUMA;
+
+    // ---- contamination / storage ----
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> SAFE_MEDICAL_CONTAINERS;
     public static final ForgeConfigSpec.BooleanValue ENABLE_ATMOSPHERE;
     public static final ForgeConfigSpec.ConfigValue<java.util.List<String>> DAMAGE_TYPE_WOUND_OVERRIDES;
     public static final ForgeConfigSpec.DoubleValue ZOMBIFICATION_INCUBATION_DAYS;
@@ -164,6 +169,7 @@ public final class IHConfig {
     // ---- injury / wound care ----
     public static final ForgeConfigSpec.DoubleValue INJURY_SYMPTOM_STRENGTH;
     public static final ForgeConfigSpec.DoubleValue BLEED_RATE_LITRES_PER_TICK;
+    public static final ForgeConfigSpec.DoubleValue NATURAL_CLOT_PER_TICK;
     public static final ForgeConfigSpec.DoubleValue TOURNIQUET_DAMAGE_PER_SECOND;
     public static final ForgeConfigSpec.BooleanValue HEMORRHAGE_MORTALITY;
     public static final ForgeConfigSpec.DoubleValue HEMORRHAGE_CLASS_II_DAMAGE_PER_SECOND;
@@ -249,6 +255,29 @@ public final class IHConfig {
                         "While this is false the Injury capability still exists and persists, but nothing",
                         "writes to it — the damage pipeline is inert and vanilla health is left alone.")
                 .define("enableInjuries", true);
+        ENABLE_INTERNAL_BLEEDING = b.comment("Whether an internal bleed drains, presents and floors clotting.",
+                        "This is the bleed that has no opening: the inward part of a BLUNT wound (shovels,",
+                        "explosions, mob attacks, anvils) and any INTERNAL wound (a spontaneous bleed from",
+                        "an overdose of blood thinners) — anything bleeding where you cannot see it.",
+                        "External bleeding from cuts and punctures is unaffected, and is",
+                        "governed by bleedRateLitresPerTick and injurySymptomStrength instead.",
+                        "",
+                        "true (default) = the mechanics as designed: the drain runs, the haemorrhagic",
+                        "syndrome escalates, and a clotting agent only slows an internal bleed to a floor",
+                        "(it cannot close it; CLOTTING_INTERNAL_FLOOR).",
+                        "",
+                        "false = an internal bleed contributes NOTHING. No volume is lost, no symptom",
+                        "fires (the HUD's pain icon stays dark), and a clotting agent closes the bleed",
+                        "outright like any external one. A region bleeding purely internally behaves as",
+                        "if it were not bleeding; a region with an open wound keeps bleeding as before.",
+                        "Nothing about the stored state is rewritten — the body keeps whatever bleed",
+                        "figure it had when it was switched off, and it resumes with it when switched",
+                        "back on. That is the injuriesPersistOnDeath convention: the config gates",
+                        "behaviour, it never edits a save.",
+                        "",
+                        "Off is the honest setting for 'internal bleeding feels like a coin flip you are",
+                        "punished for' — it does not nerf external wound play at all.")
+                .define("enableInternalBleeding", true);
         INJURIES_PERSIST_ON_DEATH = b.comment("Whether fractures and wounds survive death.",
                         "false (default) = a respawn heals every region, clears fractures and closes wounds,",
                         "                         so dying is a real reset.",
@@ -616,16 +645,17 @@ public final class IHConfig {
                 .defineInRange("openWaterHydration", 8.0, 0.0, 1000.0);
         GUT_ABSORPTION_LITRES_PER_TICK = b.comment("How fast the gut empties into the body,",
                         "litres per tick. Drinks bank in the gut (Thirst gutWater) and are fed to",
-                        "the compartments at this rate, so a drink's relief spreads over minutes",
+                        "the compartments at this rate, so a drink's relief spreads over time",
                         "instead of the whole bottle arriving in the vascular space in one tick.",
-                        "The default 0.001 is 1.2 L/min: an open-water sip (~3.4 L) processes over",
-                        "~3 minutes, a full water bottle (30 units = 12.6 L) over ~10. There is no",
-                        "stomach cap and no overflow loss — drink sizes are convenience",
+                        "The default 0.02 is 24 L/min: an open-water sip (~3.4 L) absorbs in a few",
+                        "seconds and a full water bottle (30 units = 12.6 L) in about half a minute.",
+                        "There is no stomach cap and no overflow loss — drink sizes are convenience",
                         "abstractions, and taxing them by volume would silently reshape the item",
                         "economy; pacing is the lever.",
-                        "0 disables absorption (the gut holds everything, nothing reaches the",
-                        "body) — a debugging gate, not a balance setting.")
-                .defineInRange("gutAbsorptionLitresPerTick", 0.001, 0.0, 1000.0);
+                        "Lower values make rehydration slower and less forgiving. 0 disables",
+                        "absorption (the gut holds everything, nothing reaches the body) — a",
+                        "debugging gate, not a balance setting.")
+                .defineInRange("gutAbsorptionLitresPerTick", 0.02, 0.0, 1000.0);
         SYMPTOM_STRENGTH = b.comment("How strongly dehydration symptoms express themselves.",
                         "0.0 disables the symptom effects entirely — the body still dehydrates and",
                         "still reads 'SEVERELY DEHYDRATED' on the panel, you just stop feeling sick.",
@@ -700,11 +730,17 @@ public final class IHConfig {
                         "A malformed line is skipped with the reason logged and the rest of the",
                         "list still loads — one typo cannot delete every drink in the pack.")
                 .defineList("drinkItems", Arrays.asList(
-                        // Vanilla water bottle: dirty, one shot, no nutrients. This reproduces the
-                        // old hard-coded behaviour so the default install is unchanged.
-                        "minecraft:potion;hydration=30;capacity=1;purity=0.0;potion=water",
+                        // Vanilla water bottle (kept for compatibility). Prefer mod-owned water_bottle.
+                        "minecraft:potion;hydration=8;capacity=4;purity=0.0;potion=water;emptiesInto=minecraft:glass_bottle",
                         "minecraft:honey_bottle;hydration=8;carbs=2.0;sodium=0.01;purity=0.0",
-                        "minecraft:milk_bucket;hydration=15;protein=1.4;fat=1.2;purity=1.0"),
+                        "minecraft:milk_bucket;hydration=15;protein=1.4;fat=1.2;purity=1.0",
+                        // Immersive Gear bottle of water (same multi-sip treatment). Item must be
+                        // drinkable/usable to fire the drink hook; config alone won't make a plain item consumable.
+                        "immersivegear:bottle_of_water;hydration=8;capacity=4;purity=0.0;emptiesInto=minecraft:glass_bottle",
+                        // Dirty/contaminated mod-owned water bottle (from water sources/tanks/cauldron). Boil to purify.
+                        "immersivehealth:water_bottle;hydration=8;capacity=4;purity=0.0;emptiesInto=minecraft:glass_bottle",
+                        // Purified water: 1000 mB bottle equivalent, 4 sips, returns glass bottle when empty.
+                        "immersivehealth:purified_water_bottle;hydration=8;capacity=4;purity=1.0;emptiesInto=minecraft:glass_bottle"),
                         entry -> entry instanceof String);
         DIRTY_WATER_SICKNESS_CHANCE = b.comment("Chance a water bottle makes you ill (0..1)")
                 .defineInRange("dirtyWaterSicknessChance", 0.30, 0.0, 1.0);
@@ -722,12 +758,13 @@ public final class IHConfig {
                         "A pathogen id not on this list is left to whoever owns it.")
                 .defineList("zombificationPathogens", List.of("immersivehealth:infection"),
                         entry -> entry instanceof String);
-        SHOW_THIRST_HUD = b.comment("Draw the thirst bar and symptom line above the food bar.",
-                        "The body's water level is deliberately NOT shown here — that is the",
-                        "MOISTURE row on the nutrition panel, because it is a body-composition",
-                        "reading rather than a drive. Turning this off does not disable the water",
-                        "system; the body keeps draining and the symptoms keep applying.")
-                .define("showThirstHud", true);
+        SHOW_THIRST_HUD = b.comment("Draw the thirst bar above the food bar.",
+                        "This is a second, separate HUD element. The default is false because the",
+                        "hydration bar in the experience slot (showExperienceHud) is the primary",
+                        "thirst indicator. Turn this on only if you explicitly want both bars.",
+                        "Turning this off does not disable the water system; the body keeps draining",
+                        "and symptoms keep applying.")
+                .define("showThirstHud", false);
         SHOW_HEALTH_BAR = b.comment("Leave the vanilla HP bar visible on screen.",
                         "Vanilla's bar sums the player's body health, scaled down by the Injury",
                         "model; it is a snapshot and becomes stale the moment anything moves it.",
@@ -743,14 +780,12 @@ public final class IHConfig {
                         "The mod 'owns' hunger through the injury/wound model; turning off the",
                         "bar does not disable food requirements, just decouples the presentation.")
                 .define("showHungerBar", true);
-        SHOW_EXPERIENCE_HUD = b.comment("Put the hydration bar in the experience slot, tint blue.",
-                        "Vanilla's experience bar at the bottom-right becomes the body's water",
-                        "reservoir: full = hydrated, empty = parched, blue-tinted fill. The fill",
-                        "direction is left-to-right (full = right end filled), matching how the",
-                        "vascular compartment reads upward from the surface.",
-                        "The thirst DRIVE still draws its own bar above the food bar if",
-                        "showThirstHud is on; both bars can coexist. Turn off either to restore",
-                        "the corresponding vanilla bar.")
+        SHOW_EXPERIENCE_HUD = b.comment("Replace the vanilla experience bar with a blue hydration bar.",
+                        "This is the primary thirst indicator: full = hydrated, empty = dehydrated,",
+                        "blue fill that drains as body water is lost. The vanilla experience bar is",
+                        "hidden while this is on.",
+                        "showThirstHud is a separate optional bar above the food bar and defaults to",
+                        "off. Leave it off unless you intentionally want a second indicator.")
                 .define("showExperienceHud", true);
         b.pop(); // thirst
 
@@ -771,12 +806,19 @@ public final class IHConfig {
                         "design — bleeding here is a marathon, not a sprint. Untreated, a full-severity",
                         "wound reaches Class II (~0.75 l) near 30 s, Class III (~1.5 l) near 60 s and",
                         "Class IV (~2 l) near 83 s, and from there the hemorrhage ladder charges organ",
-                        "failure damage every tick (Hemorrhage#damagePerSecond, wired in BleedingEvents#shockSpend).",
+                        "failure damage every tick (Hemorrhage#damagePerSecond, routed to the bleeding",
+                        "regions by sim.ShockSpend via BleedingEvents#shockSpend).",
                         "Dressings and fluids are the counter-play, as they should be. Lower this and",
                         "wounds stop mattering; raise it past the refill rate and a serious bleed jumps",
                         "straight to hypovolemic shock — the thirst ladder's territory, not this one's.")
                 .defineInRange("bleedRateLitresPerTick",
                         Hemorrhage.DEFAULT_BLEED_RATE_LITRES_PER_TICK, 0.0, 1000.0);
+        NATURAL_CLOT_PER_TICK = b.comment("Bleed severity reduced per tick by natural clotting.",
+                        "Applies to both internal/occult and external bleeding. External wounds clot",
+                        "more slowly than internal bleeding, so bandages/coagulants/tourniquets still",
+                        "matter. 0 disables natural clotting.")
+                .defineInRange("naturalClotPerTick",
+                        0.0002, 0.0, 1.0);
         TOURNIQUET_DAMAGE_PER_SECOND = b.comment(
                         "HP a tourniqueted limb loses each second it stays on.",
                         "A tourniquet stops the bleeding by cutting the limb off from the body, so the",
@@ -792,6 +834,17 @@ public final class IHConfig {
                         "II, 1.0 HP/s in Class III, 3.0 HP/s in Class IV (default knobs below). Death",
                         "comes from the region pools the same way starvation does, so the bar reads",
                         "honestly and the last seconds are vital-organ failure rather than a flatline.",
+                        "",
+                        "ROUTING — the charge goes to the regions doing the bleeding, proportional to",
+                        "each region's effective bleed (see sim.ShockSpend). Any share a region cannot",
+                        "take — its flesh pool is empty — spills into the chest, then the head. When",
+                        "nothing is currently bleeding but the body has not yet refilled its vascular",
+                        "space, the chest then the head pay instead. A leg bleed drains the leg; the",
+                        "torso pays only the overflow or when everything is spent.",
+                        "",
+                        "The configured HP/s is the WHOLE cost per tick — it is not doubled. Earlier",
+                        "code applied the full rate to both vitals at once; the routing fix sends the",
+                        "same HP/s exactly once.",
                         "A stabilised body stops spending the moment the bleeding stops; the ladder",
                         "reads the deficit that remains, so resuscitating with water and a bandage",
                         "actually reverses the class instead of just postponing it.")
@@ -819,10 +872,11 @@ public final class IHConfig {
                         "not a certainty. 0 disables worsening entirely.")
                 .defineInRange("boneStressCrackChance",
                         BoneStress.CRACK_WORSEN_CHANCE, 0.0, 1.0);
-        BONE_STRESS_COMPOUND_CHANCE = b.comment("Chance per use event that a fracture being used compounds: the break",
-                        "opens, bleeds, and loses half its healing progress. Higher than the crack",
-                        "chance because a fractured bone grinding on itself is worse than a hairline",
-                        "crack taking another load.")
+        BONE_STRESS_COMPOUND_CHANCE = b.comment("Chance per use event that a fracture being used compounds: the callus",
+                        "tears loose and the union loses half its healing progress. Does NOT add",
+                        "bleeding — that is deterministic and per-use, 0.003 severity per use, see",
+                        "sim.BoneStress#accrueStressBleed. A fractured bone bleeding on every swing",
+                        "is a wound you can walk down; the death of it is a matter of load, not luck.")
                 .defineInRange("boneStressCompoundChance",
                         BoneStress.FRACTURE_COMPOUND_CHANCE, 0.0, 1.0);
         INJURY_SYMPTOM_STRENGTH = b.comment("How strongly the injury's own presentations express themselves.",
@@ -1148,6 +1202,21 @@ public final class IHConfig {
                         "Either is honest; 'not analysed' is clearer, omission is quieter.")
                 .define("tooltipShowUnanalysed", false);
         b.pop(); // tooltips
+
+        b.comment("Medical storage contamination: sterile/clean items stored outside safe medical containers may become contaminated.")
+                .push("contamination");
+        SAFE_MEDICAL_CONTAINERS = b.comment("Container IDs (block or item resource locations) considered safe for sterile medical items.",
+                        "Any container outside this list is treated as non-medical storage and can contaminate contents.",
+                        "Defaults are the mod's medical boxes and medkits.")
+                .defineList("safeMedicalContainers",
+                        java.util.Arrays.asList(
+                                "immersivehealth:medicalbox",
+                                "immersivehealth:medicalanticollisionbox",
+                                "immersivehealth:medkit_bag",
+                                "immersivehealth:survival_medkit"
+                        ),
+                        o -> o instanceof String s && net.minecraft.resources.ResourceLocation.tryParse(s) != null);
+        b.pop(); // contamination
 
         SPEC = b.build();
     }

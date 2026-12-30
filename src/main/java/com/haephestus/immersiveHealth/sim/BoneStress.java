@@ -10,6 +10,12 @@ import com.haephestus.immersiveHealth.capabilities.Injury;
  * The bone pool already says <em>how damaged</em> a bone is ({@code isCracked} between
  * intact and fractured); this class says what using it anyway <em>does</em> about that.
  *
+ * <p>A fracture is special: grinding on itself bleeds a little <em>every use</em>,
+ * deterministically ({@link #accrueStressBleed}), and the compound roll only governs
+ * whether a use tears the callus loose. The bleed is an accumulating fact of load, not a
+ * dice outcome — which is why delaying it is a matter of a smaller per-use figure, not a
+ * rarer roll.
+ *
  * <p><b>Pure.</b> The roll arrives as a double in [0,1) so the decision is testable and
  * the caller owns the randomness; the effects mutate the region state exactly the way
  * {@link BodyDamage} does. What counts as "a use" is the wiring's job ({@code
@@ -32,9 +38,10 @@ public final class BoneStress {
     public static final double CRACK_WORSEN_CHANCE = 0.02;
 
     /**
-     * Chance, per use event, that a fracture being used compounds: the break opens, bleeds,
-     * and loses healing progress. Higher than the crack chance because a fractured bone
-     * grinding on itself is worse than a hairline crack taking another load.
+     * Chance, per use event, that a fracture being used compounds: the callus tears loose
+     * and healing progress halves. Higher than the crack chance because a fractured bone
+     * grinding on itself is worse than a hairline crack taking another load. The bleeding
+     * itself is not on this gamble — see {@link #accrueStressBleed}.
      */
     public static final double FRACTURE_COMPOUND_CHANCE = 0.05;
 
@@ -46,11 +53,13 @@ public final class BoneStress {
     public static final float DEEPEN_FRACTION = 0.2f;
 
     /**
-     * The bleeding a compound fracture opens, on the 0..1 severity scale. An open fracture
-     * is a bleeding wound by definition; this is not a lot of blood, but it is not none,
-     * and it stacks with whatever was already bleeding.
+     * Bleeding torn open per use of a fractured limb, on the 0..1 severity scale — every
+     * use, deterministically, not on the compound roll. A fracture grinds on itself with
+     * every swing or stride; the tearing is no gamble, only the size of it is. 0.003 a use
+     * means a long fight earns real blood loss instead of one catastrophic 0.3 on a lucky
+     * roll — the delay is the point.
      */
-    public static final float COMPOUND_BLEED_SEVERITY = 0.3f;
+    public static final float COMPOUND_BLEED_PER_USE = 0.003f;
 
     private BoneStress() {}
 
@@ -77,7 +86,7 @@ public final class BoneStress {
      * @param roll            a double in [0,1) — the caller's random draw
      */
     public static Outcome roll(Injury.RegionState state,
-                               double crackChance, double compoundChance, double roll) {
+                              double crackChance, double compoundChance, double roll) {
         if (state.isFractured()) {
             return roll < compoundChance ? Outcome.COMPOUNDED : Outcome.NONE;
         }
@@ -88,20 +97,31 @@ public final class BoneStress {
     }
 
     /**
+     * The bleed a use of a <em>fractured</em> limb leaks — every use, unconditionally, the
+     * slow tear the compound roll never was. Sits outside {@link #worsen} because the caller
+     * must apply it to every use event, not only the 5% that produce a
+     * {@link Outcome#COMPOUNDED}; it is the per-use load, not the gamble.
+     *
+     * <p>A cracked-but-not-fractured bone tears nothing — the tear is the fracture's gift,
+     * and a crack keeps its own fate.
+     */
+    public static void accrueStressBleed(Injury.RegionState state) {
+        if (!state.isFractured()) return;
+        state.addBleeding(COMPOUND_BLEED_PER_USE);
+    }
+
+    /**
      * The effect of a worsening roll, applied to the region.
      *
      * <p>A deepened crack takes {@code DEEPEN_FRACTION} of the bone pool off — the crack
      * grows, and enough of them become the fracture they were always threatening to be.
-     * A compounded fracture reopens: it bleeds again (an open fracture is a wound, and
-     * {@code addBleeding} stacks it with whatever was there) and loses half its union
-     * progress — the callus the use just tore loose.
-     *
-     * @return true if the region is now bleeding when it was not before — the caller uses
-     *         this to decide whether a sync and a message are owed
+     * A compounded fracture loses half its union progress — the callus the use tore
+     * loose; the bleeding it leaked is {@link #accrueStressBleed}, applied to every use,
+     * not gated on the roll.
      */
-    public static boolean worsen(Injury.RegionState state, Outcome outcome) {
-        return switch (outcome) {
-            case NONE -> false;
+    public static void worsen(Injury.RegionState state, Outcome outcome) {
+        switch (outcome) {
+            case NONE -> {}
             case DEEPENED -> {
                 state.addBoneDamage(state.getBoneMaxHealth() * DEEPEN_FRACTION);
                 // A crack deepened to nothing IS the fracture it was threatening to be.
@@ -110,14 +130,8 @@ public final class BoneStress {
                 if (state.getBoneHealth() <= 0f) {
                     state.setFractured(true);
                 }
-                yield false;
             }
-            case COMPOUNDED -> {
-                boolean wasBleeding = state.isBleeding();
-                state.addBleeding(COMPOUND_BLEED_SEVERITY);
-                state.setFractureHealing(state.getFractureHealing() * 0.5f);
-                yield !wasBleeding;
-            }
-        };
+            case COMPOUNDED -> state.setFractureHealing(state.getFractureHealing() * 0.5f);
+        }
     }
 }

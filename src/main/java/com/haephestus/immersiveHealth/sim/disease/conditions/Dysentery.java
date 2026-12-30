@@ -92,4 +92,9 @@ public final class Dysentery extends SeededDisease {
         sink.add(Marker.BASAL_FLOW, 0.2 * severity);
         sink.add(Marker.IMMUNOGLOBULIN_G, 0.2 + 0.4 * severity);
     }
+
+    @Override
+    public double oralBlockedSeverity() {
+        return 0.75;
+    }
 }

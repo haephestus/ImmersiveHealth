@@ -47,7 +47,7 @@ public class DrawHighDoseSyringeItem extends IHGeoItem {
                     "message.immersivehealth.coagulant.bottle_hint"), true);
             return InteractionResultHolder.fail(held);
         }
-        if (ContainerDoses.read(bottle) <= 0) {
+        if (ContainerDoses.readOrFull(bottle, FilledCoagulantBottleItem.MAX_DOSES) <= 0) {
             player.displayClientMessage(Component.translatable(
                     "message.immersivehealth.coagulant.empty_bottle"), true);
             return InteractionResultHolder.fail(held);
@@ -59,7 +59,7 @@ public class DrawHighDoseSyringeItem extends IHGeoItem {
         }
 
         CoagulantKind kind = filled.kind();
-        int left = ContainerDoses.decrement(bottle);
+        int left = ContainerDoses.decrementOrFull(bottle, FilledCoagulantBottleItem.MAX_DOSES);
         if (left == 0) {
             player.setItemInHand(InteractionHand.OFF_HAND,
                     ModItems.EMPTYINJECTIONBOTTLE.get().getDefaultInstance());
